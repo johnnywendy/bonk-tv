@@ -1,0 +1,17 @@
+{
+  "name": "bonk-tv",
+  "version": "1.0.0",
+  "description": "BONK TV!! — Zany Odd-Taxi-meets-WarioWare illustrated 8-player family micro-game party show",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check server/config.js && node --check server/microgameCatalog.js && node --check server/roomManager.js && node --check server/gameEngine.js && node --check server/botController.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

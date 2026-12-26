@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>BONK TV!! — Channel 88 Family Micro-Game Chaos</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='56' height='44' rx='12' fill='%23FF5A26' stroke='%2312101A' stroke-width='5'/%3E%3Crect x='12' y='18' width='32' height='28' rx='6' fill='%23FFE033' stroke='%2312101A' stroke-width='3'/%3E%3Ccircle cx='52' cy='24' r='4' fill='%231DE9E9'/%3E%3Ccircle cx='52' cy='38' r='4' fill='%23FF2E88'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/bonk.css" />
+</head>
+<body>
+  <canvas id="studio-bg"></canvas>
+
+  <!-- Floating Sticker Bomb Layer (visible across all screens!) -->
+  <div id="sticker-layer" aria-hidden="true"></div>
+
+  <div id="app">
+    <!-- Top Studio Broadcast Header -->
+    <header class="topbar">
+      <div class="brand-bug" id="btn-home" title="BONK TV!! Channel 88">
+        <span class="on-air-dot"></span>
+        <span class="bug-ch">CH 88</span>
+        <span class="bug-title">BONK TV!!</span>
+      </div>
+      <div class="topbar-right">
+        <span id="room-pill" class="room-pill hidden">CH: ----</span>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: TITLE -->
+    <main id="screen-title" class="screen active">
+      <section class="hero-card">
+        <div class="hero-tag">📺 LATE-NIGHT ANIMAL VARIETY CHAOS • 2–8 PLAYERS</div>
+        <h1 class="hero-logo">BONK TV!!</h1>
+        <p class="hero-sub">12 unhinged animal stars. 19 illustrated micro-games &amp; bosses. Phones, tablets, laptops &amp; big-screen TV!</p>
+
+        <!-- Interactive Bouncing Cast Parade -->
+        <div id="title-cast-parade" class="cast-parade"></div>
+        <div id="title-banter" class="banter-bubble">Tap any cast star to hear them! 🎙️</div>
+
+        <!-- Player Name + Quick Join -->
+        <div class="title-controls">
+          <div class="name-row">
+            <label for="input-name">YOUR STAGE NAME</label>
+            <input id="input-name" type="text" maxlength="14" placeholder="e.g. Captain Bonk" autocomplete="off" />
+          </div>
+
+          <div class="cta-grid">
+            <button id="btn-host-play" class="btn btn-primary btn-big">
+              <span>🎬 HOST &amp; PLAY</span>
+              <small>Create room on this device</small>
+            </button>
+            <button id="btn-host-tv" class="btn btn-cyan btn-big">
+              <span>📺 BIG-SCREEN TV</span>
+              <small>TV monitor + phones join via QR</small>
+            </button>
+          </div>
+
+          <div class="join-row">
+            <input id="input-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
+            <button id="btn-join" class="btn btn-yellow">JOIN SHOW!</button>
+            <button id="btn-arcade" class="btn btn-magenta">🕹️ SOLO ARCADE</button>
+          </div>
+          <div id="title-error" class="error-banner hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- SCREEN 2: LOBBY -->
+    <main id="screen-lobby" class="screen">
+      <div class="lobby-grid">
+        <section class="comic-panel lobby-left">
+          <div class="code-banner">
+            <div>
+              <div class="mini-label">CHANNEL CODE</div>
+              <div id="lobby-code" class="giant-code">----</div>
+              <div id="lobby-tv-tag" class="tv-badge hidden">📺 BIG-SCREEN TV HOST MODE</div>
+            </div>
+            <div id="lobby-qr" class="qr-box"></div>
+          </div>
+          <div class="share-row">
+            <button id="btn-copy-link" class="btn btn-small btn-cyan">📋 COPY JOIN LINK</button>
+            <button id="btn-leave" class="btn btn-small btn-dark">🚪 LEAVE</button>
+          </div>
+
+          <div class="section-head">PARTY MODE</div>
+          <div id="mode-selector" class="mode-grid"></div>
+
+          <div class="section-head">GREEN ROOM (<span id="lobby-count">0</span>/8)</div>
+          <div id="lobby-players" class="player-roster"></div>
+
+          <div id="host-controls" class="host-actions">
+            <button id="btn-add-bot" class="btn btn-small btn-dark">+ ADD BOT</button>
+            <button id="btn-fill-bots" class="btn btn-small btn-yellow">⚡ FILL TO 8</button>
+            <button id="btn-start-show" class="btn btn-primary btn-launch">🎬 GO LIVE!!</button>
+          </div>
+          <div id="guest-wait" class="guest-wait hidden">Waiting for Studio Director to yell ACTION! 🎬</div>
+          <div id="lobby-error" class="error-banner hidden"></div>
+        </section>
+
+        <section id="cast-picker-panel" class="comic-panel lobby-right">
+          <div class="section-head">PICK YOUR ANIMAL STAR (12 CAST)</div>
+          <div id="cast-grid" class="cast-grid"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- SCREEN 3: LIVE SHOW STAGE -->
+    <main id="screen-stage" class="screen">
+      <div class="stage-hud">
+        <div class="hud-left">
+          <span id="hud-round" class="hud-chip chip-yellow">SEG 1/10</span>
+          <span id="hud-speed" class="hud-chip chip-cyan">ON AIR</span>
+          <span id="hud-lives" class="hud-chip chip-magenta hidden">❤️❤️❤️❤️</span>
+        </div>
+        <div class="hud-timer-wrap">
+          <div class="timer-track"><div id="timer-fill" class="timer-fill"></div></div>
+          <span id="timer-text" class="timer-text">5.0s</span>
+        </div>
+        <div class="hud-right">
+          <span id="hud-score" class="hud-chip chip-mint">★ 0</span>
+          <button id="btn-practice-exit" class="btn btn-small btn-dark hidden">◀ ARCADE</button>
+        </div>
+      </div>
+
+      <!-- Playable Canvas Viewport (Players & Practice) -->
+      <div id="stage-frame" class="stage-frame">
+        <canvas id="game-canvas"></canvas>
+        <div id="prompt-banner" class="prompt-banner">SHAVE IT!!</div>
+
+        <!-- Big-Screen TV Host Live Monitor (replaces playable canvas when isTvHost) -->
+        <div id="tv-monitor" class="tv-monitor hidden">
+          <div class="tv-mon-head">
+            <span class="tv-live-tag">● LIVE STUDIO FEED</span>
+            <h2 id="tv-game-title">ALPACA TRIM!</h2>
+            <p id="tv-game-sub">Watch the players scramble on their phones!</p>
+          </div>
+          <div id="tv-player-cards" class="tv-player-cards"></div>
+        </div>
+
+        <!-- Between-Round Transition & Result Overlay -->
+        <div id="stage-overlay" class="stage-overlay hidden">
+          <div id="overlay-card" class="overlay-card">
+            <div id="overlay-kicker" class="overlay-kicker">UP NEXT ON CH 88</div>
+            <h2 id="overlay-title" class="overlay-title">ALPACA TRIM!</h2>
+            <p id="overlay-sub" class="overlay-sub">Scrub Alfonso’s wool afro before LIVE TV!</p>
+            <div id="overlay-cast-row" class="overlay-cast-row"></div>
+            <div id="overlay-callouts" class="callout-stack"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Live Player Reaction Strip + Sticker Bomb Bar -->
+      <div class="stage-footer">
+        <div id="live-strip" class="live-strip"></div>
+        <div id="sticker-bar" class="sticker-bar">
+          <span class="sticker-label">STICKERS:</span>
+          <button class="sticker-btn" data-sticker="BONK!! 💥">💥 BONK!</button>
+          <button class="sticker-btn" data-sticker="SLAY!! ⭐">⭐ SLAY!</button>
+          <button class="sticker-btn" data-sticker="SUS... 🔍">🔍 SUS</button>
+          <button class="sticker-btn" data-sticker="CHAOS!! 🔥">🔥 CHAOS</button>
+          <button class="sticker-btn" id="btn-my-sticker" data-sticker="LIVE!! 📺">📺 MINE</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- SCREEN 4: PODIUM & COMEDY AWARDS -->
+    <main id="screen-gameover" class="screen">
+      <section class="comic-panel gameover-card">
+        <div class="hero-tag">🎉 THAT’S A WRAP ON CHANNEL 88!!</div>
+        <h2 id="gameover-headline" class="gameover-title">STUDIO CHAMPIONS!</h2>
+        <div id="podium-row" class="podium-row"></div>
+        <div class="section-head">FAMILY COMEDY AWARDS</div>
+        <div id="awards-grid" class="awards-grid"></div>
+        <div id="full-standings" class="full-standings"></div>
+        <div class="gameover-actions">
+          <button id="btn-play-again" class="btn btn-primary">🎬 RUN IT BACK!</button>
+          <button id="btn-back-lobby" class="btn btn-yellow">🛋️ GREEN ROOM</button>
+          <button id="btn-go-title" class="btn btn-dark">📺 TITLE</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- SCREEN 5: SOLO PRACTICE ARCADE -->
+    <main id="screen-arcade" class="screen">
+      <section class="comic-panel arcade-card">
+        <div class="arcade-top">
+          <div>
+            <div class="hero-tag">🕹️ SOLO PRACTICE ARCADE</div>
+            <h2 class="arcade-title">ALL 19 ILLUSTRATED SEGMENTS</h2>
+          </div>
+          <button id="btn-arcade-back" class="btn btn-small btn-dark">◀ TITLE</button>
+        </div>
+        <div class="arcade-filters">
+          <button class="filter-pill active" data-filter="all">ALL (19)</button>
+          <button class="filter-pill" data-filter="standard">MICRO-GAMES (16)</button>
+          <button class="filter-pill" data-filter="boss">BOSS SHOWDOWNS (3)</button>
+        </div>
+        <div id="arcade-grid" class="arcade-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

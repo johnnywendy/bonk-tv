@@ -1,0 +1,194 @@
+/**
+ * GAME 15: CAMO PANIC! ("MATCH COLOR!")
+ * A giant studio spotlight switches color 3 times!
+ * Tap the matching paint bucket to camouflage Chameleon Camo before the camera snaps!
+ */
+export const chameleonHide = {
+  id: 'chameleon-hide',
+  create(ctx) {
+    const swatches = [
+      { id: 'cyan', name: 'CYAN', hex: '#1DE9E9' },
+      { id: 'magenta', name: 'PINK', hex: '#FF2E88' },
+      { id: 'yellow', name: 'GOLD', hex: '#FFE033' },
+      { id: 'mint', name: 'MINT', hex: '#2EE89E' },
+    ];
+    const goal = 3;
+    let round = 0;
+    let targetIdx = ctx.seed % 4;
+    let camoColor = '#2BD97C';
+    let done = false;
+    let won = false;
+    const camoSpring = ctx.spring(1, 320, 13);
+
+    function pickNextTarget() {
+      let next = Math.floor(Math.random() * 4);
+      if (next === targetIdx) next = (next + 1) % 4;
+      targetIdx = next;
+    }
+
+    function pickBucket(idx) {
+      if (done) return;
+      const chosen = swatches[idx];
+      camoColor = chosen.hex;
+      camoSpring.impulse(8);
+      if (idx === targetIdx) {
+        round++;
+        ctx.sound.combo(round * 2);
+        ctx.juice.hitstop(0.04);
+        ctx.juice.punch(0, -8, 0.06, 8);
+        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.47, {
+          count: 18,
+          shape: 'circle',
+          colors: [chosen.hex, '#FFFFFF', ctx.palette.yellow],
+          speed: 270,
+          size: 12,
+        });
+        ctx.juice.popWord(round >= goal ? 'INVISIBLE!!' : 'BLENDED!!', ctx.w * 0.5, ctx.h * 0.45, chosen.hex, 32);
+        ctx.progress((round / goal) * 100);
+        if (round >= goal) {
+          done = true;
+          won = true;
+          ctx.sound.airhorn();
+          ctx.juice.mangaFlash(3, chosen.hex);
+          ctx.complete(true, 135);
+        } else {
+          pickNextTarget();
+        }
+      } else {
+        done = true;
+        won = false;
+        ctx.sound.bonk();
+        ctx.juice.flash('#FFFFFF', 0.75);
+        ctx.juice.punch(10, 8, 0.08, 16);
+        ctx.juice.popWord('SPOTTED!! 📸', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 36);
+        ctx.complete(false, 0);
+      }
+    }
+
+    function getBucketRects(w, h) {
+      const pad = 12;
+      const bw = (w - pad * 5) / 4;
+      const bh = 74;
+      const by = h - bh - 12;
+      return swatches.map((sw, i) => ({
+        sw,
+        idx: i,
+        x: pad + i * (bw + pad),
+        y: by,
+        w: bw,
+        h: bh,
+      }));
+    }
+
+    return {
+      onPointerDown(x, y) {
+        if (done) return;
+        for (const b of getBucketRects(ctx.w, ctx.h)) {
+          if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            pickBucket(b.idx);
+            return;
+          }
+        }
+      },
+      onKeyDown(code) {
+        const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
+        if (code in map) pickBucket(map[code]);
+      },
+      update(dt) {
+        camoSpring.step(dt);
+      },
+      render(g, w, h, t) {
+        ctx.w = w;
+        ctx.h = h;
+        ctx.scenes.drawVarietyStudio(g, w, h, t);
+
+        const target = swatches[targetIdx];
+
+        // Giant colored studio spotlight cone illuminating center stage!
+        g.save();
+        g.fillStyle = target.hex;
+        g.globalAlpha = 0.42;
+        g.beginPath();
+        g.moveTo(w * 0.42, 0);
+        g.lineTo(w * 0.58, 0);
+        g.lineTo(w * 0.84, h * 0.8);
+        g.lineTo(w * 0.16, h * 0.8);
+        g.closePath();
+        g.fill();
+        g.globalAlpha = 0.85;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(w * 0.5, h * 0.64, Math.min(150, w * 0.36), 34, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+
+        // Top target color pill!
+        ctx.scenes.drawComicPill(
+          g,
+          won ? '100% STEALTH!!' : done ? 'BLOWN COVER!!' : `MATCH: ${target.name}! (${round}/${goal})`,
+          w * 0.5,
+          30,
+          target.hex,
+          ctx.palette.ink,
+          15
+        );
+
+        // Chameleon Camo inside a glowing color aura!
+        const cs = camoSpring.v;
+        const cx = w * 0.5;
+        const cy = h * 0.49;
+        g.save();
+        g.fillStyle = camoColor;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(cx, cy, 78 * (1 + (cs - 1) * 0.12), 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+
+        ctx.drawPuppet(g, 'chameleon', won ? 'smug' : done ? 'shocked' : 'panic', cx, cy, 138, {
+          sx: 1 + (cs - 1) * 0.12,
+          sy: 1 - (cs - 1) * 0.1,
+          bob: Math.sin(t * 7) * 4,
+          speech: won ? 'LITERALLY WALLPAPER.' : `NEED ${target.name}!!`,
+          speechSide: 'right',
+        });
+
+        // 4 Illustrated Splattering Paint Buckets at bottom!
+        for (const b of getBucketRects(w, h)) {
+          g.save();
+          // Hard shadow
+          g.fillStyle = ctx.palette.ink;
+          g.beginPath();
+          g.roundRect(b.x + 4, b.y + 4, b.w, b.h, 14);
+          g.fill();
+          // Bucket body
+          g.fillStyle = b.sw.hex;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          g.beginPath();
+          g.roundRect(b.x, b.y, b.w, b.h, 14);
+          g.fill();
+          g.stroke();
+          // Dripping paint lip along top of bucket
+          g.fillStyle = '#FFFFFF';
+          g.globalAlpha = 0.35;
+          g.fillRect(b.x + 8, b.y + 8, b.w - 16, 10);
+          g.globalAlpha = 1;
+          ctx.scenes.drawCelText(g, b.sw.name, b.x + b.w / 2, b.y + b.h / 2 + 4, w < 440 ? 14 : 18, ctx.palette.ink);
+          g.restore();
+        }
+      },
+      onTimeout() {
+        if (!done) {
+          done = true;
+          ctx.complete(round >= goal, 0);
+        }
+      },
+      destroy() {},
+    };
+  },
+};

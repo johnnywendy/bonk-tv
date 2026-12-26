@@ -1,0 +1,214 @@
+/**
+ * GAME 04: FROG OPERA! ("CONDUCT!")
+ * 4 expressive Frog Opera singers sit on moonlit lily pads!
+ * Tap them in exact numbered order (1 → 2 → 3 → 4) as their throats puff up!
+ */
+export const frogChoir = {
+  id: 'frog-choir',
+  create(ctx) {
+    const count = 4;
+    // Shuffle frog order cleanly using seed
+    const order = [0, 1, 2, 3];
+    let s = ctx.seed || 42;
+    for (let i = order.length - 1; i > 0; i--) {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const j = s % (i + 1);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+
+    const frogs = [0, 1, 2, 3].map((slot) => ({
+      slot,
+      seqNum: order.indexOf(slot) + 1,
+      sung: false,
+      wrongFlash: 0,
+      spring: ctx.spring(1, 320, 11),
+      cx: 0,
+      cy: 0,
+    }));
+
+    let nextNum = 1;
+    let done = false;
+    let won = false;
+    const notes = ['DO!!', 'MI!!', 'SOL!!', 'BRAVO!!'];
+
+    function hitFrog(frog, w, h) {
+      if (done || frog.sung) return;
+      if (frog.seqNum === nextNum) {
+        frog.sung = true;
+        frog.spring.impulse(9);
+        ctx.sound.combo(nextNum * 2);
+        ctx.juice.hitstop(0.04);
+        ctx.juice.punch(0, -10, 0.06, 9);
+        ctx.juice.ring(frog.cx, frog.cy, ctx.palette.yellow, 110);
+        ctx.juice.burst(frog.cx, frog.cy - 20, {
+          count: 14,
+          shape: 'note',
+          colors: [ctx.palette.yellow, ctx.palette.cyan, ctx.palette.magenta, ctx.palette.mint],
+          speed: 250,
+          size: 13,
+        });
+        ctx.juice.popWord(notes[nextNum - 1], frog.cx, frog.cy - 54, ctx.palette.yellow, 32);
+        nextNum++;
+        ctx.progress(((nextNum - 1) / count) * 100);
+
+        if (nextNum > count) {
+          done = true;
+          won = true;
+          ctx.sound.airhorn();
+          ctx.juice.mangaFlash(3, ctx.palette.yellow);
+          ctx.juice.popWord('ENCORE!!', w * 0.5, h * 0.5, ctx.palette.mint, 42);
+          ctx.complete(true, 130);
+        }
+      } else {
+        frog.wrongFlash = 0.5;
+        ctx.sound.bonk();
+        ctx.juice.punch(10, 6, 0.05, 10);
+        ctx.juice.popWord('FLAT!!', frog.cx, frog.cy - 44, ctx.palette.magenta, 28);
+      }
+    }
+
+    return {
+      onPointerDown(x, y) {
+        if (done) return;
+        for (const f of frogs) {
+          if (Math.hypot(x - f.cx, y - f.cy) < 74) {
+            hitFrog(f, ctx.w, ctx.h);
+            return;
+          }
+        }
+      },
+      onKeyDown(code) {
+        const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
+        if (code in map) hitFrog(frogs[map[code]], ctx.w, ctx.h);
+        else if (code === 'Space') {
+          const target = frogs.find((f) => f.seqNum === nextNum);
+          if (target) hitFrog(target, ctx.w, ctx.h);
+        }
+      },
+      update(dt) {
+        for (const f of frogs) {
+          f.spring.step(dt);
+          if (f.wrongFlash > 0) f.wrongFlash = Math.max(0, f.wrongFlash - dt);
+        }
+      },
+      render(g, w, h, t) {
+        ctx.w = w;
+        ctx.h = h;
+        ctx.scenes.drawOperaPond(g, w, h, t);
+
+        ctx.scenes.drawComicPill(
+          g,
+          won ? 'STANDING OVATION!!' : done ? 'OFF-KEY!!' : `TAP IN ORDER: ${nextNum} OF ${count}`,
+          w * 0.5,
+          30,
+          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
+          done && !won ? ctx.palette.cream : ctx.palette.ink,
+          15
+        );
+
+        const compact = w < 520;
+        const positions = compact
+          ? [
+              [w * 0.28, h * 0.44],
+              [w * 0.72, h * 0.44],
+              [w * 0.28, h * 0.74],
+              [w * 0.72, h * 0.74],
+            ]
+          : [
+              [w * 0.17, h * 0.62],
+              [w * 0.39, h * 0.56],
+              [w * 0.61, h * 0.56],
+              [w * 0.83, h * 0.62],
+            ];
+
+        const frogSize = compact ? 106 : Math.min(136, w * 0.18);
+
+        for (let i = 0; i < frogs.length; i++) {
+          const f = frogs[i];
+          const [fx, fy] = positions[i];
+          f.cx = fx;
+          f.cy = fy;
+          const isNext = !done && f.seqNum === nextNum;
+          const sp = f.spring.v;
+          const bob = Math.sin(t * (isNext ? 10 : 3.5) + i) * (isNext ? 7 : 3);
+
+          // Golden opera spotlight cone on active frog!
+          if (isNext || f.sung) {
+            g.save();
+            g.fillStyle = f.sung ? 'rgba(46, 232, 158, 0.16)' : 'rgba(255, 224, 51, 0.22)';
+            g.beginPath();
+            g.moveTo(fx - 18, 0);
+            g.lineTo(fx + 18, 0);
+            g.lineTo(fx + 76, fy + 48);
+            g.lineTo(fx - 76, fy + 48);
+            g.closePath();
+            g.fill();
+            g.restore();
+          }
+
+          // Sculpted notched green lily pad
+          g.save();
+          g.translate(fx, fy + frogSize * 0.38);
+          g.fillStyle = f.sung ? ctx.palette.mint : '#2BB673';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4.5;
+          g.beginPath();
+          g.ellipse(0, 0, frogSize * 0.58, frogSize * 0.22, 0, 0.22, Math.PI * 2 - 0.18);
+          g.lineTo(0, 0);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.restore();
+
+          // Puffed pink vocal sac when waiting to sing!
+          if (isNext) {
+            const puffR = 16 + Math.sin(t * 14) * 5;
+            g.fillStyle = '#FF75A0';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.arc(fx, fy + 16 + bob, puffR, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+
+          // Illustrated Inspector Croak Frog Puppet!
+          const expr = f.wrongFlash > 0 ? 'shocked' : f.sung ? 'hyped' : isNext ? 'happy' : 'idle';
+          ctx.drawPuppet(g, 'frog', expr, fx, fy + bob, frogSize, {
+            sx: 1 + (sp - 1) * 0.14,
+            sy: 1 - (sp - 1) * 0.1,
+            armWave: f.sung ? t * 14 : isNext ? t * 8 : 0,
+          });
+
+          // Crisp numbered sequence badge floating above frog!
+          const badgeY = fy - frogSize * 0.56 + bob;
+          g.save();
+          g.fillStyle = f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          const br = isNext ? 22 + Math.sin(t * 12) * 3 : 18;
+          g.beginPath();
+          g.arc(fx, badgeY, br, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(
+            g,
+            f.sung ? '♪' : String(f.seqNum),
+            fx,
+            badgeY + 1,
+            isNext ? 22 : 18,
+            f.sung || isNext ? ctx.palette.ink : ctx.palette.cream
+          );
+          g.restore();
+        }
+      },
+      onTimeout() {
+        if (!done) {
+          done = true;
+          ctx.complete(nextNum > count, 0);
+        }
+      },
+      destroy() {},
+    };
+  },
+};

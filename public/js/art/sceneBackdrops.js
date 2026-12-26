@@ -1,0 +1,851 @@
+import { PALETTE } from './palette.js';
+
+const INK = PALETTE.ink;
+
+/**
+ * BONK TV!! — Illustrated Anime Scene Backdrops & Comic Framing Toolkit.
+ * Every environment uses layered cel-shaded scenery, halftone accents,
+ * kinetic lighting beams, and textured anime backgrounds — zero flat boxes.
+ */
+export const SCENES = {
+  /**
+   * Iconic BONK TV Channel 88 Variety Show Studio (Title, Lobby, Transitions, Finale)
+   */
+  drawVarietyStudio(g, w, h, t = 0, { fever = false } = {}) {
+    // Deep studio plum-to-violet gradient
+    const bg = g.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.45, Math.max(w, h) * 0.78);
+    bg.addColorStop(0, fever ? '#FF2E88' : '#512888');
+    bg.addColorStop(0.52, fever ? '#68195C' : '#29174A');
+    bg.addColorStop(1, '#120C21');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Rotating Studio Trigger starburst rays
+    g.save();
+    g.translate(w * 0.5, h * 0.44);
+    g.rotate(t * (fever ? 0.55 : 0.18));
+    const rayCount = 16;
+    const maxR = Math.hypot(w, h);
+    for (let i = 0; i < rayCount; i++) {
+      const a0 = (i / rayCount) * Math.PI * 2;
+      const a1 = a0 + Math.PI / rayCount;
+      g.fillStyle = i % 2 === 0
+        ? (fever ? 'rgba(255, 224, 51, 0.16)' : 'rgba(255, 90, 38, 0.12)')
+        : 'rgba(29, 233, 233, 0.06)';
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, maxR, a0, a1);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+
+    // Sweeping crossed stage spotlights
+    drawSpotlight(g, w * 0.14, 0, w * 0.5 + Math.sin(t * 1.4) * w * 0.22, h, 'rgba(29, 233, 233, 0.16)');
+    drawSpotlight(g, w * 0.86, 0, w * 0.5 - Math.cos(t * 1.1) * w * 0.22, h, 'rgba(255, 224, 51, 0.15)');
+
+    // Overhead studio lighting truss + glowing bulbs
+    g.fillStyle = '#1B142E';
+    g.fillRect(0, 0, w, 24);
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, 24);
+    g.lineTo(w, 24);
+    g.stroke();
+    const bulbStep = Math.max(44, w / 12);
+    for (let x = bulbStep * 0.5; x < w; x += bulbStep) {
+      const on = Math.floor(t * 5 + x / bulbStep) % 2 === 0;
+      g.fillStyle = on ? PALETTE.yellow : PALETTE.tangerine;
+      g.beginPath();
+      g.arc(x, 22, 6, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+
+    // Pleated crimson velvet curtains framing left & right edges
+    drawCurtains(g, w, h, '#C41E4E', '#8E1038');
+
+    // Glossy checkerboard studio floor in perspective
+    const floorY = h * 0.77;
+    const floorGrad = g.createLinearGradient(0, floorY, 0, h);
+    floorGrad.addColorStop(0, '#362163');
+    floorGrad.addColorStop(1, '#1A0F33');
+    g.fillStyle = floorGrad;
+    g.fillRect(0, floorY, w, h - floorY);
+
+    // Perspective floor grid lines
+    g.strokeStyle = 'rgba(29, 233, 233, 0.22)';
+    g.lineWidth = 2;
+    for (let i = -6; i <= 6; i++) {
+      g.beginPath();
+      g.moveTo(w * 0.5 + i * (w * 0.08), floorY);
+      g.lineTo(w * 0.5 + i * (w * 0.24), h);
+      g.stroke();
+    }
+    g.strokeStyle = PALETTE.yellow;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, floorY);
+    g.lineTo(w, floorY);
+    g.stroke();
+
+    // Bouncing silhouetted animal studio audience at very bottom!
+    g.fillStyle = '#110B1F';
+    const heads = Math.max(8, Math.floor(w / 72));
+    for (let i = 0; i < heads; i++) {
+      const hx = ((i + 0.5) / heads) * w;
+      const bounce = Math.abs(Math.sin(t * 5.2 + i * 1.1)) * 7;
+      g.beginPath();
+      g.arc(hx, h + 10 - bounce, 28, Math.PI, 0);
+      g.fill();
+      // Cute animal ears poking up from audience silhouettes!
+      if (i % 3 === 0) {
+        g.beginPath();
+        g.moveTo(hx - 18, h - 10 - bounce);
+        g.lineTo(hx - 24, h - 30 - bounce);
+        g.lineTo(hx - 6, h - 16 - bounce);
+        g.fill();
+        g.beginPath();
+        g.moveTo(hx + 18, h - 10 - bounce);
+        g.lineTo(hx + 24, h - 30 - bounce);
+        g.lineTo(hx + 6, h - 16 - bounce);
+        g.fill();
+      } else if (i % 3 === 1) {
+        g.beginPath();
+        g.arc(hx - 18, h - 16 - bounce, 9, 0, Math.PI * 2);
+        g.arc(hx + 18, h - 16 - bounce, 9, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    drawHalftoneCorners(g, w, h, 'rgba(255, 246, 229, 0.08)');
+  },
+
+  /**
+   * TV Newsroom & Hair-Prep Salon (Alpaca Trim!)
+   */
+  drawNewsroom(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#102C57');
+    bg.addColorStop(0.6, '#1D5B9E');
+    bg.addColorStop(1, '#10213D');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Spinning retro broadcast globe grid behind news anchor
+    g.save();
+    g.translate(w * 0.5, h * 0.42);
+    const gr = Math.min(w, h) * 0.32;
+    g.strokeStyle = 'rgba(29, 233, 233, 0.25)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.arc(0, 0, gr, 0, Math.PI * 2);
+    g.stroke();
+    for (let i = -2; i <= 2; i++) {
+      g.beginPath();
+      g.ellipse(0, 0, gr * Math.abs(Math.sin(t * 0.6 + i * 0.5)), gr, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.ellipse(0, i * gr * 0.32, Math.sqrt(Math.max(0, 1 - (i * 0.32) ** 2)) * gr, gr * 0.14, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+
+    // Diagonal broadcast ticker stripes
+    g.fillStyle = 'rgba(255, 224, 51, 0.08)';
+    for (let x = -h; x < w + h; x += 64) {
+      g.beginPath();
+      g.moveTo(x + ((t * 30) % 64), 0);
+      g.lineTo(x + 24 + ((t * 30) % 64), 0);
+      g.lineTo(x - 100 + ((t * 30) % 64), h);
+      g.lineTo(x - 124 + ((t * 30) % 64), h);
+      g.closePath();
+      g.fill();
+    }
+
+    // Studio dressing-room vanity mirror bulbs framing left & right
+    for (let side of [16, w - 16]) {
+      g.fillStyle = '#2B213A';
+      g.fillRect(side - 14, 0, 28, h);
+      for (let y = 36; y < h - 20; y += 56) {
+        g.fillStyle = PALETTE.yellow;
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(side, y, 10, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
+
+    // News desk counter at bottom
+    const deskY = h * 0.82;
+    g.fillStyle = '#D93829';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, deskY, w, h - deskY);
+    g.beginPath();
+    g.moveTo(0, deskY);
+    g.lineTo(w, deskY);
+    g.stroke();
+    g.fillStyle = PALETTE.yellow;
+    g.fillRect(0, deskY + 6, w, 12);
+  },
+
+  /**
+   * Wild Kaiten Sushi Kitchen (Sushi Slap!)
+   */
+  drawSushiKitchen(g, w, h, t = 0) {
+    // Warm cypress wood wall panels
+    g.fillStyle = '#F2C98A';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#C99652';
+    g.lineWidth = 3;
+    for (let x = 0; x < w; x += 48) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, h * 0.72);
+      g.stroke();
+    }
+
+    // Noren fabric shop curtain hanging across top
+    const panels = 5;
+    const pw = w / panels;
+    const norenKanji = ['寿', '司', '魂', '鮮', '旨'];
+    for (let i = 0; i < panels; i++) {
+      const sway = Math.sin(t * 2.5 + i * 0.8) * 3;
+      const px = i * pw + 6;
+      g.fillStyle = i % 2 === 0 ? '#1C355E' : '#24457A';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(px, -6, pw - 12, 86 + sway, 10);
+      g.fill();
+      g.stroke();
+      g.fillStyle = PALETTE.cream;
+      g.font = `900 28px 'Space Grotesk', sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(norenKanji[i], px + (pw - 12) / 2, 42 + sway * 0.5);
+    }
+
+    // Swirling conveyor track surface
+    const beltY = h * 0.56;
+    const beltH = h * 0.25;
+    g.fillStyle = '#2B2F42';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, beltY, w, beltH);
+    g.beginPath();
+    g.moveTo(0, beltY);
+    g.lineTo(w, beltY);
+    g.moveTo(0, beltY + beltH);
+    g.lineTo(w, beltY + beltH);
+    g.stroke();
+
+    // Scrolling metal conveyor slats
+    const slatOff = (t * 240) % 52;
+    g.strokeStyle = '#4B5270';
+    g.lineWidth = 4;
+    for (let x = -52 + slatOff; x < w + 52; x += 52) {
+      g.beginPath();
+      g.moveTo(x, beltY + 4);
+      g.lineTo(x - 16, beltY + beltH - 4);
+      g.stroke();
+    }
+
+    // Glossy cedar counter lip in foreground
+    g.fillStyle = '#C97B3A';
+    g.fillRect(0, beltY + beltH, w, h - (beltY + beltH));
+    g.fillStyle = '#E69F5C';
+    g.fillRect(0, beltY + beltH, w, 12);
+  },
+
+  /**
+   * Neon Midnight Laundromat (Octopus Spin & Boss Octo-Wash!)
+   */
+  drawLaundromat(g, w, h, t = 0, danger = false) {
+    // Pastel mint-to-sky tiled laundromat wall
+    g.fillStyle = danger ? '#3D1538' : '#C8F4EC';
+    g.fillRect(0, 0, w, h);
+
+    // Crisp ceramic tiles
+    g.strokeStyle = danger ? 'rgba(255,46,136,0.28)' : 'rgba(18, 16, 26, 0.12)';
+    g.lineWidth = 2;
+    for (let x = 0; x < w; x += 42) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, h * 0.78);
+      g.stroke();
+    }
+    for (let y = 0; y < h * 0.78; y += 42) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(w, y);
+      g.stroke();
+    }
+
+    // Swaying clothesline with colorful socks/shirts overhead
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.moveTo(0, 28);
+    g.quadraticCurveTo(w * 0.5, 58, w, 28);
+    g.stroke();
+    const sockColors = [PALETTE.magenta, PALETTE.yellow, PALETTE.cyan, PALETTE.tangerine];
+    for (let i = 0; i < 4; i++) {
+      const sx = w * (0.16 + i * 0.22);
+      const sy = 38 + Math.sin((i / 3) * Math.PI) * 14;
+      g.save();
+      g.translate(sx, sy);
+      g.rotate(Math.sin(t * 3 + i * 1.4) * 0.16);
+      g.fillStyle = sockColors[i];
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(-10, 0, 20, 32, 6);
+      g.roundRect(-10, 22, 28, 13, 6);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    // Checkered linoleum laundromat floor
+    const fy = h * 0.78;
+    g.fillStyle = danger ? '#240E26' : '#52687A';
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+
+    // Drifting translucent soap bubbles!
+    for (let i = 0; i < 12; i++) {
+      const bx = ((i * 113 + t * (28 + (i % 4) * 10)) % (w + 60)) - 30;
+      const by = h - ((i * 79 + t * (40 + (i % 3) * 14)) % (h + 60));
+      const br = 8 + (i % 4) * 5;
+      g.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      g.strokeStyle = 'rgba(29, 233, 233, 0.7)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(bx, by, br, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#FFFFFF';
+      g.beginPath();
+      g.arc(bx - br * 0.32, by - br * 0.32, br * 0.22, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+
+  /**
+   * Moonlit Theatrical Frog Opera Pond (Frog Choir!)
+   */
+  drawOperaPond(g, w, h, t = 0) {
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#13163A');
+    sky.addColorStop(0.55, '#1F4068');
+    sky.addColorStop(0.56, '#135D66');
+    sky.addColorStop(1, '#0B303D');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+
+    // Giant glowing cream opera moon
+    g.fillStyle = PALETTE.cream;
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(w * 0.5, h * 0.24, Math.min(w, h) * 0.14, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    // Shimmering water ripples
+    g.strokeStyle = 'rgba(168, 245, 59, 0.26)';
+    g.lineWidth = 3;
+    for (let i = 0; i < 6; i++) {
+      const rx = w * (0.12 + i * 0.15);
+      const ry = h * (0.64 + (i % 3) * 0.11);
+      const rw = 28 + Math.sin(t * 3 + i) * 10;
+      g.beginPath();
+      g.ellipse(rx, ry, rw, 6, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+
+    // Golden theatrical curtains on edges
+    drawCurtains(g, w, h, '#9E1B42', '#690D2B');
+
+    // Drifting golden fireflies
+    for (let i = 0; i < 14; i++) {
+      const fx = (w * ((i * 0.19 + Math.sin(t + i) * 0.05) % 1) + w) % w;
+      const fy = h * 0.15 + ((i * 47 + Math.cos(t * 1.4 + i) * 20) % (h * 0.45));
+      g.fillStyle = PALETTE.yellow;
+      g.beginPath();
+      g.arc(fx, fy, 3 + Math.sin(t * 5 + i) * 1.5, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+
+  /**
+   * Retro Pastel Ice Cream Parlor (Scoop Tower & Boss Sneeze-Zilla!)
+   */
+  drawIceCreamParlor(g, w, h, t = 0) {
+    // Striped pastel mint/cream parlor wallpaper
+    g.fillStyle = '#FFF0F6';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#FFE0EC';
+    for (let x = 0; x < w; x += 48) {
+      g.fillRect(x, 0, 24, h);
+    }
+
+    // Scalloped red-and-cream diner awning across top
+    const scallops = Math.max(7, Math.ceil(w / 62));
+    const sw = w / scallops;
+    for (let i = 0; i < scallops; i++) {
+      g.fillStyle = i % 2 === 0 ? PALETTE.magenta : PALETTE.cream;
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(i * sw, 0);
+      g.lineTo((i + 1) * sw, 0);
+      g.lineTo((i + 1) * sw, 42);
+      g.arc(i * sw + sw / 2, 42, sw / 2, 0, Math.PI);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+
+    // Checkerboard diner counter at bottom
+    const fy = h * 0.84;
+    g.fillStyle = PALETTE.cyan;
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+
+    // Floating pastel confetti sprinkles
+    const cols = [PALETTE.magenta, PALETTE.cyan, PALETTE.yellow, PALETTE.mint];
+    for (let i = 0; i < 14; i++) {
+      const sx = ((i * 97 + t * 18) % (w + 40)) - 20;
+      const sy = 74 + ((i * 53) % (h * 0.65));
+      g.save();
+      g.translate(sx, sy);
+      g.rotate(i + t * 0.5);
+      g.fillStyle = cols[i % cols.length];
+      g.beginPath();
+      g.roundRect(-8, -3, 16, 6, 3);
+      g.fill();
+      g.restore();
+    }
+  },
+
+  /**
+   * Grandma's Cozy Kitchen (Burrito Defuse & Bear Sneak!)
+   */
+  drawCozyKitchen(g, w, h, t = 0, alert = 0) {
+    g.fillStyle = '#FFF1D0';
+    g.fillRect(0, 0, w, h);
+
+    // Warm yellow & cream gingham tile pattern
+    g.fillStyle = 'rgba(255, 168, 76, 0.22)';
+    const ts = 44;
+    for (let y = 0; y < h * 0.76; y += ts) {
+      for (let x = 0; x < w; x += ts) {
+        if (((x / ts) + (y / ts)) % 2 === 0) g.fillRect(x, y, ts, ts);
+      }
+    }
+
+    // Red emergency strobe overlay when alert > 0
+    if (alert > 0) {
+      g.fillStyle = `rgba(255, 46, 136, ${(0.12 + Math.abs(Math.sin(t * 14)) * 0.24) * alert})`;
+      g.fillRect(0, 0, w, h);
+    }
+
+    // Wooden kitchen counter
+    const cy = h * 0.74;
+    g.fillStyle = '#C98A4B';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, cy, w, h - cy);
+    g.fillStyle = '#E6AE72';
+    g.fillRect(0, cy, w, 16);
+    g.beginPath();
+    g.moveTo(0, cy);
+    g.lineTo(w, cy);
+    g.stroke();
+  },
+
+  /**
+   * Steaming Mount Fuji Yuzu Onsen (Capybara Spa!)
+   */
+  drawOnsen(g, w, h, t = 0) {
+    const sky = g.createLinearGradient(0, 0, 0, h * 0.62);
+    sky.addColorStop(0, '#FFB56B');
+    sky.addColorStop(0.55, '#FF758F');
+    sky.addColorStop(1, '#FFF1D6');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h * 0.62);
+
+    // Classic bathhouse Mount Fuji painted mural!
+    g.fillStyle = '#3B6EA5';
+    g.strokeStyle = INK;
+    g.lineWidth = 4.5;
+    g.beginPath();
+    g.moveTo(w * 0.14, h * 0.62);
+    g.quadraticCurveTo(w * 0.38, h * 0.44, w * 0.45, h * 0.24);
+    g.lineTo(w * 0.55, h * 0.24);
+    g.quadraticCurveTo(w * 0.62, h * 0.44, w * 0.86, h * 0.62);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    // Snow cap
+    g.fillStyle = '#FFFFFF';
+    g.beginPath();
+    g.moveTo(w * 0.45, h * 0.24);
+    g.lineTo(w * 0.55, h * 0.24);
+    g.lineTo(w * 0.60, h * 0.35);
+    g.lineTo(w * 0.54, h * 0.33);
+    g.lineTo(w * 0.50, h * 0.37);
+    g.lineTo(w * 0.46, h * 0.33);
+    g.lineTo(w * 0.40, h * 0.35);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    // Wooden hinoki bath rim + shimmering turquoise water
+    const wy = h * 0.62;
+    g.fillStyle = '#25C4C4';
+    g.fillRect(0, wy, w, h - wy);
+    g.fillStyle = '#B87B43';
+    g.strokeStyle = INK;
+    g.lineWidth = 4.5;
+    g.fillRect(0, wy - 14, w, 24);
+    g.strokeRect(-4, wy - 14, w + 8, 24);
+
+    // Rising billowing anime steam puffs
+    for (let i = 0; i < 8; i++) {
+      const sx = ((i * 145 + Math.sin(t + i) * 20) % (w + 80)) - 40;
+      const sy = wy - ((t * 36 + i * 50) % 150);
+      g.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      g.beginPath();
+      g.arc(sx, sy, 24 + (i % 3) * 8, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+
+  /**
+   * Neon Tokyo Rooftop Skyline (Pigeon Mail & Toast Catch!)
+   */
+  drawNeonRooftop(g, w, h, t = 0) {
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#1B1145');
+    sky.addColorStop(0.5, '#6B1F6E');
+    sky.addColorStop(0.82, '#FF6B4A');
+    sky.addColorStop(1, '#FFE066');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+
+    // Big stylized sunset sun with synthwave slices
+    g.fillStyle = PALETTE.yellow;
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(w * 0.74, h * 0.34, Math.min(w, h) * 0.14, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    // Silhouetted cel-shaded city skyline with glowing windows
+    const base = h * 0.84;
+    const bCount = Math.ceil(w / 68) + 1;
+    for (let i = 0; i < bCount; i++) {
+      const bx = i * 68 - 10;
+      const bh = 95 + ((i * 53) % 130);
+      g.fillStyle = i % 2 === 0 ? '#1C1438' : '#261A4D';
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.fillRect(bx, base - bh, 64, bh);
+      g.strokeRect(bx, base - bh, 64, bh);
+      g.fillStyle = i % 3 === 0 ? PALETTE.cyan : PALETTE.yellow;
+      for (let wy = base - bh + 14; wy < base - 14; wy += 20) {
+        if ((i + wy) % 2 === 0) {
+          g.fillRect(bx + 10, wy, 12, 9);
+          g.fillRect(bx + 36, wy, 12, 9);
+        }
+      }
+    }
+
+    // Rooftop ledge foreground
+    g.fillStyle = '#2B2342';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, base, w, h - base);
+    g.beginPath();
+    g.moveTo(0, base);
+    g.lineTo(w, base);
+    g.stroke();
+  },
+
+  /**
+   * High-Speed Supermarket Aisle (Granny Cart!)
+   */
+  drawSupermarketAisle(g, w, h, t = 0) {
+    g.fillStyle = '#FFF5D9';
+    g.fillRect(0, 0, w, h);
+
+    const vpX = w * 0.5;
+    const vpY = h * 0.24;
+
+    // Left & right perspective store shelves with illustrated shelf tiers & scrolling cereal boxes!
+    g.fillStyle = '#E86A33';
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(vpX - 95, vpY);
+    g.lineTo(vpX - 95, h * 0.42);
+    g.lineTo(0, h * 0.86);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    g.fillStyle = '#2B9AE8';
+    g.beginPath();
+    g.moveTo(w, 0);
+    g.lineTo(vpX + 95, vpY);
+    g.lineTo(vpX + 95, h * 0.42);
+    g.lineTo(w, h * 0.86);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    // Shelf divider lines & scrolling colorful product boxes
+    const boxColors = [PALETTE.yellow, PALETTE.magenta, PALETTE.mint, PALETTE.cream, PALETTE.cyan];
+    for (let tier = 0; tier < 3; tier++) {
+      const f = 0.25 + tier * 0.28;
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, h * 0.86 * f);
+      g.lineTo(vpX - 95, vpY + (h * 0.42 - vpY) * f);
+      g.moveTo(w, h * 0.86 * f);
+      g.lineTo(vpX + 95, vpY + (h * 0.42 - vpY) * f);
+      g.stroke();
+
+      for (let k = 0; k < 4; k++) {
+        const p = ((k * 0.25 + t * 0.55) % 1);
+        const lx = (vpX - 95) * (1 - p);
+        const ly = (vpY + (h * 0.42 - vpY) * f) * (1 - p) + (h * 0.86 * f) * p;
+        const bw = 12 + p * 22;
+        const bh = 14 + p * 28;
+        g.fillStyle = boxColors[(tier + k) % boxColors.length];
+        g.fillRect(lx, ly - bh, bw, bh);
+        g.strokeRect(lx, ly - bh, bw, bh);
+
+        const rx = (vpX + 95) * (1 - p) + w * p - bw;
+        g.fillStyle = boxColors[(tier + k + 2) % boxColors.length];
+        g.fillRect(rx, ly - bh, bw, bh);
+        g.strokeRect(rx, ly - bh, bw, bh);
+      }
+    }
+
+    // Shiny rushing grocery floor
+    const floor = g.createLinearGradient(0, h * 0.34, 0, h);
+    floor.addColorStop(0, '#D9E4F5');
+    floor.addColorStop(1, '#FFFFFF');
+    g.fillStyle = floor;
+    g.beginPath();
+    g.moveTo(vpX - 95, h * 0.36);
+    g.lineTo(vpX + 95, h * 0.36);
+    g.lineTo(w, h);
+    g.lineTo(0, h);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    // Animated rushing aisle lane dividers
+    const dashOff = (t * 280) % 44;
+    g.strokeStyle = 'rgba(255, 90, 38, 0.38)';
+    g.lineWidth = 4;
+    g.setLineDash([22, 22]);
+    g.lineDashOffset = -dashOff;
+    for (let lane of [-0.33, 0.33]) {
+      g.beginPath();
+      g.moveTo(vpX + lane * 95, h * 0.38);
+      g.lineTo(vpX + lane * w * 0.5, h);
+      g.stroke();
+    }
+    g.setLineDash([]);
+  },
+
+  /**
+   * Hyper-Pop DJ Club Stage (DJ Hamster & Balloon Pop-Star!)
+   */
+  drawPopStage(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#190B36');
+    bg.addColorStop(0.65, '#3E146B');
+    bg.addColorStop(1, '#1A0A2E');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Towering animated neon EQ bars!
+    const bars = 14;
+    const bw = w / bars;
+    for (let i = 0; i < bars; i++) {
+      const level = 0.22 + 0.52 * Math.abs(Math.sin(t * 5.2 + i * 0.72));
+      const bh = h * 0.55 * level;
+      g.fillStyle = i % 3 === 0 ? 'rgba(255,46,136,0.34)' : i % 3 === 1 ? 'rgba(29,233,233,0.3)' : 'rgba(255,224,51,0.3)';
+      g.fillRect(i * bw + 4, h * 0.78 - bh, bw - 8, bh);
+    }
+
+    drawSpotlight(g, w * 0.25, 0, w * 0.5 + Math.sin(t * 2.2) * 140, h, 'rgba(255, 46, 136, 0.18)');
+    drawSpotlight(g, w * 0.75, 0, w * 0.5 - Math.cos(t * 2.0) * 140, h, 'rgba(29, 233, 233, 0.18)');
+
+    // Stage floor
+    g.fillStyle = '#241042';
+    g.strokeStyle = PALETTE.magenta;
+    g.lineWidth = 4;
+    g.fillRect(0, h * 0.78, w, h * 0.22);
+    g.beginPath();
+    g.moveTo(0, h * 0.78);
+    g.lineTo(w, h * 0.78);
+    g.stroke();
+  },
+
+  /**
+   * Sharp comic cel-shaded text (automatically omits heavy ink stroke on dark fills!)
+   */
+  drawCelText(g, text, x, y, size = 26, fill = PALETTE.cream, align = 'center', rot = 0) {
+    g.save();
+    g.translate(x, y);
+    if (rot) g.rotate(rot);
+    g.font = `900 ${size}px 'Bungee', 'Space Grotesk', system-ui, sans-serif`;
+    g.textAlign = align;
+    g.textBaseline = 'middle';
+    const isDark =
+      fill === INK ||
+      fill === '#12101A' ||
+      fill === '#000' ||
+      fill === '#000000' ||
+      fill === PALETTE.plum950;
+    if (!isDark) {
+      g.lineWidth = Math.max(4.5, size * 0.22);
+      g.lineJoin = 'round';
+      g.strokeStyle = INK;
+      g.strokeText(text, 0, 0);
+    }
+    g.fillStyle = fill;
+    g.fillText(text, 0, 0);
+    g.restore();
+  },
+
+  /**
+   * Tilted Persona-5 / WarioWare comic ribbon badge
+   */
+  drawComicPill(g, text, x, y, fill = PALETTE.yellow, textColor = INK, size = 15, rot = -0.03) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.font = `900 ${size}px 'Bungee', 'Space Grotesk', system-ui, sans-serif`;
+    const tw = g.measureText(text).width + 26;
+    const th = size + 16;
+    g.fillStyle = INK;
+    g.beginPath();
+    g.roundRect(-tw / 2 + 4, -th / 2 + 4, tw, th, 10);
+    g.fill();
+    g.fillStyle = fill;
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.roundRect(-tw / 2, -th / 2, tw, th, 10);
+    g.fill();
+    g.stroke();
+    g.fillStyle = textColor;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 0, 1);
+    g.restore();
+  },
+
+  drawSpeedlines(g, w, h, alpha = 0.28, color = PALETTE.yellow) {
+    g.save();
+    g.strokeStyle = color;
+    g.globalAlpha = alpha;
+    g.lineWidth = 3;
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxR = Math.hypot(w, h) * 0.65;
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const r0 = maxR * (0.48 + (i % 3) * 0.08);
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      g.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+      g.stroke();
+    }
+    g.restore();
+  },
+};
+
+function drawSpotlight(g, x0, y0, x1, y1, color) {
+  g.save();
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(x0 - 14, y0);
+  g.lineTo(x0 + 14, y0);
+  g.lineTo(x1 + 95, y1);
+  g.lineTo(x1 - 95, y1);
+  g.closePath();
+  g.fill();
+  g.restore();
+}
+
+function drawCurtains(g, w, h, mainColor, shadeColor) {
+  const cw = Math.min(72, w * 0.1);
+  for (const side of [-1, 1]) {
+    g.save();
+    const xEdge = side === -1 ? 0 : w;
+    g.fillStyle = mainColor;
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(xEdge, 0);
+    g.lineTo(xEdge - side * cw * 1.15, 0);
+    g.quadraticCurveTo(xEdge - side * cw * 0.55, h * 0.45, xEdge - side * cw * 0.95, h);
+    g.lineTo(xEdge, h);
+    g.closePath();
+    g.fill();
+    g.stroke();
+
+    // Curtain fold shadow
+    g.fillStyle = shadeColor;
+    g.beginPath();
+    g.moveTo(xEdge, 0);
+    g.lineTo(xEdge - side * cw * 0.5, 0);
+    g.quadraticCurveTo(xEdge - side * cw * 0.25, h * 0.45, xEdge - side * cw * 0.42, h);
+    g.lineTo(xEdge, h);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+}
+
+function drawHalftoneCorners(g, w, h, color) {
+  g.save();
+  g.fillStyle = color;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 5 - row; col++) {
+      const r = 4.2 - row * 0.7;
+      g.beginPath();
+      g.arc(14 + col * 14, 34 + row * 14, r, 0, Math.PI * 2);
+      g.arc(w - 14 - col * 14, 34 + row * 14, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.restore();
+}
