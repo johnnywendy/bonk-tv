@@ -562,7 +562,7 @@ function createAuctionDoom(ctx) {
         const gain = Math.round((cr.reward + highBid) * (isFinal ? 1.5 : 1));
         highBidder.roundPts += gain;
         ctx.addPoints(highBidder.id, gain, isFinal ? `+${gain} 1.5× FINAL CRATE!!` : `+${gain} DARE WON!!`);
-        ctx.emitEvent({ kind: 'buzzer', word: `${highBidder.name.toUpperCase()} NAILED IT!!` });
+        ctx.emitEvent({ kind: 'cheer', word: `${highBidder.name.toUpperCase()} NAILED IT!!` });
       } else {
         highBidder.roundPts -= highBid;
         ctx.addPoints(highBidder.id, -highBid, `-${highBid} DOOMED!`);
@@ -604,7 +604,7 @@ function createAuctionDoom(ctx) {
           timer = Math.max(timer, 3.0);
           bidExtensions += 1;
         }
-        ctx.emitEvent({ kind: 'pop', word: `${pl.name.toUpperCase()} BIDS ${highBid}!! 🔨` });
+        ctx.emitEvent({ kind: 'cash', word: `${pl.name.toUpperCase()} BIDS ${highBid}!! 🔨` });
       } else if (subPhase === 'dare') {
         if (highBidder && pid === highBidder.id && act.kind === 'answer') {
           resolveDare(Number(act.value));

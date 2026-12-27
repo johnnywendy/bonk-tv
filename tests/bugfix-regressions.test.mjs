@@ -26,6 +26,9 @@ const LATE_YDKJ = require('../server/partyGames/lateNightYdkj');
 
 import { DifficultyScaler as DS } from '../public/js/engine/difficultyScaler.js';
 import { GAME_REGISTRY } from '../public/js/games/registry.js';
+import { CAST_ROSTER } from '../public/js/art/castData.js';
+import { MUSIC_THEMES, GAME_THEME_MAP, getThemeForGame, midiToHz } from '../public/js/audio/musicThemes.js';
+import { soundEngine } from '../public/js/audio/soundEngine.js';
 
 const ALL_PARTY_FACTORIES = {
   ...BONK_ARENA,
@@ -547,6 +550,185 @@ check('Fun Overhaul Wave 2: Late Night finales, Bomb anti-ping-pong, Crown hold 
   assert.ok(Array.isArray(sz._debugState().peppers), '18-boss-sneeze-zilla must expose peppers array');
   const os = GAME_REGISTRY['octopus-spin'].create(makeMockMicroCtx({ difficulty: 5 }));
   assert.equal(typeof os._debugState().surgeActive, 'number', '03-octopus-spin must expose surgeActive timer');
+});
+
+check('Audio Overhaul: 14 themes, all 80 games mapped, 16 cast voices & all studio Foley SFX run cleanly', () => {
+  // 1. Verify all 14 bespoke themes have valid 32-step tracks and musical helpers
+  const themeIds = Object.keys(MUSIC_THEMES);
+  assert.equal(themeIds.length, 14, `Expected 14 music themes, got ${themeIds.length}`);
+  assert.ok(Math.abs(midiToHz(69) - 440) < 0.01, 'MIDI 69 must equal 440Hz');
+  for (const id of themeIds) {
+    const th = MUSIC_THEMES[id];
+    assert.equal(th.id, id, `Theme ${id} id mismatch`);
+    assert.ok(th.bpm >= 95 && th.bpm <= 170, `Theme ${id} bpm out of range: ${th.bpm}`);
+    assert.equal(th.bass.length, 32, `Theme ${id} bass must be 32 steps`);
+    assert.equal(th.lead.length, 32, `Theme ${id} lead must be 32 steps`);
+    assert.equal(th.drums.length, 32, `Theme ${id} drums must be 32 steps`);
+  }
+
+  // 2. Verify every single one of the 80 games (60 Micro + 20 Party/Late Night) maps explicitly to a valid theme
+  const allGameIds = [...Object.keys(GAME_REGISTRY), ...Object.keys(PARTY_BY_ID)];
+  assert.equal(allGameIds.length, 80, `Expected 80 total games, got ${allGameIds.length}`);
+  const usedThemes = new Set();
+  for (const gid of allGameIds) {
+    const mappedId = GAME_THEME_MAP[gid];
+    assert.ok(mappedId && MUSIC_THEMES[mappedId], `Game "${gid}" must have an explicit valid theme in GAME_THEME_MAP (got ${mappedId})`);
+    const resolved = getThemeForGame(gid);
+    assert.equal(resolved.id, mappedId);
+    usedThemes.add(mappedId);
+  }
+  assert.ok(usedThemes.size >= 12, `Expected broad soundtrack variety (>=12 distinct game themes used), got ${usedThemes.size}`);
+
+  // 3. Exercise SoundEngine studio bus, all 14 themes x 32 steps x 3 intensities, 16 cast voices, & all Foley SFX on mock AudioContext
+  const makeParam = () => ({
+    value: 0,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+  });
+  let oscCount = 0;
+  let noiseCount = 0;
+  const mockCtx = {
+    state: 'running',
+    currentTime: 1.0,
+    sampleRate: 44100,
+    destination: { connect() {} },
+    resume() {},
+    createGain: () => ({ gain: makeParam(), connect() {} }),
+    createBiquadFilter: () => ({ type: 'lowpass', frequency: makeParam(), Q: makeParam(), connect() {} }),
+    createDynamicsCompressor: () => ({
+      threshold: makeParam(), knee: makeParam(), ratio: makeParam(),
+      attack: makeParam(), release: makeParam(), connect() {},
+    }),
+    createDelay: () => ({ delayTime: makeParam(), connect() {} }),
+    createOscillator: () => {
+      oscCount++;
+      return { type: 'sine', frequency: makeParam(), detune: makeParam(), connect() {}, start() {}, stop() {} };
+    },
+    createBuffer: (_ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+    createBufferSource: () => {
+      noiseCount++;
+      return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+    },
+  };
+
+  soundEngine.stopGroove();
+  soundEngine.muted = false;
+  soundEngine._noiseBuf = null;
+  soundEngine.ctx = mockCtx;
+  soundEngine._initStudioBus();
+  assert.ok(soundEngine.masterGain && soundEngine.musicBus && soundEngine.sfxBus && soundEngine.reverbSend, 'Studio bus nodes must initialize');
+
+  // Step through all 14 themes at intensities 0, 1, and 2
+  for (const id of themeIds) {
+    const th = MUSIC_THEMES[id];
+    for (const inten of [0, 1, 2]) {
+      soundEngine.setGrooveIntensity(inten);
+      for (let s = 0; s < 32; s++) {
+        soundEngine.step = s + (inten === 2 ? 32 : 0);
+        soundEngine._triggerMusicStep(th, s, 0.11, 1.0 + s * 0.11);
+      }
+    }
+  }
+
+  // All 16 cast voices (normal + excited)
+  assert.equal(CAST_ROSTER.length, 16);
+  for (const member of CAST_ROSTER) {
+    soundEngine.bark(member.id, false);
+    soundEngine.bark(member.id, true);
+  }
+
+  // Every SFX method (legacy + upgraded + 12 new Foley effects)
+  const sfxCalls = [
+    () => soundEngine.pop(1.1),
+    () => soundEngine.bonk(),
+    () => soundEngine.boing(),
+    () => soundEngine.slap(),
+    () => soundEngine.scratch(),
+    () => soundEngine.shutter(),
+    () => soundEngine.airhorn(),
+    () => soundEngine.combo(5),
+    () => soundEngine.bossAlarm(),
+    () => soundEngine.tick(false),
+    () => soundEngine.tick(true),
+    () => soundEngine.countdownTick(3),
+    () => soundEngine.countdownTick(0),
+    () => soundEngine.finishBuzzer(),
+    () => soundEngine.win('spa-zen'),
+    () => soundEngine.win('boss-kaiju'),
+    () => soundEngine.win('party-island'),
+    () => soundEngine.fail(),
+    () => soundEngine.dash(),
+    () => soundEngine.cannon(),
+    () => soundEngine.jump(),
+    () => soundEngine.paintSplat(),
+    () => soundEngine.mallet(),
+    () => soundEngine.splash(),
+    () => soundEngine.drumPad(0),
+    () => soundEngine.drumPad(1),
+    () => soundEngine.drumPad(2),
+    () => soundEngine.drumPad(3),
+    () => soundEngine.sneeze(),
+    () => soundEngine.yank(),
+    () => soundEngine.drumroll(),
+    () => soundEngine.revealChord(),
+    () => soundEngine.ydkjBuzzer(),
+    () => soundEngine.wrongHorn(),
+    () => soundEngine.rimshot(),
+    () => soundEngine.screwSiren(),
+    () => soundEngine.bonusStar(),
+    () => soundEngine.snip(),
+    () => soundEngine.gong(),
+    () => soundEngine.rubberChicken(1.1),
+    () => soundEngine.zap(),
+    () => soundEngine.phoneRing(),
+    () => soundEngine.pieSplat(),
+    () => soundEngine.crowdBoo(),
+    () => soundEngine.trumpetFanfare(),
+    () => soundEngine.cashRegister(),
+    () => soundEngine.microwaveDing(),
+    () => soundEngine.radioStatic(),
+    () => soundEngine.slideWhistle(true),
+    () => soundEngine.slideWhistle(false),
+    () => soundEngine.bubbleFizz(),
+    () => soundEngine.laserZap(),
+    () => soundEngine.crowdCheer(),
+    () => soundEngine.fuseTick(),
+    () => soundEngine.alarmSiren(),
+    () => soundEngine.buzzer(),
+    () => soundEngine.quack(),
+    () => soundEngine.catMeow(),
+  ];
+  for (const fn of sfxCalls) fn();
+  assert.ok(oscCount > 500 && noiseCount > 100, `Expected rich Web Audio node synthesis (osc=${oscCount}, noise=${noiseCount})`);
+
+  // Verify every ctx.sound.<method>( call across all 60 micro-game files exists on soundEngine!
+  const gamesDir = new URL('../public/js/games/', import.meta.url);
+  for (const fname of fs.readdirSync(gamesDir)) {
+    if (!fname.endsWith('.js')) continue;
+    const src = fs.readFileSync(new URL(fname, gamesDir), 'utf8');
+    for (const m of src.matchAll(/ctx\.sound\.([a-zA-Z0-9_]+)\s*\(/g)) {
+      assert.equal(typeof soundEngine[m[1]], 'function', `${fname} calls missing soundEngine.${m[1]}()`);
+    }
+  }
+
+  // Groove lifecycle + mute toggle clean shutdown
+  soundEngine.startLobbyGroove();
+  assert.equal(soundEngine.activeTheme.id, 'lobby');
+  assert.equal(soundEngine.musicActive, true);
+  soundEngine.startGameGroove('burrito-defuse', null, 1.1, 1);
+  assert.equal(soundEngine.activeTheme.id, 'kitchen');
+  assert.equal(soundEngine.intensity, 1);
+  soundEngine.startGameGroove('pitch-tank');
+  assert.equal(soundEngine.activeTheme.id, 'latenight-talk');
+  soundEngine.toggleMute();
+  assert.equal(soundEngine.muted, true);
+  soundEngine.toggleMute();
+  assert.equal(soundEngine.muted, false);
+  soundEngine.stopGroove();
+  assert.equal(soundEngine.musicActive, false);
+  assert.equal(soundEngine.grooveTimer, null);
+  soundEngine.ctx = null;
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

@@ -103,6 +103,7 @@ export const unicycleWire = {
           done = true;
           fell = true;
           fallVy = -180;
+          ctx.sound.slideWhistle(false);
           ctx.sound.bonk();
           ctx.juice.hitstop(0.055);
           ctx.juice.mangaFlash(2, ctx.palette.magenta);
@@ -115,6 +116,7 @@ export const unicycleWire = {
           done = true;
           won = true;
           ctx.sound.trumpetFanfare();
+          ctx.sound.crowdCheer();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
           ctx.juice.burst(ctx.w * 0.8, ctx.h * 0.62, { count: 26, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.mint, ctx.palette.cyan], speed: 320, size: 13 });
           ctx.juice.popWord(zenTime > goalSec * 0.5 ? 'FLAWLESS BALANCE!! 🌟' : 'HIGH-WIRE HERO!! 🐐', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 34);

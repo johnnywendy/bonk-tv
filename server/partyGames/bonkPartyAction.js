@@ -394,6 +394,7 @@ function createBombRoulette(ctx) {
   let noReturnT = 0;
   let passImmunity = 0;
   let passCount = 0;
+  let fuseTickAcc = 0;
 
   const players = ctx.players.map((p, i) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
@@ -426,6 +427,7 @@ function createBombRoulette(ctx) {
     subPhase = 'tag';
     maxFuse = Math.max(5.5, 8.2 - (roundNum - 1) * 0.9);
     fuse = maxFuse;
+    fuseTickAcc = 0;
     passImmunity = 0.6;
     lastPasserId = null;
     noReturnT = 0;
@@ -513,6 +515,14 @@ function createBombRoulette(ctx) {
       passImmunity = Math.max(0, passImmunity - dt);
       noReturnT = Math.max(0, noReturnT - dt);
       fuse -= dt * (1 + Math.min(0.45, passCount * 0.05));
+      if (fuse > 0 && fuse <= 2.4) {
+        fuseTickAcc += dt;
+        const interval = fuse <= 1.0 ? 0.22 : 0.42;
+        if (fuseTickAcc >= interval) {
+          fuseTickAcc = 0;
+          ctx.emitEvent({ kind: 'fuse' });
+        }
+      }
 
       const holder = players.find((x) => x.id === holderId && x.alive);
       if (!holder) { startBombRound(); return; }
@@ -610,6 +620,7 @@ function createBombRoulette(ctx) {
         subPhase,
         fuse: Math.max(0, fuse),
         maxFuse,
+        inPanic: subPhase === 'tag' && fuse <= 2.4,
         holderId,
         lastPasserId,
         noReturnT: +Math.max(0, noReturnT).toFixed(2),

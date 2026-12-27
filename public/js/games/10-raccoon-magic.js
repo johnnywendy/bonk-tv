@@ -105,6 +105,7 @@ export const raccoonMagic = {
         won = false;
         const real = hats.find((h) => h.hasBunny);
         if (real) real.lift = 1;
+        ctx.sound.quack();
         ctx.sound.bonk();
         ctx.juice.punch(10, 8, 0.08, 14);
         ctx.juice.popWord('POOF!! EMPTY!', hat.x, hat.y - 50, ctx.palette.magenta, 30);

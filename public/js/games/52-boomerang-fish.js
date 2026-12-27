@@ -94,6 +94,7 @@ export const boomerangFish = {
           state = 'ready';
           flightP = 0;
           ctx.sound.splash();
+          ctx.sound.catMeow();
           ctx.sound.combo(caught * 2);
           ctx.juice.hitstop(0.035);
           ctx.juice.burst(ringX, ringY, { count: 14, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow], speed: 240, size: 11 });

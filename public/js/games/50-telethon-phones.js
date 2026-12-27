@@ -90,6 +90,7 @@ export const telethonPhones = {
             life: 0.45,
           });
         }
+        ctx.sound.cashRegister();
         ctx.sound.combo(answered * 2 + (isVipFast ? 3 : 0));
         ctx.juice.hitstop(isVipFast ? 0.045 : 0.025);
         ctx.juice.burst(pos.x, pos.y, { count: isVipFast ? 20 : 12, shape: 'star', colors: [isVipFast ? ctx.palette.yellow : ctx.palette.mint, ctx.palette.yellow], speed: 260, size: 11 });

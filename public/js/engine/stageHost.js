@@ -349,7 +349,7 @@ export class StageHost {
         this._preRollPointer.down = false;
         this.hud?.promptBanner?.classList.remove('show');
         if (this.passed) {
-          soundEngine.win();
+          soundEngine.win(soundEngine.activeTheme?.id);
           soundEngine.bark(meta.star || this.myCastId, true);
           this._vibrate([14, 24, 18]);
           this.juice.mangaFlash(2, PALETTE.mint);

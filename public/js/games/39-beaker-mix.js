@@ -82,6 +82,7 @@ export const beakerMix = {
         sinceLastPour = 0;
         liquidHex = COLORS[cIdx].hex;
         step++;
+        ctx.sound.bubbleFizz();
         ctx.sound.pop(1.0 + step * 0.16);
         ctx.juice.hitstop(0.025);
         ctx.juice.burst(ctx.w * 0.58, ctx.h * 0.44, { count: fastChain ? 20 : 14, shape: 'bubble', colors: [COLORS[cIdx].hex, '#FFFFFF'], speed: 250, size: 11 });

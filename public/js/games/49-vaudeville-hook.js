@@ -96,6 +96,7 @@ export const vaudevilleHook = {
           yankedAct = { ...act };
           yankT = YANK_DUR;
           ctx.sound.yank();
+          ctx.sound.slideWhistle(true);
           ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 16, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.magenta], speed: 270, size: 11 });
         } else {
           ctx.sound.combo(cleared * 2 + (snappy ? 2 : 0));
@@ -114,6 +115,7 @@ export const vaudevilleHook = {
           done = true;
           won = true;
           ctx.sound.trumpetFanfare();
+          ctx.sound.crowdCheer();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
           ctx.complete(true, streak >= p.goal ? 160 : 145);
         } else {

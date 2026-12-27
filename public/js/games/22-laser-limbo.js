@@ -95,7 +95,8 @@ export const laserLimbo = {
             if (!safe) {
               done = true;
               zapped = true;
-              ctx.sound.bonk();
+              ctx.sound.laserZap();
+              ctx.sound.alarmSiren();
               ctx.juice.hitstop(0.06);
               ctx.juice.mangaFlash(2, ctx.palette.magenta);
               ctx.juice.punch(-12, 8, 0.1, 18);

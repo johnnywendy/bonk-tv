@@ -89,12 +89,15 @@ export const staticAntenna = {
         const signal = Math.max(0, 1 - err / 0.45);
         const bars = getSignalBars(err);
 
-        // Audio tune ticks whenever signal bars improve or lock on!
+        // Audio tune ticks & authentic CRT static crackle whenever signal bars shift!
         if (bars !== lastBars && tickCooldown <= 0) {
           if (bars > lastBars) {
             ctx.sound.tick();
             if (bars === 5) ctx.sound.pop(1.35);
             tickCooldown = 0.08;
+          } else if (bars <= 2) {
+            ctx.sound.radioStatic();
+            tickCooldown = 0.14;
           }
           lastBars = bars;
         }
@@ -105,7 +108,7 @@ export const staticAntenna = {
           if (holdT >= p.holdSec) {
             done = true;
             won = true;
-            ctx.sound.airhorn();
+            ctx.sound.revealChord();
             ctx.juice.mangaFlash(3, ctx.palette.cyan);
             ctx.juice.popWord('4K CRYSTAL HD!! 📺', ctx.w * 0.5, ctx.h * 0.45, ctx.palette.mint, 34);
             ctx.complete(true, 145);

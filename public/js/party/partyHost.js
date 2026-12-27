@@ -736,7 +736,10 @@ export class PartyHost {
 
     soundEngine.bark(meta.star || 'alpaca', true);
     if (meta.id === 'bonk-attack') soundEngine.startFinaleGroove();
-    else soundEngine.startGroove(1.05, meta.mode === 'latenight' ? 'latenight' : 'party');
+    else {
+      const startIntensity = meta.id === 'bomb-roulette' || meta.id === 'bumper-studio' ? 1 : 0;
+      soundEngine.startGameGroove(meta.id, meta, 1.0, startIntensity);
+    }
 
     this._resize(true);
     this.lastTs = performance.now();
@@ -783,6 +786,24 @@ export class PartyHost {
       }
       if (this.els.timerText) this.els.timerText.textContent = `${remainingSec.toFixed(1)}s`;
     }
+
+    // Adaptive soundtrack intensity lift during Fever, 2x Finales, Panic, or Final 10s!
+    if (this.phase === 'play' && this.meta?.id !== 'bonk-attack') {
+      const rem = typeof remainingSec === 'number' ? remainingSec : this.remainingSec;
+      const hotFinale = Boolean(
+        snap?.fever ||
+        snap?.isDouble ||
+        snap?.isFinal ||
+        snap?.isLightning ||
+        snap?.inPanic ||
+        snap?.doublePoints ||
+        snap?.suddenDeath
+      );
+      if (hotFinale || rem <= 10) soundEngine.setGrooveIntensity(2);
+      else if (rem <= 18) soundEngine.setGrooveIntensity(1);
+      else soundEngine.setGrooveIntensity(0);
+    }
+
     this._processEvents(events || []);
     if (this.phase === 'play') this._syncControlsUI();
   }
@@ -804,7 +825,8 @@ export class PartyHost {
     this.els.lateNightLayer.classList.add('hidden');
 
     soundEngine.finishBuzzer();
-    soundEngine.win();
+    soundEngine.win(soundEngine.activeTheme?.id);
+    soundEngine.crowdCheer();
     this._vibrate([20, 30, 20]);
     this.juice.punch(0, -10, 0.08, 12);
     this.juice.burst(this.w * 0.5, this.h * 0.35, {
@@ -903,6 +925,16 @@ export class PartyHost {
           this.juice.punch(0, 14, 0.09, 16);
           this.juice.flash(PALETTE.magenta, 0.35);
           break;
+        case 'cash': soundEngine.cashRegister(); break;
+        case 'whistle': soundEngine.slideWhistle(ev.up !== false); break;
+        case 'cheer': soundEngine.crowdCheer(); break;
+        case 'laser': soundEngine.laserZap(); break;
+        case 'fizz': soundEngine.bubbleFizz(); break;
+        case 'static': soundEngine.radioStatic(); break;
+        case 'quack': soundEngine.quack(); break;
+        case 'ding': soundEngine.microwaveDing(); break;
+        case 'fuse': soundEngine.fuseTick(); break;
+        case 'alarm': soundEngine.alarmSiren(); break;
         case 'pop': soundEngine.pop(1.15); break;
         default: break;
       }

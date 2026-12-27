@@ -46,8 +46,9 @@ export const burritoDefuse = {
       if (clock <= stopWindow && clock > 0.02) {
         won = true;
         clutchDefuse = clock <= stopWindow * 0.42;
+        ctx.sound.microwaveDing();
         ctx.sound.slap();
-        ctx.sound.airhorn();
+        if (clutchDefuse) ctx.sound.airhorn();
         ctx.juice.hitstop(clutchDefuse ? 0.08 : 0.05);
         ctx.juice.mangaFlash(clutchDefuse ? 4 : 3, clutchDefuse ? ctx.palette.yellow : ctx.palette.mint);
         ctx.juice.punch(0, clutchDefuse ? 16 : 12, 0.12, 14);

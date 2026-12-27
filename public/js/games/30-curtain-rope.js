@@ -47,6 +47,7 @@ export const curtainRope = {
         done = true;
         won = false;
         hoistedFail = true;
+        ctx.sound.slideWhistle(true);
         ctx.sound.bonk();
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
         ctx.juice.popWord('HOISTED KOKO!!', ctx.w * 0.5, ctx.h * 0.35, ctx.palette.magenta, 34);
@@ -97,6 +98,7 @@ export const curtainRope = {
             done = true;
             won = true;
             ctx.sound.trumpetFanfare();
+            ctx.sound.crowdCheer();
             ctx.juice.mangaFlash(3, ctx.palette.mint);
             ctx.juice.popWord('SHOWTIME!! 🎭', ctx.w * 0.5, ctx.h * 0.45, ctx.palette.yellow, 38);
             ctx.complete(true, 145);

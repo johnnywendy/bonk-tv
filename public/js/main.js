@@ -93,7 +93,16 @@ function showScreen(name) {
   document.body.classList.toggle('in-stage', name === 'stage');
   $('room-pill').classList.toggle('hidden', !state.room || state.room.isArcadeParty);
   if (state.room && !state.room.isArcadeParty) $('room-pill').textContent = `CH: ${state.room.code}`;
+  if (name === 'lobby') {
+    if (!soundEngine.musicActive || soundEngine.activeTheme?.id !== 'lobby') {
+      soundEngine.startLobbyGroove();
+    }
+  } else if (name === 'title' || name === 'arcade') {
+    soundEngine.stopGroove();
+  }
 }
+
+if (typeof window !== 'undefined') window.__bonkSound = soundEngine;
 
 function showError(targetId, msg) {
   const el = $(targetId);
@@ -782,9 +791,8 @@ function launchPractice(gameId, level = state.practiceLevel, overclock = state.p
   renderLiveStrip();
 
   const musicMult = (tier.multiplier || 1) * simSpeed;
-  if (lvl >= 9 || oc > 0) soundEngine.startGroove(musicMult, 'finale');
-  else if (lvl >= 6) soundEngine.startGroove(musicMult, 'party');
-  else soundEngine.startGroove(musicMult, 'normal');
+  const musicIntensity = (lvl >= 9 || oc > 0) ? 2 : (lvl >= 6 || meta.isBoss || mutator) ? 1 : 0;
+  soundEngine.startGameGroove(gameId, meta, musicMult, musicIntensity);
 
   stageHost.setCastContext(state.myCastId, ['alpaca', 'capybara', 'shiba', 'owl', 'goat', 'mouse', 'hippo']);
   stageHost.start(mod, {
@@ -956,7 +964,9 @@ socket.on('round_start', (msg) => {
   if (msg.isBoss) soundEngine.bossAlarm();
   else if (msg.speedChanged || mutator) soundEngine.airhorn();
   if (msg.speedTier) {
-    soundEngine.startGroove(msg.speedTier.multiplier, msg.speedTier.level >= 9 || oc > 0 ? 'finale' : msg.speedTier.level >= 6 ? 'party' : 'normal');
+    const musicMult = (msg.speedTier.multiplier || 1) * simSpeed;
+    const musicIntensity = (msg.speedTier.level >= 9 || oc > 0) ? 2 : (msg.speedTier.level >= 6 || msg.isBoss || mutator) ? 1 : 0;
+    soundEngine.startGameGroove(msg.game?.id, msg.game, musicMult, musicIntensity);
   }
 
   renderLiveStrip();
@@ -1176,6 +1186,7 @@ socket.on('party_bonus_stars', (msg) => {
   state.room = msg.room;
   partyHost.stop();
   soundEngine.bonusStar();
+  soundEngine.cashRegister();
   $('overlay-kicker').textContent = '🌟 SUPER BONK PARTY BONUS STARS!! 🌟';
   $('overlay-kicker').classList.add('boss');
   $('overlay-title').textContent = 'PLOT TWIST!! +300 STARS!';
@@ -1202,6 +1213,7 @@ socket.on('match_gameover', (msg) => {
   partyHost.stop();
   soundEngine.stopGroove();
   soundEngine.airhorn();
+  soundEngine.crowdCheer();
   state.feverBg = false;
   showScreen('gameover');
 
