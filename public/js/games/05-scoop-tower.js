@@ -16,7 +16,7 @@ export const scoopTower = {
     let gustDir = ctx.seed % 2 === 0 ? 1 : -1;
     let gustTimer = 1.4;
     let survived = 0;
-    const goalSec = Math.max(3.6, (ctx.meta?.baseDurationMs || 5800) / 1000 - 0.55);
+    const goalSec = Math.max(2.3, (ctx.durationSec || 5.5) - 0.4);
     const keys = { left: false, right: false };
 
     const scoops = [
@@ -50,17 +50,17 @@ export const scoopTower = {
         handX += (targetX - handX) * Math.min(1, dt * 15);
         const handAccel = (handX - prevHandX) / Math.max(0.008, dt);
 
-        // Periodic studio fan gusts!
+        // Periodic studio fan gusts — faster & wilder at higher levels!
         gustTimer -= dt;
         if (gustTimer <= 0) {
           gustDir = -gustDir;
-          gustTimer = 1.35 + Math.random() * 0.6;
+          gustTimer = Math.max(0.65, 1.5 - ctx.difficulty * 0.18) + Math.random() * 0.35;
           ctx.sound.pop(0.8);
           ctx.juice.popWord(gustDir > 0 ? 'GUST ➔' : '⬅ GUST', w * 0.5, ctx.h * 0.28, ctx.palette.cyan, 26);
         }
 
-        const gravity = 3.1 + ctx.difficulty * 0.45;
-        const wind = gustDir * (0.72 + ctx.difficulty * 0.16);
+        const gravity = 2.6 + ctx.difficulty * 0.72;
+        const wind = gustDir * (0.58 + ctx.difficulty * 0.26);
         const control = -handAccel * 0.0046;
         angVel += (Math.sin(angle) * gravity + wind + control) * dt;
         angVel *= Math.exp(-1.5 * dt);

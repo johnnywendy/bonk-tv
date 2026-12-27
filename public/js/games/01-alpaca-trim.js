@@ -8,7 +8,7 @@ export const alpacaTrim = {
   create(ctx) {
     const w0 = ctx.w;
     const h0 = ctx.h;
-    const puffCount = 14 + ctx.difficulty * 3;
+    const puffCount = 8 + ctx.difficulty * 4; // LVL 1: 12 puffs -> LVL 5: 28 puffs!
     const puffs = [];
     const headCx = 0.5;
     const headCy = 0.34;

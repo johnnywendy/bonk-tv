@@ -14,7 +14,7 @@ export const grannyCart = {
     let spawnTimer = 0.25;
     const hazards = [];
     const cartSpring = ctx.spring(1, 320, 14);
-    const goalSec = Math.max(3.8, (ctx.meta?.baseDurationMs || 5800) / 1000 - 0.5);
+    const goalSec = Math.max(2.3, (ctx.durationSec || 5.5) - 0.4);
 
     function laneX(l, w, depth = 1) {
       const spread = (w * 0.28) * (0.35 + depth * 0.65);
@@ -56,7 +56,7 @@ export const grannyCart = {
         cartX += (targetX - cartX) * Math.min(1, dt * 18);
 
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && elapsed < goalSec - 0.85) {
+        if (spawnTimer <= 0 && elapsed < goalSec - 0.65) {
           const openLane = Math.floor(Math.random() * 3);
           const count = ctx.difficulty >= 2 ? 2 : 1;
           const lanes = [0, 1, 2].filter((l) => l !== openLane);
@@ -69,10 +69,10 @@ export const grannyCart = {
               dodged: false,
             });
           }
-          spawnTimer = Math.max(0.68, 1.02 - ctx.difficulty * 0.11);
+          spawnTimer = Math.max(0.45, 1.04 - (ctx.difficulty - 1) * 0.14);
         }
 
-        const speed = 0.85 + ctx.difficulty * 0.18;
+        const speed = 0.8 + ctx.difficulty * 0.24;
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
           hz.depth += speed * dt;

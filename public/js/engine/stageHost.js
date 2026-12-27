@@ -128,6 +128,7 @@ export class StageHost {
     const ctx = {
       w: this.w,
       h: this.h,
+      durationSec: this.durationSec,
       difficulty,
       seed,
       mode,

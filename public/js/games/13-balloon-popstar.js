@@ -6,7 +6,9 @@
 export const balloonPopstar = {
   id: 'balloon-popstar',
   create(ctx) {
-    let size = 0.14; // 0..1.18 (star zone: 0.72..0.94, pop > 1.0)
+    let size = 0.14; // 0..1.18
+    const zoneMin = Math.min(0.84, 0.66 + (ctx.difficulty - 1) * 0.045); // Tighter gold band at LVL 4-5!
+    const pumpStep = 0.115 + (ctx.difficulty - 1) * 0.015;
     let holdInZone = 0;
     let pumpPress = 0;
     let popped = false;
@@ -17,12 +19,12 @@ export const balloonPopstar = {
     function pump() {
       if (done) return;
       pumpPress = 1;
-      size += 0.125;
+      size += pumpStep;
       balloonSpring.impulse(7);
       ctx.sound.pop(0.85 + size * 0.8);
       ctx.juice.punch(0, 6, 0.03, 5);
-      ctx.juice.popWord(size > 0.72 ? 'CAREFUL!!' : 'PUMP!', ctx.w * 0.5 + (Math.random() - 0.5) * 80, ctx.h * 0.44, size > 0.72 ? ctx.palette.yellow : ctx.palette.cyan, 24);
-      ctx.progress(Math.min(95, (size / 0.82) * 85));
+      ctx.juice.popWord(size > zoneMin ? 'CAREFUL!!' : 'PUMP!', ctx.w * 0.5 + (Math.random() - 0.5) * 80, ctx.h * 0.44, size > zoneMin ? ctx.palette.yellow : ctx.palette.cyan, 24);
+      ctx.progress(Math.min(95, (size / zoneMin) * 85));
 
       if (size > 1.02) {
         popped = true;
@@ -51,9 +53,8 @@ export const balloonPopstar = {
         if (pumpPress > 0) pumpPress = Math.max(0, pumpPress - dt * 5.5);
         if (done) return;
 
-        // Gentle slow air hiss so you can stay in the zone cleanly
-        size = Math.max(0.14, size - dt * 0.055);
-        if (size >= 0.72 && size <= 1.02) {
+        size = Math.max(0.14, size - dt * (0.045 + (ctx.difficulty - 1) * 0.025));
+        if (size >= zoneMin && size <= 1.02) {
           holdInZone += dt;
           ctx.progress(85 + Math.min(15, (holdInZone / 0.65) * 15));
           if (holdInZone >= 0.65) {
@@ -73,7 +74,7 @@ export const balloonPopstar = {
         ctx.h = h;
         ctx.scenes.drawPopStage(g, w, h, t);
 
-        const inZone = !done && size >= 0.72 && size <= 1.02;
+        const inZone = !done && size >= zoneMin && size <= 1.02;
         ctx.scenes.drawComicPill(
           g,
           popped
@@ -152,7 +153,7 @@ export const balloonPopstar = {
         g.lineWidth = inZone ? 6 : 4;
         g.setLineDash([10, 8]);
         g.beginPath();
-        g.arc(bx, by, maxR * 0.74, 0, Math.PI * 2);
+        g.arc(bx, by, maxR * zoneMin, 0, Math.PI * 2);
         g.stroke();
         g.strokeStyle = ctx.palette.magenta;
         g.lineWidth = 3.5;

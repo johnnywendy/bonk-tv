@@ -33,7 +33,7 @@ export const bossOctoWash = {
 
     // Phase 3 smash button
     let smashes = 0;
-    const smashGoal = 6;
+    const smashGoal = 4 + ctx.difficulty * 2;
     const bossSpring = ctx.spring(1, 320, 11);
 
     function overallPct() {

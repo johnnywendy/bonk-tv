@@ -6,9 +6,9 @@
 export const frogChoir = {
   id: 'frog-choir',
   create(ctx) {
-    const count = 4;
+    const count = ctx.difficulty >= 5 ? 6 : ctx.difficulty >= 3 ? 5 : ctx.difficulty >= 2 ? 4 : 3;
     // Shuffle frog order cleanly using seed
-    const order = [0, 1, 2, 3];
+    const order = Array.from({ length: count }, (_, i) => i);
     let s = ctx.seed || 42;
     for (let i = order.length - 1; i > 0; i--) {
       s = (s * 1664525 + 1013904223) >>> 0;
@@ -16,7 +16,7 @@ export const frogChoir = {
       [order[i], order[j]] = [order[j], order[i]];
     }
 
-    const frogs = [0, 1, 2, 3].map((slot) => ({
+    const frogs = Array.from({ length: count }, (_, slot) => ({
       slot,
       seqNum: order.indexOf(slot) + 1,
       sung: false,
@@ -29,7 +29,7 @@ export const frogChoir = {
     let nextNum = 1;
     let done = false;
     let won = false;
-    const notes = ['DO!!', 'MI!!', 'SOL!!', 'BRAVO!!'];
+    const notes = ['DO!!', 'RE!!', 'MI!!', 'SOL!!', 'LA!!', 'BRAVO!!'];
 
     function hitFrog(frog, w, h) {
       if (done || frog.sung) return;
@@ -106,22 +106,28 @@ export const frogChoir = {
           15
         );
 
-        const compact = w < 520;
-        const positions = compact
-          ? [
-              [w * 0.28, h * 0.44],
-              [w * 0.72, h * 0.44],
-              [w * 0.28, h * 0.74],
-              [w * 0.72, h * 0.74],
-            ]
-          : [
-              [w * 0.17, h * 0.62],
-              [w * 0.39, h * 0.56],
-              [w * 0.61, h * 0.56],
-              [w * 0.83, h * 0.62],
-            ];
+        const compact = w < 560 || count >= 5;
+        const positions = [];
+        if (compact) {
+          const cols = count >= 5 ? 3 : 2;
+          const rows = Math.ceil(count / cols);
+          for (let i = 0; i < count; i++) {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const rowCount = row === rows - 1 ? count - row * cols : cols;
+            const xFrac = (col + 1) / (rowCount + 1);
+            const yFrac = rows === 1 ? 0.6 : row === 0 ? 0.44 : 0.75;
+            positions.push([w * (0.1 + xFrac * 0.8), h * yFrac]);
+          }
+        } else {
+          for (let i = 0; i < count; i++) {
+            const xFrac = (i + 0.5) / count;
+            const arcY = Math.sin(xFrac * Math.PI) * 0.08;
+            positions.push([w * (0.08 + xFrac * 0.84), h * (0.64 - arcY)]);
+          }
+        }
 
-        const frogSize = compact ? 106 : Math.min(136, w * 0.18);
+        const frogSize = count >= 5 ? (w < 460 ? 86 : 108) : compact ? 104 : Math.min(136, w * 0.18);
 
         for (let i = 0; i < frogs.length; i++) {
           const f = frogs[i];

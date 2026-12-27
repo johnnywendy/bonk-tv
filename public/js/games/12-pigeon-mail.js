@@ -5,7 +5,7 @@
 export const pigeonMail = {
   id: 'pigeon-mail',
   create(ctx) {
-    const goal = 3;
+    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
     let delivered = 0;
     let pidgeX = ctx.w * 0.5;
     let pidgeDir = 1;

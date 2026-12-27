@@ -16,8 +16,9 @@ export const raccoonMagic = {
     }));
 
     let phase = 'reveal'; // reveal | shuffle | pick | result
-    let timer = 0.9;
-    let swapsLeft = 4 + ctx.difficulty;
+    let timer = Math.max(0.55, 1.0 - (ctx.difficulty - 1) * 0.1);
+    const totalSwaps = 2 + ctx.difficulty * 1.4 | 0; // LVL 1: 3 -> LVL 5: 9!
+    let swapsLeft = totalSwaps;
     let activeSwap = null; // { a, b, t, dur }
     let pickedHat = null;
     let done = false;
@@ -45,7 +46,7 @@ export const raccoonMagic = {
         slotA: hats[i].slot,
         slotB: hats[j].slot,
         t: 0,
-        dur: Math.max(0.24, 0.42 - ctx.difficulty * 0.05),
+        dur: Math.max(0.16, 0.44 - (ctx.difficulty - 1) * 0.065),
       };
       ctx.sound.scratch();
     }

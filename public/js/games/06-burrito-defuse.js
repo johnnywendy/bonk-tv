@@ -6,7 +6,9 @@
 export const burritoDefuse = {
   id: 'burrito-defuse',
   create(ctx) {
-    const startSec = 3.9 - Math.min(0.6, (ctx.difficulty - 1) * 0.25);
+    const startSec = 3.6 - Math.min(1.0, (ctx.difficulty - 1) * 0.25);
+    const clockRate = 1 + (ctx.difficulty - 1) * 0.22; // Faster countdown at LVL 3-5!
+    const stopWindow = Math.max(0.92, 1.85 - (ctx.difficulty - 1) * 0.22);
     let clock = startSec;
     let done = false;
     let won = false;
@@ -17,7 +19,7 @@ export const burritoDefuse = {
       if (done) return;
       done = true;
       btnSpring.impulse(-8);
-      if (clock <= 1.78 && clock > 0.02) {
+      if (clock <= stopWindow && clock > 0.02) {
         won = true;
         ctx.sound.slap();
         ctx.sound.airhorn();
@@ -32,7 +34,7 @@ export const burritoDefuse = {
         });
         ctx.juice.popWord('DEFUSED!!', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.mint, 38);
         ctx.progress(100);
-        ctx.complete(true, Math.round((1 - Math.abs(clock - 0.85) / 1.0) * 140));
+        ctx.complete(true, Math.round((1 - Math.abs(clock - stopWindow * 0.45) / stopWindow) * 140));
       } else {
         early = true;
         ctx.sound.bonk();
@@ -48,7 +50,7 @@ export const burritoDefuse = {
       update(dt) {
         btnSpring.step(dt);
         if (done) return;
-        clock -= dt;
+        clock -= dt * clockRate;
         ctx.progress(Math.min(95, ((startSec - Math.max(0, clock)) / startSec) * 95));
         if (clock <= 0) {
           clock = 0;
@@ -71,7 +73,7 @@ export const burritoDefuse = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        const inZone = !done && clock <= 1.78 && clock > 0.02;
+        const inZone = !done && clock <= stopWindow && clock > 0.02;
         const alert = done ? (won ? 0 : 1) : inZone ? 1 : 0.25;
         ctx.scenes.drawCozyKitchen(g, w, h, t, alert);
 

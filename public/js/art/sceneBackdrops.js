@@ -718,6 +718,181 @@ export const SCENES = {
   },
 
   /**
+   * Jewel-Heist Laser Museum Hallway (Laser Limbo!)
+   */
+  drawMuseumVault(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0D132B');
+    bg.addColorStop(0.7, '#1B284F');
+    bg.addColorStop(1, '#10162B');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Classical gallery columns & framed paintings in background
+    for (let i = 0; i < 4; i++) {
+      const cx = w * (0.14 + i * 0.24);
+      g.fillStyle = '#243563';
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.fillRect(cx - 22, 0, 44, h * 0.78);
+      g.strokeRect(cx - 22, 0, 44, h * 0.78);
+    }
+
+    // Security red ceiling strobes
+    g.fillStyle = Math.sin(t * 9) > 0 ? 'rgba(255,46,136,0.22)' : 'rgba(29,233,233,0.14)';
+    g.beginPath();
+    g.moveTo(w * 0.5, 0);
+    g.lineTo(w * 0.15, h);
+    g.lineTo(w * 0.85, h);
+    g.closePath();
+    g.fill();
+
+    // Polished checkered marble floor
+    const fy = h * 0.78;
+    g.fillStyle = '#2E3B5E';
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = PALETTE.cyan;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
+   * Red Carpet Paparazzi Premiere (Photo Bomb!)
+   */
+  drawRedCarpet(g, w, h, t = 0) {
+    // Golden step-and-repeat studio sponsor backdrop!
+    g.fillStyle = '#261442';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255, 224, 51, 0.12)';
+    for (let y = 26; y < h * 0.72; y += 48) {
+      for (let x = 24; x < w; x += 68) {
+        g.beginPath();
+        g.arc(x + ((y / 48) % 2) * 34, y, 7, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // Sparkly random paparazzi camera pops in background
+    for (let i = 0; i < 5; i++) {
+      const pulse = Math.sin(t * 7 + i * 2.3);
+      if (pulse > 0.75) {
+        const fx = ((i * 211 + 80) % (w - 80)) + 40;
+        const fy = 60 + (i * 53) % (h * 0.4);
+        g.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        g.beginPath();
+        g.arc(fx, fy, 18, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // Velvet red carpet & brass ropes
+    const cy = h * 0.72;
+    g.fillStyle = '#C91D48';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, cy, w, h - cy);
+    g.fillStyle = PALETTE.yellow;
+    g.fillRect(0, cy, w, 10);
+    g.beginPath();
+    g.moveTo(0, cy);
+    g.lineTo(w, cy);
+    g.stroke();
+  },
+
+  /**
+   * Bright Cartoon Tokyo Crosswalk (Traffic Stop!)
+   */
+  drawCrosswalk(g, w, h, t = 0) {
+    const sky = g.createLinearGradient(0, 0, 0, h * 0.55);
+    sky.addColorStop(0, '#56C8FF');
+    sky.addColorStop(1, '#FFF1D0');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h * 0.55);
+
+    // Cute pastel cartoon storefronts along sidewalk
+    const shops = ['#FF6B57', '#FFE066', '#7BF1A8', '#C77DFF', '#56C8FF'];
+    const sw = w / shops.length;
+    shops.forEach((col, i) => {
+      g.fillStyle = col;
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.fillRect(i * sw + 4, h * 0.24, sw - 8, h * 0.32);
+      g.strokeRect(i * sw + 4, h * 0.24, sw - 8, h * 0.32);
+      g.fillStyle = '#FFF6E5';
+      g.fillRect(i * sw + 14, h * 0.32, sw - 28, h * 0.14);
+      g.strokeRect(i * sw + 14, h * 0.32, sw - 28, h * 0.14);
+    });
+
+    // Asphalt road + bold white zebra crosswalk stripes!
+    const ry = h * 0.54;
+    g.fillStyle = '#333B4D';
+    g.fillRect(0, ry, w, h - ry);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, ry);
+    g.lineTo(w, ry);
+    g.stroke();
+
+    g.fillStyle = '#FFF6E5';
+    for (let y = ry + 18; y < h - 30; y += 36) {
+      g.fillRect(w * 0.36, y, w * 0.28, 18);
+    }
+  },
+
+  /**
+   * Neon Japanese UFO Catcher Arcade Cabinet (Plushie Crane!)
+   */
+  drawArcadeClaw(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#2B1659');
+    bg.addColorStop(1, '#591B6E');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Diagonal glass cabinet sheen
+    g.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    g.beginPath();
+    g.moveTo(w * 0.12, 0);
+    g.lineTo(w * 0.28, 0);
+    g.lineTo(w * 0.08, h);
+    g.lineTo(-w * 0.08, h);
+    g.closePath();
+    g.fill();
+
+    // Overhead chrome crane gantry rail
+    g.fillStyle = '#DCE6F2';
+    g.strokeStyle = INK;
+    g.lineWidth = 4.5;
+    g.fillRect(16, 48, w - 32, 16);
+    g.strokeRect(16, 48, w - 32, 16);
+
+    // Glowing neon prize platform at bottom
+    const py = h * 0.78;
+    g.fillStyle = '#FF2E88';
+    g.fillRect(0, py, w, h - py);
+    g.fillStyle = PALETTE.cyan;
+    g.fillRect(0, py, w, 12);
+    g.beginPath();
+    g.moveTo(0, py);
+    g.lineTo(w, py);
+    g.stroke();
+
+    // Decorative floating neon arcade stars
+    for (let i = 0; i < 6; i++) {
+      const sx = ((i * 187 + t * 20) % w);
+      const sy = 96 + (i * 63) % (h * 0.45);
+      g.fillStyle = i % 2 === 0 ? 'rgba(255,224,51,0.3)' : 'rgba(29,233,233,0.3)';
+      g.beginPath();
+      g.arc(sx, sy, 6, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+
+  /**
    * Sharp comic cel-shaded text (automatically omits heavy ink stroke on dark fills!)
    */
   drawCelText(g, text, x, y, size = 26, fill = PALETTE.cream, align = 'center', rot = 0) {

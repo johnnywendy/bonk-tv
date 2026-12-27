@@ -12,7 +12,7 @@ export const chameleonHide = {
       { id: 'yellow', name: 'GOLD', hex: '#FFE033' },
       { id: 'mint', name: 'MINT', hex: '#2EE89E' },
     ];
-    const goal = 3;
+    const goal = Math.min(5, 1 + ctx.difficulty); // LVL 1: 2 -> LVL 5: 6? capped 5!
     let round = 0;
     let targetIdx = ctx.seed % 4;
     let camoColor = '#2BD97C';

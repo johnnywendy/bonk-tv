@@ -28,7 +28,12 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.get('/api/catalog', (_req, res) => {
-  res.json({ games: MICROGAMES, modes: CONFIG.MODES });
+  res.json({
+    games: MICROGAMES,
+    modes: CONFIG.MODES,
+    ramps: CONFIG.RAMPS,
+    speedTiers: CONFIG.SPEED_TIERS,
+  });
 });
 
 wss.on('connection', (ws) => {
@@ -106,6 +111,14 @@ wss.on('connection', (ws) => {
     if (msg.type === 'set_mode' && isHost && room.phase === 'lobby') {
       if (CONFIG.MODES[msg.mode]) {
         room.mode = msg.mode;
+        rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
+      }
+      return;
+    }
+
+    if (msg.type === 'set_ramp' && isHost && room.phase === 'lobby') {
+      if (CONFIG.RAMPS[msg.ramp]) {
+        room.ramp = msg.ramp;
         rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
       }
       return;

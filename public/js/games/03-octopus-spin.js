@@ -6,8 +6,13 @@
 export const octopusSpin = {
   id: 'octopus-spin',
   create(ctx) {
-    const count = ctx.difficulty >= 3 ? 4 : 3;
-    const angles = count === 4 ? [-2.4, -0.75, 0.75, 2.4] : [-2.3, -0.8, 0.55];
+    const count = ctx.difficulty >= 4 ? 5 : ctx.difficulty >= 3 ? 4 : 3;
+    const angles =
+      count === 5
+        ? [-2.6, -1.35, -0.2, 0.95, 2.2]
+        : count === 4
+        ? [-2.4, -0.75, 0.75, 2.4]
+        : [-2.3, -0.8, 0.55];
     const tentacles = angles.map((baseAng, idx) => ({
       id: idx,
       baseAng,

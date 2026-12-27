@@ -17,6 +17,15 @@ import { djHamster } from './16-dj-hamster.js';
 import { bossOctoWash } from './17-boss-octo-wash.js';
 import { bossSneezeZilla } from './18-boss-sneeze-zilla.js';
 import { bossRatingsFinale } from './19-boss-ratings-finale.js';
+import { pizzaSpin } from './20-pizza-spin.js';
+import { photoBomb } from './21-photo-bomb.js';
+import { laserLimbo } from './22-laser-limbo.js';
+import { pinataWhack } from './23-pinata-whack.js';
+import { sushiMemory } from './24-sushi-memory.js';
+import { ghostFlashlight } from './25-ghost-flashlight.js';
+import { trafficStop } from './26-traffic-stop.js';
+import { clawMachine } from './27-claw-machine.js';
+import { bossKaijuStudio } from './28-boss-kaiju-studio.js';
 
 export const GAME_REGISTRY = {
   'alpaca-trim': alpacaTrim,
@@ -35,9 +44,18 @@ export const GAME_REGISTRY = {
   'noodle-tug': noodleTug,
   'chameleon-hide': chameleonHide,
   'dj-hamster': djHamster,
+  'pizza-spin': pizzaSpin,
+  'photo-bomb': photoBomb,
+  'laser-limbo': laserLimbo,
+  'pinata-whack': pinataWhack,
+  'sushi-memory': sushiMemory,
+  'ghost-flashlight': ghostFlashlight,
+  'traffic-stop': trafficStop,
+  'claw-machine': clawMachine,
   'boss-octo-wash': bossOctoWash,
   'boss-sneeze-zilla': bossSneezeZilla,
   'boss-ratings-finale': bossRatingsFinale,
+  'boss-kaiju-studio': bossKaijuStudio,
 };
 
 export function getGameModule(id) {

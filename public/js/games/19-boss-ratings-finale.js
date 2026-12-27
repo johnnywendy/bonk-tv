@@ -64,7 +64,8 @@ export const bossRatingsFinale = {
 
     function pumpRatings() {
       if (phase !== 2 || done) return;
-      ratings = Math.min(1000, ratings + 48);
+      const gain = Math.max(26, 56 - (ctx.difficulty - 1) * 7);
+      ratings = Math.min(1000, ratings + gain);
       finaleSpring.impulse(8);
       ctx.sound.combo(Math.min(12, Math.floor((ratings - 500) / 42)));
       ctx.juice.punch(0, 8, 0.05, 8);

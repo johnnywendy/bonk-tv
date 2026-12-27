@@ -7,7 +7,7 @@ export const djHamster = {
   create(ctx) {
     let vinylAngle = 0;
     let hype = 0; // 0..100
-    const needed = 100;
+    const needed = 75 + (ctx.difficulty - 1) * 18; // LVL 1: 75 -> LVL 5: 147!
     let lastAngle = null;
     let lastScratchSfx = 0;
     let done = false;
@@ -18,8 +18,8 @@ export const djHamster = {
       const amt = Math.min(0.45, Math.abs(deltaRad));
       if (amt < 0.02) return;
       vinylAngle += deltaRad;
-      hype = Math.min(needed, hype + amt * (9.5 - ctx.difficulty * 0.7));
-      ctx.progress(hype);
+      hype = Math.min(needed, hype + amt * 9.2);
+      ctx.progress((hype / needed) * 100);
       deckSpring.impulse(2.4);
 
       const now = performance.now();
@@ -82,7 +82,7 @@ export const djHamster = {
 
         ctx.scenes.drawComicPill(
           g,
-          done ? 'ROOF BLOWN OFF!!' : `CROWD HYPE: ${Math.round(hype)}%`,
+          done ? 'ROOF BLOWN OFF!!' : `CROWD HYPE: ${Math.round((hype / needed) * 100)}%`,
           w * 0.5,
           30,
           done ? ctx.palette.mint : ctx.palette.yellow,

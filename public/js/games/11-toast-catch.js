@@ -6,7 +6,7 @@
 export const toastCatch = {
   id: 'toast-catch',
   create(ctx) {
-    const goal = 3;
+    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
     let caught = 0;
     let px = ctx.w * 0.62;
     let targetX = px;
@@ -21,7 +21,7 @@ export const toastCatch = {
       toasterRecoil = 1;
       ctx.sound.boing();
       const landingX = w * (0.28 + Math.random() * 0.6);
-      const flightSec = Math.max(0.95, 1.35 - ctx.difficulty * 0.12);
+      const flightSec = Math.max(0.76, 1.38 - (ctx.difficulty - 1) * 0.14);
       const sx = w * 0.13;
       const sy = h * 0.72;
       const gAcc = 980;

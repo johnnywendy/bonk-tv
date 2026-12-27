@@ -16,7 +16,7 @@ export const bossSneezeZilla = {
     let bowlX = ctx.w * 0.5;
     let targetX = bowlX;
     let caught = 0;
-    const scoopGoal = 4;
+    const scoopGoal = 2 + Math.min(4, ctx.difficulty);
     let spawnT = 0.2;
     const falling = [];
     const scoopColors = ['#FF85B3', '#7BF1A8', '#FFE066', '#72EFDD'];
@@ -24,7 +24,7 @@ export const bossSneezeZilla = {
 
     // Phase 2: Plug giant pepper shaker
     let plugs = 0;
-    const plugGoal = 5;
+    const plugGoal = 3 + ctx.difficulty;
     const shakerSpring = ctx.spring(1, 340, 12);
 
     // Phase 3: Swinging cherry precision drop

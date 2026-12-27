@@ -6,10 +6,10 @@
 export const capybaraSpa = {
   id: 'capybara-spa',
   create(ctx) {
-    const goal = 3;
+    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
     let stacked = [];
     let swingPhase = 0;
-    const swingSpeed = 2.4 + ctx.difficulty * 0.55;
+    const swingSpeed = 2.0 + ctx.difficulty * 0.65;
     let dropping = null; // { x, y, vy }
     let done = false;
     let won = false;

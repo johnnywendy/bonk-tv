@@ -7,7 +7,8 @@ export const sushiSlap = {
   id: 'sushi-slap',
   create(ctx) {
     let sushiX = -110;
-    const speed = 380 + ctx.difficulty * 125;
+    const speed = 320 + ctx.difficulty * 125; // LVL 1: 445 -> LVL 5: 945 px/s!
+    const hitWindow = Math.max(46, 108 - ctx.difficulty * 12);
     let slapped = false;
     let won = false;
     let slapAnim = 0;
@@ -24,7 +25,6 @@ export const sushiSlap = {
       slapAnim = 1;
       const targetX = ctx.w * 0.54;
       const dist = Math.abs(sushiX - targetX);
-      const hitWindow = Math.max(66, 98 - ctx.difficulty * 10);
       slapHandX = sushiX;
       slapHandY = ctx.h * 0.63;
 

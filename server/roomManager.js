@@ -28,8 +28,9 @@ class RoomManager {
       code,
       createdAt: Date.now(),
       lastActivity: Date.now(),
-      phase: 'lobby', // lobby | transition | playing | result | gameover
+      phase: 'lobby',
       mode: 'vs',
+      ramp: 'classic', // chill | classic | chaos
       roundLimit: CONFIG.DEFAULT_ROUNDS,
       roundIndex: 0,
       speedTier: 1,
@@ -176,9 +177,9 @@ class RoomManager {
       fastWins: 0,
       bossWins: 0,
       stickersSent: 0,
-      lives: CONFIG.ENDLESS_LIVES,
+      lives: CONFIG.KNOCKOUT_LIVES,
       eliminated: false,
-      roundStatus: 'ready', // ready | passed | failed
+      roundStatus: 'ready',
       roundProgress: 0,
     };
   }
@@ -188,6 +189,7 @@ class RoomManager {
       code: room.code,
       phase: room.phase,
       mode: room.mode,
+      ramp: room.ramp,
       roundLimit: room.roundLimit,
       roundIndex: room.roundIndex,
       speedTier: room.speedTier,

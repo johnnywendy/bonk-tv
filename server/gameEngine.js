@@ -13,12 +13,18 @@ class GameEngine {
     this.rm.clearTimers(room);
     room.lastActivity = Date.now();
     room.roundIndex = 0;
-    room.speedTier = 1;
+    const rampCfg = CONFIG.RAMPS[room.ramp] || CONFIG.RAMPS.classic;
+    room.speedTier = rampCfg.startLevel;
     room.recentGameIds = [];
     room.teamLives = CONFIG.ENDLESS_LIVES;
     room.teamScore = 0;
     room.leaderId = null;
-    room.roundLimit = room.mode === 'coop' ? CONFIG.COOP_ROUNDS : room.mode === 'endless' ? 99 : CONFIG.DEFAULT_ROUNDS;
+    room.roundLimit =
+      room.mode === 'coop'
+        ? CONFIG.COOP_ROUNDS
+        : room.mode === 'endless' || room.mode === 'knockout'
+        ? 99
+        : CONFIG.DEFAULT_ROUNDS;
 
     for (const p of room.players) {
       p.score = 0;
@@ -29,7 +35,7 @@ class GameEngine {
       p.fastWins = 0;
       p.bossWins = 0;
       p.stickersSent = 0;
-      p.lives = CONFIG.ENDLESS_LIVES;
+      p.lives = CONFIG.KNOCKOUT_LIVES;
       p.eliminated = false;
       p.roundStatus = 'ready';
       p.roundProgress = 0;
@@ -48,25 +54,29 @@ class GameEngine {
     this.rm.clearTimers(room);
     room.roundIndex += 1;
 
-    // Speed escalation every 3 rounds!
+    // True 5-Level Escalation using chosen Ramp Preset!
+    const rampCfg = CONFIG.RAMPS[room.ramp] || CONFIG.RAMPS.classic;
     const prevTier = room.speedTier;
-    const newTier = Math.min(CONFIG.SPEED_TIERS.length, 1 + Math.floor((room.roundIndex - 1) / 3));
+    const computed = rampCfg.startLevel + Math.floor((room.roundIndex - 1) / rampCfg.roundsPerLevel);
+    const newTier = Math.min(rampCfg.maxLevel, CONFIG.SPEED_TIERS.length, computed);
     room.speedTier = newTier;
-    const speedChanged = newTier > prevTier;
+    const speedChanged = room.roundIndex > 1 && newTier > prevTier;
 
-    // Boss Showdown on every 4th round (or final round of VS / Co-op!)
-    const isFinalRound = room.mode !== 'endless' && room.roundIndex >= room.roundLimit;
+    // Boss Showdown every 4th round (or final round of VS / Co-op / Sabotage!)
+    const isFinalRound =
+      room.mode !== 'endless' && room.mode !== 'knockout' && room.roundIndex >= room.roundLimit;
     const isBoss = isFinalRound || (room.roundIndex > 1 && room.roundIndex % 4 === 0);
 
     const game = pickGame({ recentIds: room.recentGameIds, isBoss });
-    room.recentGameIds = [...room.recentGameIds.slice(-7), game.id];
+    room.recentGameIds = [...room.recentGameIds.slice(-9), game.id];
 
     const tierInfo = CONFIG.SPEED_TIERS[room.speedTier - 1];
     const durationMs = Math.max(
-      isBoss ? 9200 : 3100,
+      isBoss ? 8600 : 2850,
       Math.round(game.baseDurationMs / tierInfo.multiplier)
     );
-    const difficulty = Math.min(3, room.speedTier);
+    // Pass TRUE Level 1..5 difficulty straight into every micro-game!
+    const difficulty = room.speedTier;
 
     for (const p of room.players) {
       p.roundStatus = p.eliminated ? 'eliminated' : 'playing';
@@ -83,8 +93,6 @@ class GameEngine {
       seed: Math.floor(Math.random() * 999999),
       startedAt: 0,
       submissions: new Map(),
-      coopTotal: 0,
-      coopGoal: Math.max(1, room.players.length) * (game.coopTargetPerPlayer || 1),
     };
 
     const waitMs = isBoss ? CONFIG.BOSS_INTRO_MS : speedChanged ? CONFIG.SPEEDUP_MS : CONFIG.TRANSITION_MS;
@@ -119,7 +127,6 @@ class GameEngine {
       durationMs: round.durationMs,
       difficulty: round.difficulty,
       seed: round.seed,
-      coopGoal: round.coopGoal,
     });
 
     room.cancelBots = scheduleBotActions(
@@ -158,11 +165,14 @@ class GameEngine {
 
     const elapsedMs = Date.now() - round.startedAt;
     const won = Boolean(passed);
-    round.submissions.set(playerId, { passed: won, bonus: Math.max(0, Math.min(300, Math.round(Number(bonus) || 0))), elapsedMs });
+    round.submissions.set(playerId, {
+      passed: won,
+      bonus: Math.max(0, Math.min(350, Math.round(Number(bonus) || 0))),
+      elapsedMs,
+    });
     p.roundStatus = won ? 'passed' : 'failed';
     p.roundProgress = won ? 100 : p.roundProgress;
 
-    // Hot-Potato Bomb pass! First winner who holds the bomb passes it to a random still-playing rival!
     if (room.mode === 'sabotage' && won && room.bombHolderId === playerId) {
       const others = room.players.filter((o) => o.id !== playerId && !o.eliminated && o.roundStatus !== 'passed');
       if (others.length > 0) {
@@ -177,7 +187,6 @@ class GameEngine {
       bombHolderId: room.bombHolderId,
     });
 
-    // Finish early once every active player has submitted
     const active = room.players.filter((pl) => !pl.eliminated);
     if (active.length > 0 && active.every((pl) => round.submissions.has(pl.id))) {
       this.rm.clearTimers(room);
@@ -194,6 +203,7 @@ class GameEngine {
     const round = room.currentRound;
     const active = room.players.filter((p) => !p.eliminated);
     let passCount = 0;
+    const eliminatedNames = [];
 
     for (const p of active) {
       const sub = round.submissions.get(p.id) || { passed: false, bonus: 0, elapsedMs: round.durationMs };
@@ -204,14 +214,22 @@ class GameEngine {
         p.bestStreak = Math.max(p.bestStreak, p.streak);
         if (sub.elapsedMs < round.durationMs * 0.55) p.fastWins += 1;
         if (round.isBoss) p.bossWins += 1;
-        const basePts = round.isBoss ? 300 : 120;
-        const streakPts = Math.min(150, (p.streak - 1) * 35);
+        const basePts = round.isBoss ? 300 : 120 + (round.difficulty - 1) * 25;
+        const streakPts = Math.min(180, (p.streak - 1) * 35);
         p.score += basePts + streakPts + sub.bonus;
         p.roundStatus = 'passed';
       } else {
         p.fails += 1;
         p.streak = 0;
         p.roundStatus = 'failed';
+        if (room.mode === 'knockout') {
+          p.lives = Math.max(0, p.lives - 1);
+          if (p.lives <= 0) {
+            p.eliminated = true;
+            p.roundStatus = 'eliminated';
+            eliminatedNames.push(p.name);
+          }
+        }
       }
     }
 
@@ -227,13 +245,16 @@ class GameEngine {
       callouts.push({ text: 'TOTAL STUDIO CHAOS!!', tone: 'danger' });
     }
 
+    if (eliminatedNames.length > 0) {
+      callouts.push({ text: `💀 ELIMINATED: ${eliminatedNames.join(', ').toUpperCase()}`, tone: 'danger' });
+    }
+
     if (room.mode === 'sabotage' && room.bombHolderId) {
       const holder = room.players.find((p) => p.id === room.bombHolderId);
       if (holder && holder.roundStatus !== 'passed') {
-        holder.score = Math.max(0, holder.score - 120);
-        callouts.push({ text: `${holder.name.toUpperCase()} GOT BONK-BOMBED! -120`, tone: 'danger' });
+        holder.score = Math.max(0, holder.score - 150);
+        callouts.push({ text: `💣 ${holder.name.toUpperCase()} GOT BONK-BOMBED! -150`, tone: 'danger' });
       }
-      // Assign fresh bomb for next round to current leader!
       const sorted = [...room.players].sort((a, b) => b.score - a.score);
       if (sorted[0]) room.bombHolderId = sorted[0].id;
     }
@@ -253,14 +274,12 @@ class GameEngine {
       }
     }
 
-    // Track leader change drama!
     const top = [...room.players].sort((a, b) => b.score - a.score)[0];
     if (top && top.score > 0 && room.leaderId && top.id !== room.leaderId) {
       callouts.push({ text: `NEW STAR: ${top.name.toUpperCase()}!`, tone: 'cyan' });
     }
     if (top && top.score > 0) room.leaderId = top.id;
 
-    // Hot streak callout
     const streaker = active.find((p) => p.streak >= 3 && p.streak % 3 === 0);
     if (streaker) {
       callouts.push({ text: `🔥 ${streaker.name.toUpperCase()} ${streaker.streak}x STREAK!`, tone: 'gold' });
@@ -278,7 +297,6 @@ class GameEngine {
       callouts,
     });
 
-    // Bots throw playful stickers during results!
     scheduleBotStickers(room, (bot, sticker) => {
       this.rm.broadcast(room, {
         type: 'sticker_bomb',
@@ -289,9 +307,15 @@ class GameEngine {
       });
     });
 
+    const survivors = room.players.filter((p) => !p.eliminated);
+    const knockoutOver =
+      room.mode === 'knockout' &&
+      ((room.players.length > 1 && survivors.length <= 1) || (room.players.length === 1 && survivors.length === 0));
+
     const isGameOver =
+      knockoutOver ||
       ((room.mode === 'coop' || room.mode === 'endless') && room.teamLives <= 0) ||
-      (room.mode !== 'endless' && room.roundIndex >= room.roundLimit);
+      (room.mode !== 'endless' && room.mode !== 'knockout' && room.roundIndex >= room.roundLimit);
 
     const nextTimer = setTimeout(() => {
       if (isGameOver) this._finishMatch(room);
@@ -304,7 +328,13 @@ class GameEngine {
     this.rm.clearTimers(room);
     room.phase = 'gameover';
 
-    const standings = [...room.players].sort((a, b) => b.score - a.score || b.wins - a.wins);
+    const standings = [...room.players].sort((a, b) => {
+      if (room.mode === 'knockout') {
+        if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+        if (b.lives !== a.lives) return b.lives - a.lives;
+      }
+      return b.score - a.score || b.wins - a.wins;
+    });
     const awards = this._buildComedyAwards(standings);
 
     this.rm.broadcast(room, {
@@ -318,6 +348,8 @@ class GameEngine {
         score: p.score,
         wins: p.wins,
         fails: p.fails,
+        lives: p.lives,
+        eliminated: p.eliminated,
         bestStreak: p.bestStreak,
       })),
       awards,

@@ -28,15 +28,15 @@ export const bearSneak = {
         if (stateTimer <= 0) {
           if (bearState === 'sleep') {
             bearState = 'warn';
-            stateTimer = Math.max(0.45, 0.65 - ctx.difficulty * 0.06);
+            stateTimer = Math.max(0.32, 0.66 - (ctx.difficulty - 1) * 0.085);
             ctx.sound.tick(true);
           } else if (bearState === 'warn') {
             bearState = 'awake';
-            stateTimer = 0.85 + Math.random() * 0.35;
+            stateTimer = Math.max(0.55, 0.9 - (ctx.difficulty - 1) * 0.07) + Math.random() * 0.25;
             ctx.sound.bark('bear', true);
           } else {
             bearState = 'sleep';
-            stateTimer = 1.0 + Math.random() * 0.55;
+            stateTimer = Math.max(0.55, 1.15 - (ctx.difficulty - 1) * 0.14) + Math.random() * 0.35;
           }
         }
 

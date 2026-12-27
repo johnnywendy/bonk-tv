@@ -51,7 +51,7 @@ export const noodleTug = {
         pidgeSpring.step(dt);
         if (done) return;
         // Greedy Pidge pulls back steadily!
-        const rivalPull = 0.115 + ctx.difficulty * 0.025;
+        const rivalPull = 0.09 + ctx.difficulty * 0.048; // LVL 1: chill -> LVL 5: turbo tug!
         tug = Math.min(0.95, tug + rivalPull * dt);
         ctx.progress(Math.max(0, Math.round((1 - tug) * 100)));
         if (tug >= 0.92) {
