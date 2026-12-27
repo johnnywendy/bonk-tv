@@ -636,7 +636,7 @@ export const vaudevilleHook = {
         const by = h - bh - 10;
         const buttons = [
           [pad, ctx.palette.magenta, '🪝 YANK OFF!', 'BAD ACT (🍅)', ctx.palette.cream, btnSprings[0].v, activeBad],
-          [pad * 2 + bw, ctx.palette.mint, '⭐ APPLAUD!', 'GOOD ACT (♪)', ctx.palette.ink, btnSprings[1].v, activeGood],
+          [pad * 2 + bw, ctx.palette.mint, '⭐ APPLAUD!', 'GOOD ACT (♪)', ctx.palette.cream, btnSprings[1].v, activeGood],
         ];
         for (const [bx, col, txt, sub, tc, sp, pulse] of buttons) {
           g.save();
@@ -648,7 +648,7 @@ export const vaudevilleHook = {
           g.fillStyle = col; g.strokeStyle = ctx.palette.ink; g.lineWidth = 4.5;
           g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 14); g.fill(); g.stroke();
           ctx.scenes.drawCelText(g, txt, 0, -9, w < 420 ? 17 : 20, tc);
-          ctx.scenes.drawCelText(g, sub, 0, 14, 11, tc === ctx.palette.ink ? '#1B3A2E' : '#FFE8F2');
+          ctx.scenes.drawCelText(g, sub, 0, 14, 11.5, '#FFFFFF');
           g.restore();
         }
       },

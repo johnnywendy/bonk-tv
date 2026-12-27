@@ -1360,7 +1360,9 @@ export class PartyHost {
     const maxTxtW = Math.max(180, w - 44);
     SCENES.drawCelText(g, meta.title || 'SHOWTIME!!', w * 0.5, cardY + 36, Math.min(23, w * 0.054), PALETTE.yellow, PALETTE.ink, maxTxtW);
     SCENES.drawCelText(g, meta.objective || meta.tagline || '', w * 0.5, cardY + 68, Math.min(13, w * 0.031), PALETTE.cream, PALETTE.ink, maxTxtW);
-    SCENES.drawComicPill(g, meta.controlsIcon || '👆 TAP TO PLAY!', w * 0.5, cardY + cardH - 22, PALETTE.cyan, PALETTE.ink, Math.min(11.5, w * 0.029), 0);
+    const ctrlTxt = meta.controlsIcon || '👆 TAP TO PLAY!';
+    const ctrlSize = Math.min(11.5, Math.max(8.5, (w - 56) / Math.max(14, ctrlTxt.length * 0.68)));
+    SCENES.drawComicPill(g, ctrlTxt, w * 0.5, cardY + cardH - 22, PALETTE.cyan, PALETTE.ink, ctrlSize, 0);
 
     const hostCast = isParty ? 'calico' : 'alpaca';
     drawCastPuppet(g, hostCast, 'hyped', 46, cardY - 12, Math.min(82, w * 0.18), {
