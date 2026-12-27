@@ -61,9 +61,15 @@ export const ghostFlashlight = {
     let isTouchBeam = false;
     let beamMoved = false;
     let zappedCount = 0;
+    let flickerT = 0;
     let done = false;
     let won = false;
     const keys = { l: false, r: false, u: false, d: false };
+
+    // Innocent Pajama Alfonso decoy wandering the basement at LVL 4+ (blinding him flickers your beam!)
+    const decoy = ctx.difficulty >= 4 ? {
+      nx: 0.74, ny: 0.58, vx: -0.09, vy: 0.05, hitCd: 0,
+    } : null;
 
     function setBeamFromPointer(x, y, e) {
       const yOff = ctx.touchYOffset ? ctx.touchYOffset(e, 48) : 0;
@@ -76,7 +82,7 @@ export const ghostFlashlight = {
     }
 
     return {
-      _debugState: () => ({ ghosts, beamX, beamY, zappedCount, count, done, won }),
+      _debugState: () => ({ ghosts, decoy, beamX, beamY, zappedCount, count, done, won }),
       onPointerDown(x, y, e) { setBeamFromPointer(x, y, e); },
       onPointerMove(x, y, _dx, _dy, _down, e) { setBeamFromPointer(x, y, e); },
       onKeyDown(code) {
@@ -93,6 +99,7 @@ export const ghostFlashlight = {
       },
       update(dt, _t, w, h) {
         if (done) return;
+        if (flickerT > 0) flickerT = Math.max(0, flickerT - dt);
         const kSpeed = 480;
         if (keys.l) { beamX = Math.max(40, beamX - kSpeed * dt); isTouchBeam = false; }
         if (keys.r) { beamX = Math.min(w - 40, beamX + kSpeed * dt); isTouchBeam = false; }
@@ -100,10 +107,28 @@ export const ghostFlashlight = {
         if (keys.d) { beamY = Math.min(h - 40, beamY + kSpeed * dt); isTouchBeam = false; }
 
         const beamR = pCfg.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
+
+        // Move innocent Pajama Alfonso decoy
+        if (decoy) {
+          decoy.hitCd = Math.max(0, decoy.hitCd - dt);
+          decoy.nx += decoy.vx * dt;
+          decoy.ny += decoy.vy * dt;
+          if (decoy.nx < 0.16 || decoy.nx > 0.84) decoy.vx *= -1;
+          if (decoy.ny < 0.22 || decoy.ny > 0.66) decoy.vy *= -1;
+          const dDist = Math.hypot(beamX - decoy.nx * w, beamY - decoy.ny * h);
+          if (beamMoved && dDist < beamR * 0.65 && decoy.hitCd <= 0) {
+            decoy.hitCd = 1.1;
+            flickerT = 0.28;
+            ctx.sound.bonk();
+            ctx.juice.popWord('HEY!! MY EYES!! 🦙', decoy.nx * w, decoy.ny * h - 30, ctx.palette.yellow, 24);
+          }
+        }
+
         for (const gh of ghosts) {
           if (gh.zapped) continue;
-          gh.nx += gh.vx * dt;
-          gh.ny += gh.vy * dt;
+          const panicMult = gh.charge > 0.12 ? 1.48 : 1.0;
+          gh.nx += gh.vx * panicMult * dt;
+          gh.ny += gh.vy * panicMult * dt;
           if (gh.nx < 0.14 || gh.nx > 0.86) gh.vx *= -1;
           if (gh.ny < 0.18 || gh.ny > 0.68) gh.vy *= -1;
           gh.nx = Math.max(0.14, Math.min(0.86, gh.nx));
@@ -112,7 +137,7 @@ export const ghostFlashlight = {
           const gx = gh.nx * w;
           const gy = gh.ny * h;
           const dist = Math.hypot(beamX - gx, beamY - gy);
-          if (beamMoved && dist < beamR) {
+          if (beamMoved && flickerT <= 0 && dist < beamR) {
             gh.charge += dt * pCfg.chargeRate;
             if (gh.charge >= 1) {
               gh.zapped = true;
@@ -135,7 +160,7 @@ export const ghostFlashlight = {
                 won = true;
                 ctx.sound.airhorn();
                 ctx.juice.mangaFlash(3, ctx.palette.cyan);
-                ctx.juice.popWord('POWER RESTORED!!', w * 0.5, h * 0.48, ctx.palette.mint, 36);
+                ctx.juice.popWord('LIGHTS ON!! 💡', w * 0.5, h * 0.48, ctx.palette.mint, 36);
                 ctx.complete(true, 145);
               }
             }
@@ -147,22 +172,29 @@ export const ghostFlashlight = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        // Haunted Studio Basement Wallpaper underneath darkness
         ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: won });
 
         const beamR = pCfg.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
 
-        // Draw Ghosts on stage (only brightly visible when illuminated or won!)
+        // Draw innocent Pajama Alfonso decoy underneath darkness mask
+        if (decoy) {
+          const dx = decoy.nx * w;
+          const dy = decoy.ny * h;
+          ctx.drawPuppet(g, 'alpaca', decoy.hitCd > 0.5 ? 'shocked' : 'idle', dx, dy, 84, {
+            rot: decoy.hitCd > 0.5 ? Math.sin(t * 30) * 0.2 : 0,
+            label: 'DON’T ZAP!',
+          });
+        }
+
         for (const gh of ghosts) {
           if (gh.zapped) continue;
           const gx = gh.nx * w;
           const gy = gh.ny * h + Math.sin(t * 7 + gh.id) * 10;
           const dist = Math.hypot(beamX - gx, beamY - gy);
           const lit = dist < beamR + 24;
-          const jitter = lit ? Math.sin(t * 50) * 5 : 0;
-          ctx.drawProp(g, 'ghost', gx + jitter, gy, 94, 100, lit ? Math.sin(t * 20) * 0.14 : 0);
+          const jitter = lit ? Math.sin(t * 50) * 6 : 0;
+          ctx.drawProp(g, 'ghost', gx + jitter, gy, 94, 100, lit ? Math.sin(t * 20) * 0.16 : 0);
 
-          // Charging zap ring around illuminated ghost!
           if (gh.charge > 0.05) {
             g.save();
             g.strokeStyle = ctx.palette.yellow;
@@ -174,31 +206,33 @@ export const ghostFlashlight = {
           }
         }
 
-        // Dramatic Pitch-Black Darkness Mask with Bright Flashlight Cutout (cleared on win!)
+        // Dramatic Darkness Mask with Flashlight Cutout (flickers briefly if you blind Alfonso!)
         if (!won) {
           g.save();
-          const darkGrad = g.createRadialGradient(beamX, beamY, beamR * 0.55, beamX, beamY, beamR * 1.32);
+          const effR = flickerT > 0 ? beamR * 0.45 : beamR;
+          const darkGrad = g.createRadialGradient(beamX, beamY, effR * 0.55, beamX, beamY, effR * 1.32);
           darkGrad.addColorStop(0, 'rgba(10, 6, 22, 0)');
           darkGrad.addColorStop(0.68, 'rgba(10, 6, 22, 0.28)');
-          darkGrad.addColorStop(1, 'rgba(10, 6, 22, 0.94)');
+          darkGrad.addColorStop(1, 'rgba(10, 6, 22, 0.95)');
           g.fillStyle = darkGrad;
           g.fillRect(0, 0, w, h);
 
-          // Glowing cyan spooky ghost-eyes peeking faintly in the dark so players get subtle radar cues!
+          // Spooky cyan eyes BLINK periodically in the dark (true Luigi's Mansion hunt!)
           for (const gh of ghosts) {
             if (gh.zapped) continue;
+            const blinkCycle = (t + gh.id * 0.65) % 1.65;
+            if (blinkCycle > 0.62) continue;
             const gx = gh.nx * w;
             const gy = gh.ny * h + Math.sin(t * 7 + gh.id) * 10;
             if (Math.hypot(beamX - gx, beamY - gy) > beamR) {
-              g.fillStyle = 'rgba(29, 233, 233, 0.45)';
+              g.fillStyle = 'rgba(29, 233, 233, 0.72)';
               g.beginPath();
-              g.arc(gx - 10, gy - 4, 4, 0, Math.PI * 2);
-              g.arc(gx + 10, gy - 4, 4, 0, Math.PI * 2);
+              g.arc(gx - 10, gy - 4, 4.5, 0, Math.PI * 2);
+              g.arc(gx + 10, gy - 4, 4.5, 0, Math.PI * 2);
               g.fill();
             }
           }
 
-          // Flashlight beam cone tether & touch handle (keeps thumb clear of ghost!)
           const srcX = isTouchBeam ? handleX : 96;
           const srcY = isTouchBeam ? handleY : h - 78;
           const coneAng = Math.atan2(beamY - srcY, beamX - srcX);
@@ -210,14 +244,13 @@ export const ghostFlashlight = {
           g.fillStyle = coneGrad;
           g.beginPath();
           g.moveTo(srcX + perpX * 8, srcY + perpY * 8);
-          g.lineTo(beamX + perpX * (beamR * 0.78), beamY + perpY * (beamR * 0.78));
-          g.lineTo(beamX - perpX * (beamR * 0.78), beamY - perpY * (beamR * 0.78));
+          g.lineTo(beamX + perpX * (effR * 0.78), beamY + perpY * (effR * 0.78));
+          g.lineTo(beamX - perpX * (effR * 0.78), beamY - perpY * (effR * 0.78));
           g.lineTo(srcX - perpX * 8, srcY - perpY * 8);
           g.closePath();
           g.fill();
 
           if (isTouchBeam) {
-            // Drawn flashlight handle right under thumb!
             g.save();
             g.translate(handleX, handleY);
             g.fillStyle = '#3B425E';
@@ -235,11 +268,10 @@ export const ghostFlashlight = {
             g.restore();
           }
 
-          // Crisp Flashlight Lens Ring
-          g.strokeStyle = ctx.palette.yellow;
+          g.strokeStyle = flickerT > 0 ? ctx.palette.magenta : ctx.palette.yellow;
           g.lineWidth = 4;
           g.beginPath();
-          g.arc(beamX, beamY, beamR, 0, Math.PI * 2);
+          g.arc(beamX, beamY, effR, 0, Math.PI * 2);
           g.stroke();
           g.restore();
         }

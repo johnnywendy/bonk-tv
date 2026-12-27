@@ -218,89 +218,181 @@ function createYdkBonk(ctx) {
   };
 }
 
-// 7. DIS OR DAT: CH 88!! (7 rapid-fire items sorted LEFT or RIGHT)
+// 7. DIS OR DAT: CH 88!! (Synchronized Shared-Stage Speed Race + BONK SCREW Button-Flip + Item #7 2× Finale!)
 function createDisOrDat(ctx) {
   const pair = pickOne(BANK.DIS_OR_DAT_PAIRS);
+  const totalItems = pair.items.length;
   const players = ctx.players.map((p) => ({
-    id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    idx: 0, correct: 0, streak: 0, pts: 0, done: false, botCd: 1.1 + Math.random() * 1.1,
+    id: p.id, name: p.name, castId: p.castId, isBot: p.isBot, ref: p,
+    correct: 0, streak: 0, pts: 0,
+    answeredItem: -1, lastRight: null,
+    flippedTurns: 0,
+    botAt: 0.9 + Math.random() * 1.4,
   }));
 
-  function sortItem(pl, side) {
-    if (pl.done || pl.idx >= pair.items.length) return;
-    const item = pair.items[pl.idx];
-    if (side === item.side) {
-      pl.correct++;
-      pl.streak++;
-      const gain = 60 + Math.min(80, (pl.streak - 1) * 20);
-      pl.pts += gain;
-      ctx.addPoints(pl.id, gain, `+${gain}`);
-      ctx.emitEvent({ kind: 'pop', playerId: pl.id });
-    } else {
-      pl.streak = 0;
-      pl.pts = Math.max(0, pl.pts - 30);
-      ctx.addPoints(pl.id, -30, '-30 OOPS');
-      ctx.emitEvent({ kind: 'wrong', playerId: pl.id });
+  let sharedIdx = 0;
+  let itemTimer = 3.8;
+  let correctThisItem = 0;
+
+  function itemDurationFor(idx) {
+    if (idx >= totalItems - 1) return 3.6; // Final 2x item gets dramatic beat
+    return idx >= 4 ? 2.6 : 3.5;
+  }
+
+  function advanceSharedItem() {
+    sharedIdx += 1;
+    if (sharedIdx >= totalItems) {
+      ctx.finishNow('DIS OR DAT COMPLETE!!');
+      return;
     }
-    pl.idx++;
-    if (pl.idx >= pair.items.length) {
-      pl.done = true;
-      ctx.recordStat(pl.id, 'fastHits', 1);
+    itemTimer = itemDurationFor(sharedIdx);
+    correctThisItem = 0;
+    for (const p of players) {
+      p.answeredItem = -1;
+      p.lastRight = null;
+      p.botAt = 0.75 + Math.random() * 1.45;
+    }
+    if (sharedIdx === totalItems - 1) {
+      ctx.emitEvent({ kind: 'drumroll', word: '🔥 FINAL ITEM — 2× DOUBLE POINTS!!' });
+    } else if (sharedIdx === 4) {
+      ctx.emitEvent({ kind: 'pop', word: '⚡ SPEED UP!!' });
     }
   }
 
+  function sortShared(pl, side) {
+    if (pl.answeredItem === sharedIdx || sharedIdx >= totalItems) return;
+    pl.answeredItem = sharedIdx;
+    const item = pair.items[sharedIdx];
+    const mult = sharedIdx === totalItems - 1 ? 2 : 1;
+    if (side === item.side) {
+      pl.correct++;
+      pl.streak++;
+      pl.lastRight = true;
+      correctThisItem += 1;
+      const speedBonus = correctThisItem === 1 ? 60 : correctThisItem === 2 ? 30 : 0;
+      const gain = (65 + speedBonus + Math.min(60, (pl.streak - 1) * 15)) * mult;
+      pl.pts += gain;
+      ctx.addPoints(pl.id, gain, speedBonus === 60 ? `+${gain} 1ST!! ⚡` : `+${gain}`);
+      ctx.recordStat(pl.id, 'fastHits', speedBonus === 60 ? 1 : 0);
+      ctx.emitEvent({ kind: 'pop', playerId: pl.id, word: speedBonus === 60 ? `⚡ 1ST: ${pl.name.slice(0, 7)}!` : '' });
+    } else {
+      pl.streak = 0;
+      pl.lastRight = false;
+      pl.pts = Math.max(0, pl.pts - 35);
+      ctx.addPoints(pl.id, -35, '-35 OOPS');
+      ctx.emitEvent({ kind: 'wrong', playerId: pl.id });
+    }
+    if (pl.flippedTurns > 0) pl.flippedTurns -= 1;
+  }
+
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1) players.splice(idx, 1);
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
-      if (pl && act.kind === 'sort') sortItem(pl, Number(act.side));
-    },
-    tick(dt) {
-      for (const p of players) {
-        if (!p.isBot || p.done) continue;
-        p.botCd -= dt;
-        if (p.botCd <= 0) {
-          p.botCd = 1.3 + Math.random() * 1.3;
-          const item = pair.items[p.idx];
-          const right = Math.random() < 0.72;
-          sortItem(p, right ? item.side : 1 - item.side);
+      if (!pl) return;
+      if (act.kind === 'sort') {
+        const s = Number(act.side);
+        if (s === 0 || s === 1) sortShared(pl, s);
+      } else if (act.kind === 'screw' && pl.ref && pl.ref.screwsLeft > 0) {
+        const target = players.find((x) => x.id === act.targetId && x.id !== pl.id && x.flippedTurns <= 0);
+        if (target) {
+          pl.ref.screwsLeft -= 1;
+          target.flippedTurns = 2;
+          ctx.recordStat(pl.id, 'screwsLanded', 1);
+          ctx.emitEvent({ kind: 'screw', targetId: target.id, word: `🔩 ${target.name.toUpperCase()} BUTTONS FLIPPED!!` });
         }
       }
-      if (players.every((p) => p.done)) ctx.finishNow('DIS OR DAT SORTED!!');
+    },
+    tick(dt) {
+      if (sharedIdx >= totalItems) return;
+      itemTimer -= dt;
+      for (const p of players) {
+        if (!p.isBot || p.answeredItem === sharedIdx) continue;
+        p.botAt -= dt;
+        if (p.botAt <= 0) {
+          const item = pair.items[sharedIdx];
+          const acc = p.flippedTurns > 0 ? 0.45 : 0.72;
+          sortShared(p, Math.random() < acc ? item.side : 1 - item.side);
+        }
+      }
+      if (itemTimer <= 0 || (players.length > 0 && players.every((p) => p.answeredItem === sharedIdx))) {
+        advanceSharedItem();
+      }
     },
     getSnapshot(forPlayerId) {
-      const me = players.find((p) => p.id === forPlayerId) || players[0];
-      const curIdx = me ? Math.min(pair.items.length - 1, me.idx) : 0;
+      const me = players.find((p) => p.id === forPlayerId);
+      const curItem = pair.items[Math.min(totalItems - 1, sharedIdx)];
       return {
         kind: 'dis-or-dat',
         leftLabel: pair.left,
         rightLabel: pair.right,
-        total: pair.items.length,
-        currentItem: me && !me.done ? pair.items[curIdx].text : 'ALL 7 SORTED!! 🎉',
-        myIdx: me ? me.idx : 0,
-        myDone: Boolean(me && me.done),
+        total: totalItems,
+        sharedIdx,
+        isDouble: sharedIdx === totalItems - 1,
+        timer: +Math.max(0, itemTimer).toFixed(1),
+        currentItem: sharedIdx < totalItems ? curItem.text : 'ALL 7 SORTED!! 🎉',
+        myIdx: sharedIdx,
+        myDone: Boolean(sharedIdx >= totalItems || (me && me.answeredItem === sharedIdx)),
         myStreak: me ? me.streak : 0,
+        myFlipped: Boolean(me && me.flippedTurns > 0),
+        myScrewsLeft: me && me.ref ? me.ref.screwsLeft : 0,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          idx: p.idx, correct: p.correct, pts: p.pts, done: p.done,
+          idx: p.answeredItem === sharedIdx ? sharedIdx + 1 : sharedIdx,
+          answered: p.answeredItem === sharedIdx,
+          correct: p.correct, pts: p.pts, done: sharedIdx >= totalItems,
+          flipped: p.flippedTurns > 0,
         })),
       };
     },
     finalize() {
       const ranked = [...players].sort((a, b) => b.pts - a.pts);
-      return { winners: ranked.slice(0, 1).map((p) => p.id), headline: `${ranked[0]?.name || 'STAR'} SORTED ${ranked[0]?.correct}/7!!` };
+      return { winners: ranked.slice(0, 1).map((p) => p.id), headline: `${ranked[0]?.name || 'STAR'} SORTED ${ranked[0]?.correct}/${totalItems}!!` };
     },
   };
 }
 
-// 8. GIBBERISH BROADCAST!! (Phonetic rhyme + progressive hints + 4-choice panic + Screw)
+// 8. GIBBERISH BROADCAST!! (2 Brisk Broadcasts + REAL Text-Scrambling BONK SCREW + Counter-Bonk!)
+function scrambleGibberish(text) {
+  return String(text || '')
+    .split(' ')
+    .map((w) => (w.length > 2 ? w.split('').reverse().join('') : w))
+    .reverse()
+    .join(' ✦ ');
+}
+
 function createGibberishTv(ctx) {
-  const puzzle = pickOne(BANK.GIBBERISH_PUZZLES);
-  const panicChoices = [puzzle.ans, ...puzzle.decoys].sort(() => Math.random() - 0.5);
+  const pool = [...BANK.GIBBERISH_PUZZLES].sort(() => Math.random() - 0.5);
+  const rounds = pool.slice(0, 2);
+  let rIdx = 0;
+  let puzzle = rounds[0];
+  let panicChoices = [puzzle.ans, ...puzzle.decoys].sort(() => Math.random() - 0.5);
+  const ROUND_DUR = 18;
   const players = ctx.players.map((p) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot, ref: p,
-    solved: false, pts: 0, screwed: false, botAt: 5.5 + Math.random() * 12,
+    solved: false, lockedOut: false, pts: 0,
+    screwedBy: null, screwTimer: 0,
+    botAt: 5.5 + Math.random() * 7.5,
   }));
   let elapsed = 0;
+
+  function startBroadcast(nextIdx) {
+    rIdx = nextIdx;
+    puzzle = rounds[rIdx];
+    panicChoices = [puzzle.ans, ...puzzle.decoys].sort(() => Math.random() - 0.5);
+    elapsed = 0;
+    for (const p of players) {
+      p.solved = false;
+      p.lockedOut = false;
+      p.screwedBy = null;
+      p.screwTimer = 0;
+      p.botAt = 5.5 + Math.random() * 7.5;
+    }
+    ctx.emitEvent({ kind: 'drumroll', word: '🔥 BROADCAST #2 — 2× DOUBLE POT!!' });
+  }
 
   return {
     onPlayerLeave(pid) {
@@ -310,74 +402,112 @@ function createGibberishTv(ctx) {
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
       if (!pl || pl.solved || pl.lockedOut) return;
-      const inPanic = elapsed >= 20;
-      const pot = inPanic ? 160 : Math.max(150, Math.round(450 - elapsed * 12));
+      const mult = rIdx === 1 ? 2 : 1;
+      const inPanic = elapsed >= 12.5;
+      const pot = (inPanic ? 150 : Math.max(150, Math.round(420 - elapsed * 18))) * mult;
       if (act.kind === 'guess') {
         if (fuzzyMatchPhrase(act.value, puzzle.ans)) {
           pl.solved = true;
-          pl.pts = pot;
+          pl.pts += pot;
           ctx.addPoints(pl.id, pot, `+${pot} DECODED!!`);
-          ctx.emitEvent({ kind: 'buzzer', playerId: pl.id, word: `${pl.name.toUpperCase()} GOT IT!!` });
+          if (pl.screwTimer > 0 && pl.screwedBy) {
+            const atk = players.find((x) => x.id === pl.screwedBy);
+            pl.pts += 150;
+            ctx.addPoints(pl.id, 150, '+150 COUNTER-BONK!!');
+            if (atk) {
+              atk.pts = Math.max(0, atk.pts - 150);
+              ctx.addPoints(atk.id, -150, '-150 SCREW BACKFIRED!');
+            }
+            ctx.emitEvent({ kind: 'bonk', playerId: pl.id, word: `🔩 ${pl.name.toUpperCase()} DECODED THROUGH GLITCH!!` });
+          } else {
+            ctx.emitEvent({ kind: 'buzzer', playerId: pl.id, word: `${pl.name.toUpperCase()} GOT IT!!` });
+          }
+          pl.screwTimer = 0;
+          pl.screwedBy = null;
         } else {
           ctx.emitEvent({ kind: 'wrong', playerId: pl.id, word: 'NOT QUITE!' });
         }
       } else if (act.kind === 'panicPick' && inPanic) {
         if (panicChoices[Number(act.value)] === puzzle.ans) {
           pl.solved = true;
-          pl.pts = 150;
-          ctx.addPoints(pl.id, 150, '+150 PANIC SAVE!');
+          pl.pts += 140 * mult;
+          ctx.addPoints(pl.id, 140 * mult, `+${140 * mult} PANIC SAVE!`);
           ctx.emitEvent({ kind: 'buzzer', playerId: pl.id });
         } else {
           pl.lockedOut = true;
-          pl.pts = -80;
+          pl.pts -= 80;
           ctx.addPoints(pl.id, -80, '-80 WRONG');
           ctx.emitEvent({ kind: 'wrong', playerId: pl.id });
         }
-      } else if (act.kind === 'screw' && pl.ref.screwsLeft > 0) {
-        const target = players.find((x) => x.id === act.targetId && x.id !== pl.id && !x.solved && !x.lockedOut && !x.screwed);
+      } else if (act.kind === 'screw' && pl.ref && pl.ref.screwsLeft > 0) {
+        const target = players.find((x) => x.id === act.targetId && x.id !== pl.id && !x.solved && !x.lockedOut && x.screwTimer <= 0);
         if (target) {
           pl.ref.screwsLeft -= 1;
-          target.screwed = true;
+          target.screwedBy = pl.id;
+          target.screwTimer = 5.0;
           ctx.recordStat(pl.id, 'screwsLanded', 1);
-          ctx.emitEvent({ kind: 'screw', targetId: target.id, word: `🔩 ${target.name.toUpperCase()} SCRAMBLED!!` });
+          ctx.emitEvent({ kind: 'screw', targetId: target.id, word: `🔩 ${target.name.toUpperCase()} SCRAMBLED (5s)!!` });
         }
       }
     },
     tick(dt) {
       elapsed += dt;
       for (const p of players) {
+        if (p.screwTimer > 0) {
+          p.screwTimer = Math.max(0, p.screwTimer - dt);
+          if (p.screwTimer === 0 && p.screwedBy && !p.solved) {
+            const atk = players.find((x) => x.id === p.screwedBy);
+            if (atk) {
+              atk.pts += 180;
+              ctx.addPoints(atk.id, 180, '+180 GLITCH STALLED!');
+            }
+            p.screwedBy = null;
+          }
+        }
         if (p.isBot && !p.solved && !p.lockedOut && elapsed >= p.botAt) {
-          if (Math.random() < 0.72) {
+          const solveChance = p.screwTimer > 0 ? 0.35 : 0.72;
+          if (Math.random() < solveChance) {
             p.solved = true;
-            const pot = Math.max(150, Math.round(450 - elapsed * 12));
-            p.pts = pot;
+            const mult = rIdx === 1 ? 2 : 1;
+            const pot = Math.max(150, Math.round(420 - elapsed * 18)) * mult;
+            p.pts += pot;
             ctx.addPoints(p.id, pot, `+${pot} DECODED`);
           } else {
             p.lockedOut = true;
           }
         }
       }
-      if (elapsed >= 28 || (players.length > 0 && players.every((p) => p.solved || p.lockedOut))) {
-        ctx.finishNow(`IT WAS "${puzzle.ans.toUpperCase()}"!!`);
+      if (elapsed >= ROUND_DUR || (players.length > 0 && players.every((p) => p.solved || p.lockedOut))) {
+        if (rIdx + 1 < rounds.length) {
+          startBroadcast(rIdx + 1);
+        } else {
+          ctx.finishNow(`IT WAS "${puzzle.ans.toUpperCase()}"!!`);
+        }
       }
     },
     getSnapshot(forPlayerId) {
       const me = players.find((p) => p.id === forPlayerId);
-      const inPanic = elapsed >= 20;
-      const hintLevel = elapsed >= 13 ? 2 : elapsed >= 6.5 ? 1 : 0;
-      const pot = inPanic ? 160 : Math.max(150, Math.round(450 - elapsed * 12));
+      const mult = rIdx === 1 ? 2 : 1;
+      const inPanic = elapsed >= 12.5;
+      const hintLevel = elapsed >= 9.0 ? 2 : elapsed >= 4.5 ? 1 : 0;
+      const pot = (inPanic ? 150 : Math.max(150, Math.round(420 - elapsed * 18))) * mult;
+      const amScrewed = Boolean(me && me.screwTimer > 0);
       return {
         kind: 'gibberish-tv',
-        gibberish: puzzle.gib,
+        roundIdx: rIdx,
+        totalRounds: rounds.length,
+        isDouble: rIdx === 1,
+        gibberish: amScrewed ? scrambleGibberish(puzzle.gib) : puzzle.gib,
         clue: puzzle.clue,
         hints: puzzle.hints.slice(0, hintLevel),
         inPanic,
         panicChoices: inPanic ? panicChoices : [],
         pot,
-        timer: +Math.max(0, 28 - elapsed).toFixed(1),
+        timer: +Math.max(0, ROUND_DUR - elapsed).toFixed(1),
         mySolved: Boolean(me && (me.solved || me.lockedOut)),
-        myScrewed: Boolean(me && me.screwed),
-        myScrewsLeft: me ? me.ref.screwsLeft : 0,
+        myScrewed: amScrewed,
+        myScrewTimer: amScrewed ? +me.screwTimer.toFixed(1) : 0,
+        myScrewsLeft: me && me.ref ? me.ref.screwsLeft : 0,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId, solved: p.solved, lockedOut: Boolean(p.lockedOut), pts: p.pts,
         })),

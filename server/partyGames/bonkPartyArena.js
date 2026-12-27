@@ -385,16 +385,22 @@ function createBumperStudio(ctx) {
 // =============================================================================
 function createShellShocked(ctx) {
   const crates = [
-    { x: 0.25, y: 0.25, w: 0.14, h: 0.14 },
-    { x: 0.61, y: 0.25, w: 0.14, h: 0.14 },
-    { x: 0.25, y: 0.61, w: 0.14, h: 0.14 },
-    { x: 0.61, y: 0.61, w: 0.14, h: 0.14 },
-    { x: 0.44, y: 0.44, w: 0.12, h: 0.12 },
+    { id: 'c0', x: 0.25, y: 0.25, w: 0.14, h: 0.14, hp: 2 },
+    { id: 'c1', x: 0.61, y: 0.25, w: 0.14, h: 0.14, hp: 2 },
+    { id: 'c2', x: 0.25, y: 0.61, w: 0.14, h: 0.14, hp: 2 },
+    { id: 'c3', x: 0.61, y: 0.61, w: 0.14, h: 0.14, hp: 2 },
+    { id: 'c4', x: 0.44, y: 0.44, w: 0.12, h: 0.12, hp: 2 },
   ];
   const spawns = [
     { x: 0.14, y: 0.14 }, { x: 0.86, y: 0.14 },
     { x: 0.14, y: 0.86 }, { x: 0.86, y: 0.86 },
   ];
+
+  let elapsed = 0;
+  let wallInset = 0.05;
+  let suddenDeathAnnounced = false;
+  let megaPickup = null; // { x, y }
+  let megaSpawnCd = 9.0;
 
   const players = ctx.players.map((p, i) => ({
     id: p.id,
@@ -414,6 +420,7 @@ function createShellShocked(ctx) {
     alive: true,
     fireCd: 0.5,
     hitFlash: 0,
+    megaReady: false,
     dx: 0,
     dy: 0,
     kills: 0,
@@ -424,7 +431,7 @@ function createShellShocked(ctx) {
   const shells = [];
 
   function hitsCrate(x, y, pad = 0.025) {
-    return crates.some((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
+    return crates.some((c) => c.hp > 0 && x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
   }
 
   function fireShell(p, dx, dy) {
@@ -436,32 +443,39 @@ function createShellShocked(ctx) {
     const uy = dy / len;
     p.ang = Math.atan2(uy, ux);
     p.fireCd = 0.68;
-    // Spawn slightly ahead of muzzle, falling back to tank center if flush against a crate/wall
-    let sx = clamp(p.x + ux * 0.032, 0.055, 0.945);
-    let sy = clamp(p.y + uy * 0.032, 0.055, 0.945);
+    const isMega = Boolean(p.megaReady);
+    p.megaReady = false;
+    const lo = wallInset + 0.01;
+    const hi = 1 - wallInset - 0.01;
+    let sx = clamp(p.x + ux * 0.032, lo, hi);
+    let sy = clamp(p.y + uy * 0.032, lo, hi);
     if (hitsCrate(sx, sy, 0.02)) {
       sx = p.x;
       sy = p.y;
     }
+    const spd = isMega ? 0.92 : 0.72;
     shells.push({
       id: `sh_${nextShellId++}`,
       ownerId: p.id,
       color: p.color,
       x: sx,
       y: sy,
-      vx: ux * 0.72,
-      vy: uy * 0.72,
+      vx: ux * spd,
+      vy: uy * spd,
       bounces: 0,
+      mega: isMega,
       safeTimer: 0.14,
       life: 2.8,
     });
-    ctx.emitEvent({ kind: 'cannon', x: p.x, y: p.y });
+    ctx.emitEvent({ kind: 'cannon', x: p.x, y: p.y, word: isMega ? '💥 MEGA SHELL!!' : '' });
   }
 
   function hopTo(p, tx, ty) {
     if (!p || !p.alive) return;
-    const gx = clamp(Number.isFinite(tx) ? tx : 0.5, 0.09, 0.91);
-    const gy = clamp(Number.isFinite(ty) ? ty : 0.5, 0.09, 0.91);
+    const lo = wallInset + 0.04;
+    const hi = 1 - wallInset - 0.04;
+    const gx = clamp(Number.isFinite(tx) ? tx : 0.5, lo, hi);
+    const gy = clamp(Number.isFinite(ty) ? ty : 0.5, lo, hi);
     if (hitsCrate(gx, gy, 0.03)) return;
     const d = dist(p.x, p.y, gx, gy);
     const step = Math.min(d, 0.28);
@@ -501,6 +515,30 @@ function createShellShocked(ctx) {
     },
 
     tick(dt) {
+      elapsed += dt;
+
+      // Final-10s Sudden-Death shrinking laser walls!
+      if (elapsed >= 20) {
+        if (!suddenDeathAnnounced) {
+          suddenDeathAnnounced = true;
+          ctx.emitEvent({ kind: 'buzzer', x: 0.5, y: 0.14, word: '⚠️ SUDDEN DEATH WALLS!!' });
+        }
+        wallInset = Math.min(0.18, wallInset + dt * 0.013);
+      }
+
+      // Periodic MEGA SHELL pickup on an open lane spot
+      if (!megaPickup) {
+        megaSpawnCd -= dt;
+        if (megaSpawnCd <= 0) {
+          const spots = [{ x: 0.5, y: 0.22 }, { x: 0.5, y: 0.78 }, { x: 0.22, y: 0.5 }, { x: 0.78, y: 0.5 }];
+          megaPickup = spots[Math.floor(Math.random() * spots.length)];
+          ctx.emitEvent({ kind: 'reveal', x: megaPickup.x, y: megaPickup.y, word: '💥 MEGA SHELL SPAWNED!!' });
+        }
+      }
+
+      const lo = wallInset + 0.035;
+      const hi = 1 - wallInset - 0.035;
+
       for (const p of players) {
         if (!p.alive) continue;
         p.fireCd = Math.max(0, p.fireCd - dt);
@@ -517,9 +555,23 @@ function createShellShocked(ctx) {
         }
 
         if (!p.isBot && (p.dx !== 0 || p.dy !== 0)) {
-          const nx = clamp(p.x + p.dx * 0.34 * dt, 0.08, 0.92);
-          const ny = clamp(p.y + p.dy * 0.34 * dt, 0.08, 0.92);
+          const nx = clamp(p.x + p.dx * 0.34 * dt, lo, hi);
+          const ny = clamp(p.y + p.dy * 0.34 * dt, lo, hi);
           if (!hitsCrate(nx, ny, 0.03)) { p.x = nx; p.y = ny; p.tx = nx; p.ty = ny; }
+        }
+
+        // Push inward as Sudden-Death walls close!
+        p.x = clamp(p.x, lo, hi);
+        p.y = clamp(p.y, lo, hi);
+
+        // Grab MEGA SHELL pickup!
+        if (megaPickup && dist(p.x, p.y, megaPickup.x, megaPickup.y) < 0.075) {
+          p.megaReady = true;
+          p.score += 50;
+          ctx.addPoints(p.id, 50, 'Mega Shell!');
+          ctx.emitEvent({ kind: 'pop', x: megaPickup.x, y: megaPickup.y, word: `${p.name.slice(0, 7)} MEGA SHELL!! 💥` });
+          megaPickup = null;
+          megaSpawnCd = 10.0;
         }
 
         if (p.isBot && p.brain && p.brain.shouldThink(dt, 1.35)) {
@@ -537,7 +589,7 @@ function createShellShocked(ctx) {
         }
       }
 
-      // Move & bounce foam shells
+      // Move & bounce foam shells (cracking/shattering destructible crates!)
       for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i];
         s.life -= dt;
@@ -546,23 +598,36 @@ function createShellShocked(ctx) {
         let ny = s.y + s.vy * dt;
 
         let bounced = false;
-        if (nx < 0.05 || nx > 0.95) {
+        if (nx < wallInset || nx > 1 - wallInset) {
           s.vx = -s.vx;
-          nx = clamp(nx, 0.052, 0.948);
+          nx = clamp(nx, wallInset + 0.002, 1 - wallInset - 0.002);
           bounced = true;
         }
-        if (ny < 0.05 || ny > 0.95) {
+        if (ny < wallInset || ny > 1 - wallInset) {
           s.vy = -s.vy;
-          ny = clamp(ny, 0.052, 0.948);
+          ny = clamp(ny, wallInset + 0.002, 1 - wallInset - 0.002);
           bounced = true;
         }
 
         for (const c of crates) {
+          if (c.hp <= 0) continue;
           if (nx > c.x - 0.02 && nx < c.x + c.w + 0.02 && ny > c.y - 0.02 && ny < c.y + c.h + 0.02) {
-            const prevInX = s.x > c.x - 0.02 && s.x < c.x + c.w + 0.02;
-            if (prevInX) s.vy = -s.vy;
-            else s.vx = -s.vx;
-            bounced = true;
+            c.hp -= s.mega ? 2 : 1;
+            if (c.hp <= 0) {
+              ctx.emitEvent({ kind: 'bonk', x: c.x + c.w * 0.5, y: c.y + c.h * 0.5, word: 'CRATE SHATTER!! 🪵' });
+              if (!s.mega) {
+                const prevInX = s.x > c.x - 0.02 && s.x < c.x + c.w + 0.02;
+                if (prevInX) s.vy = -s.vy;
+                else s.vx = -s.vx;
+                bounced = true;
+              }
+            } else {
+              const prevInX = s.x > c.x - 0.02 && s.x < c.x + c.w + 0.02;
+              if (prevInX) s.vy = -s.vy;
+              else s.vx = -s.vx;
+              bounced = true;
+              ctx.emitEvent({ kind: 'pop', x: c.x + c.w * 0.5, y: c.y + c.h * 0.5, word: 'CRACK!!' });
+            }
             break;
           }
         }
@@ -570,7 +635,6 @@ function createShellShocked(ctx) {
           s.bounces += 1;
           ctx.emitEvent({ kind: 'pop', x: s.x, y: s.y });
           if (s.bounces > 3) { shells.splice(i, 1); continue; }
-          // Keep wall-clamped position so shells never get trapped outside bounds
           if (!hitsCrate(nx, ny, 0.02)) { s.x = nx; s.y = ny; }
         } else {
           s.x = nx;
@@ -581,17 +645,17 @@ function createShellShocked(ctx) {
 
         let hit = false;
         for (const p of players) {
-          if (!p.alive || p.hopZ > 0.045) continue; // Hopping dodges shells!
+          if (!p.alive || p.hopZ > 0.045) continue;
           if (p.id === s.ownerId && (s.bounces === 0 || s.safeTimer > 0)) continue;
-          if (dist(s.x, s.y, p.x, p.y) < 0.062) {
-            p.hp -= 1;
+          if (dist(s.x, s.y, p.x, p.y) < (s.mega ? 0.075 : 0.062)) {
+            p.hp -= s.mega ? 2 : 1;
             p.hitFlash = 0.35;
             const shooter = players.find((x) => x.id === s.ownerId);
             const isBank = s.bounces > 0;
-            const pts = isBank ? 160 : 95;
+            const pts = s.mega ? 180 : isBank ? 160 : 95;
             if (shooter && shooter.id !== p.id) {
               shooter.score += pts;
-              ctx.addPoints(shooter.id, pts, isBank ? 'BANK SHOT!!' : 'Direct Hit');
+              ctx.addPoints(shooter.id, pts, s.mega ? 'MEGA BLAST!!' : isBank ? 'BANK SHOT!!' : 'Direct Hit');
               ctx.recordStat(shooter.id, 'fastHits', 1);
             }
             if (p.hp <= 0) {
@@ -601,9 +665,9 @@ function createShellShocked(ctx) {
                 ctx.recordStat(shooter.id, 'kos', 1);
               }
               ctx.recordStat(p.id, 'disasters', 1);
-              ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: isBank ? 'BANK-SHOT KO!!' : 'FOAMED OUT!!' });
+              ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: s.mega ? 'MEGA TANK KO!! 💥' : isBank ? 'BANK-SHOT KO!!' : 'FOAMED OUT!!' });
             } else {
-              ctx.emitEvent({ kind: 'bonk', x: p.x, y: p.y, word: isBank ? 'BANK SHOT +160!!' : 'BONK!!' });
+              ctx.emitEvent({ kind: 'bonk', x: p.x, y: p.y, word: s.mega ? 'MEGA HIT -2❤️!!' : isBank ? 'BANK SHOT +160!!' : 'BONK!!' });
             }
             hit = true;
             break;
@@ -626,12 +690,15 @@ function createShellShocked(ctx) {
     getSnapshot() {
       return {
         kind: 'shell-shocked-studio',
-        crates,
-        shells: shells.map((s) => ({ id: s.id, x: s.x, y: s.y, bank: s.bounces > 0, color: s.color })),
+        wallInset,
+        suddenDeath: suddenDeathAnnounced,
+        megaPickup,
+        crates: crates.filter((c) => c.hp > 0).map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w, h: c.h, hp: c.hp })),
+        shells: shells.map((s) => ({ id: s.id, x: s.x, y: s.y, bank: s.bounces > 0, mega: s.mega, color: s.color })),
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId, color: p.color,
           x: p.x, y: p.y, hopZ: p.hopZ, ang: p.ang, hp: p.hp, alive: p.alive,
-          hitFlash: p.hitFlash > 0, ready: p.fireCd <= 0,
+          hitFlash: p.hitFlash > 0, megaReady: p.megaReady, ready: p.fireCd <= 0,
           fireCdFrac: clamp(p.fireCd / 0.68, 0, 1),
         })),
       };
@@ -721,35 +788,66 @@ function createHexDropPanic(ctx) {
 
   function onLandStomp(p) {
     ripples.push({ id: `rp_${Math.random().toString(36).slice(2, 7)}`, x: p.x, y: p.y, t: 0.34, color: HEX_SPECS[p.hexId]?.color || '#FFE033' });
-    // Stomp shockwave bounces nearby rivals slightly!
+    // Mario Party / Smash Ground-Pound: landing near a rival bounces them hard toward the edge!
     for (const o of players) {
       if (!o.alive || o.id === p.id || o.hopT > 0.06) continue;
       const d = dist(p.x, p.y, o.x, o.y);
-      if (d < 0.145) {
+      if (d < 0.16) {
         const ang = Math.atan2(o.y - p.y, o.x - p.x);
-        const push = 0.095;
-        o.x = clamp(o.x + Math.cos(ang) * push, 0.12, 0.88);
-        o.y = clamp(o.y + Math.sin(ang) * push, 0.12, 0.88);
+        const push = d < 0.075 ? 0.175 : 0.135;
+        o.x = clamp(o.x + Math.cos(ang) * push, 0.10, 0.90);
+        o.y = clamp(o.y + Math.sin(ang) * push, 0.10, 0.90);
         o.tx = o.x; o.ty = o.y;
         o.hexId = nearestHex(o.x, o.y);
-        o.stun = 0.28;
-        ctx.emitEvent({ kind: 'slap', x: o.x, y: o.y, word: 'STOMP BONK!!' });
+        o.stun = 0.34;
+        p.score += 35;
+        ctx.addPoints(p.id, 35, d < 0.075 ? 'HEAD-BOUNCE!!' : 'Stomp Push!');
+        ctx.emitEvent({ kind: 'slap', x: o.x, y: o.y, word: d < 0.075 ? 'HEAD-BOUNCE!! 💥' : 'STOMP BONK!!' });
       }
+    }
+  }
+
+  function doSwipeShove(p, dx, dy) {
+    if (!p || !p.alive || p.stun > 0) return;
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len < 0.05) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    let shovedAny = false;
+    for (const o of players) {
+      if (!o.alive || o.id === p.id) continue;
+      const d = dist(p.x, p.y, o.x, o.y);
+      if (d < 0.21) {
+        o.x = clamp(o.x + ux * 0.165, 0.10, 0.90);
+        o.y = clamp(o.y + uy * 0.165, 0.10, 0.90);
+        o.tx = o.x; o.ty = o.y;
+        o.hexId = nearestHex(o.x, o.y);
+        o.stun = 0.36;
+        p.score += 45;
+        ctx.addPoints(p.id, 45, 'Body Shove! 💨');
+        ctx.recordStat(p.id, 'fastHits', 1);
+        ctx.emitEvent({ kind: 'slap', x: o.x, y: o.y, word: 'SHOVED!! 💨' });
+        shovedAny = true;
+      }
+    }
+    if (!shovedAny) {
+      const target = nearestHex(p.x + ux * 0.25, p.y + uy * 0.25);
+      leapToHex(p, target);
     }
   }
 
   function startWave() {
     safeHex = Math.floor(Math.random() * HEX_SPECS.length);
-    const doFakeout = roundNum >= 2 && Math.random() < 0.42;
+    const doFakeout = roundNum >= 2 && Math.random() < 0.48;
     if (doFakeout) {
       fakeHex = (safeHex + 1 + Math.floor(Math.random() * 6)) % HEX_SPECS.length;
       subPhase = 'fakeout';
-      phaseTimer = Math.max(0.85, 1.25 - roundNum * 0.05);
+      phaseTimer = Math.max(0.82, 1.22 - roundNum * 0.05);
       ctx.emitEvent({ kind: 'pop', word: `${HEX_SPECS[fakeHex].emoji} ${HEX_SPECS[fakeHex].name}?` });
     } else {
       fakeHex = -1;
       subPhase = 'announce';
-      phaseTimer = Math.max(1.05, 1.95 - roundNum * 0.12);
+      phaseTimer = Math.max(1.0, 1.85 - roundNum * 0.11);
       ctx.emitEvent({ kind: 'pop', word: `${HEX_SPECS[safeHex].emoji} HOP TO ${HEX_SPECS[safeHex].name}!!` });
     }
   }
@@ -761,11 +859,10 @@ function createHexDropPanic(ctx) {
       const p = players.find((x) => x.id === playerId);
       if (!p || !p.alive) return;
       if (a.kind === 'tap') {
-        const hid = nearestHex(clamp(Number(a.x) || 0.5, 0, 1), clamp(Number(a.y) || 0.5, 0, 1));
+        const hid = nearestHex(clamp(Number.isFinite(Number(a.x)) ? Number(a.x) : 0.5, 0, 1), clamp(Number.isFinite(Number(a.y)) ? Number(a.y) : 0.5, 0, 1));
         leapToHex(p, hid);
       } else if (a.kind === 'swipe') {
-        const target = nearestHex(p.x + (Number(a.dx) || 0) * 0.25, p.y + (Number(a.dy) || 0) * 0.25);
-        leapToHex(p, target);
+        doSwipeShove(p, Number.isFinite(Number(a.dx)) ? Number(a.dx) : 0, Number.isFinite(Number(a.dy)) ? Number(a.dy) : 0);
       } else if (a.kind === 'move' && (Math.abs(a.dx || 0) > 0.3 || Math.abs(a.dy || 0) > 0.3)) {
         const target = nearestHex(p.x + (a.dx || 0) * 0.26, p.y + (a.dy || 0) * 0.26);
         if (target !== p.hexId) leapToHex(p, target);
@@ -782,7 +879,7 @@ function createHexDropPanic(ctx) {
       if (subPhase === 'fakeout' && phaseTimer <= 0) {
         subPhase = 'announce';
         fakeHex = -1;
-        phaseTimer = Math.max(0.95, 1.55 - roundNum * 0.1);
+        phaseTimer = Math.max(0.92, 1.5 - roundNum * 0.1);
         ctx.emitEvent({ kind: 'rimshot', word: `FAKE-OUT!! ${HEX_SPECS[safeHex].emoji} ${HEX_SPECS[safeHex].name}!!` });
       } else if (subPhase === 'announce' && phaseTimer <= 0) {
         subPhase = 'shake';
@@ -794,31 +891,34 @@ function createHexDropPanic(ctx) {
         sinkProgress = 0.05;
         ctx.emitEvent({ kind: 'splash', word: 'PLUNGE!! 💦' });
         const safe = HEX_SPECS[safeHex];
+        const wavePts = 90 + (roundNum - 1) * 20;
         for (const p of players) {
           if (!p.alive) continue;
-          const onSafe = dist(p.x, p.y, safe.x, safe.y) <= HEX_R + 0.02;
+          const onSafe = dist(p.x, p.y, safe.x, safe.y) <= HEX_R + 0.025;
           if (!onSafe) {
             p.alive = false;
             p.fallT = 0.01;
+            p.score = Math.max(0, p.score - 60);
+            ctx.addPoints(p.id, -60, 'Lagoon Splash! 💦');
             ctx.recordStat(p.id, 'disasters', 1);
-            ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} SPLASH!!` });
+            ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} SPLASH -60!!` });
           } else {
             p.survivals += 1;
-            p.score += 90;
-            ctx.addPoints(p.id, 90, `Wave ${roundNum} Safe!`);
+            p.score += wavePts;
+            ctx.addPoints(p.id, wavePts, `Wave ${roundNum} Safe!`);
             ctx.recordStat(p.id, 'survivals', 1);
           }
         }
       } else if (subPhase === 'drop') {
         sinkProgress = Math.min(1, sinkProgress + dt * 2.6);
         if (phaseTimer <= 0) {
-          const alive = players.filter((p) => p.alive);
-          if (alive.length <= 1 && players.length > 1) {
-            if (alive[0]) {
-              alive[0].score += 180;
-              ctx.addPoints(alive[0].id, 180, 'Hex Champion!');
+          if (roundNum >= 5) {
+            const top = [...players].sort((a, b) => b.score - a.score)[0];
+            if (top) {
+              top.score += 120;
+              ctx.addPoints(top.id, 120, 'Hex Champion!');
             }
-            ctx.finishNow(alive[0] ? `${alive[0].name} CONQUERED THE HEXES!!` : 'FOAM WIPEOUT!!');
+            ctx.finishNow(top ? `${top.name} CONQUERED ALL 5 WAVES!!` : 'LAGOON COMPLETE!!');
             return;
           }
           subPhase = 'rise';
@@ -828,6 +928,19 @@ function createHexDropPanic(ctx) {
         sinkProgress = Math.max(0, sinkProgress - dt * 2.6);
         if (phaseTimer <= 0) {
           sinkProgress = 0;
+          // Respawn splashed stars wet on center hex so nobody sits out dead for 30s!
+          for (let idx = 0; idx < players.length; idx++) {
+            const p = players[idx];
+            if (!p.alive) {
+              const a = (idx / Math.max(1, players.length)) * Math.PI * 2;
+              p.alive = true;
+              p.fallT = 0;
+              p.hexId = 0;
+              p.x = 0.5 + Math.cos(a) * 0.05;
+              p.y = 0.5 + Math.sin(a) * 0.05;
+              p.tx = p.x; p.ty = p.y;
+            }
+          }
           roundNum += 1;
           startWave();
         }
@@ -1552,8 +1665,10 @@ function createLookAwayCamera(ctx) {
   const DIRS = ['up', 'down', 'left', 'right'];
   let roundNum = 1;
   let subPhase = 'pick'; // pick | snap
-  let timer = 2.6;
+  let timer = 2.4;
   let cameraIdx = 0;
+  let shotTag = '';
+  let shotMult = 1;
 
   const players = ctx.players.map((p) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
@@ -1561,15 +1676,41 @@ function createLookAwayCamera(ctx) {
     dir: 'up',
     busted: false,
     score: 0,
+    streak: 0,
     picked: false,
+    fakedOnce: false,
   }));
 
   function nextRound() {
     subPhase = 'pick';
-    timer = 2.5;
+    if (roundNum <= 2) {
+      timer = 2.4;
+      shotMult = 1;
+      shotTag = '';
+    } else if (roundNum <= 4) {
+      timer = 1.85;
+      shotMult = 1.25;
+      shotTag = '⚡ SPEED SNAP 1.25×';
+    } else if (roundNum === 5) {
+      timer = 1.75;
+      shotMult = 1.5;
+      shotTag = '🔥 HOT STREAK 1.5×';
+    } else {
+      timer = 1.9;
+      shotMult = 2.0;
+      shotTag = '👑 2× DOUBLE JACKPOT!!';
+    }
     cameraIdx = (roundNum - 1) % players.length;
-    players.forEach((p) => { p.dir = DIRS[Math.floor(Math.random() * 4)]; p.busted = false; p.picked = false; });
-    ctx.emitEvent({ kind: 'pop', word: `SHOT #${roundNum}: SWIPE AWAY!!` });
+    players.forEach((p) => {
+      p.dir = DIRS[Math.floor(Math.random() * 4)];
+      p.busted = false;
+      p.picked = false;
+      p.fakedOnce = false;
+    });
+    ctx.emitEvent({
+      kind: 'pop',
+      word: shotTag ? `SHOT #${roundNum}: ${shotTag}` : `SHOT #${roundNum}: FAKE OUT & SWIPE!!`,
+    });
   }
 
   nextRound();
@@ -1588,9 +1729,15 @@ function createLookAwayCamera(ctx) {
       timer -= dt;
       if (subPhase === 'pick') {
         for (const p of players) {
-          if (p.isBot && !p.picked && p.brain.shouldThink(dt, 1.3)) {
-            p.dir = DIRS[Math.floor(Math.random() * 4)];
-            p.picked = true;
+          if (p.isBot) {
+            // Bots do an early visible head-fake and sometimes switch right before lock!
+            if (!p.fakedOnce && timer > 0.7 && p.brain.shouldThink(dt, 0.9)) {
+              p.dir = DIRS[Math.floor(Math.random() * 4)];
+              p.fakedOnce = true;
+            } else if (!p.picked && timer <= 0.85 && p.brain.shouldThink(dt, 0.45)) {
+              p.dir = DIRS[Math.floor(Math.random() * 4)];
+              p.picked = true;
+            }
           }
         }
         if (timer <= 0) {
@@ -1598,24 +1745,28 @@ function createLookAwayCamera(ctx) {
           timer = 1.85;
           const cam = players[cameraIdx];
           let caught = 0;
-          ctx.emitEvent({ kind: 'shutter', word: '📸 SNAP!!' });
+          ctx.emitEvent({ kind: 'shutter', word: roundNum === 6 ? '👑 2× FINAL SNAP!!' : '📸 SNAP!!' });
           for (const p of players) {
             if (p.id === cam.id) continue;
             if (p.dir === cam.dir) {
               p.busted = true;
+              p.streak = 0;
               caught += 1;
               ctx.recordStat(p.id, 'disasters', 1);
               ctx.emitEvent({ kind: 'wrong', word: `${p.name.slice(0, 7)} BUSTED!! 📸` });
             } else {
-              p.score += 90;
-              ctx.addPoints(p.id, 90, 'Looked Away!');
+              p.streak += 1;
+              const streakBonus = p.streak >= 2 ? (p.streak - 1) * 35 : 0;
+              const pts = Math.round(90 * shotMult) + streakBonus;
+              p.score += pts;
+              ctx.addPoints(p.id, pts, p.streak >= 2 ? `🔥 ${p.streak}× Dodge Streak!` : 'Looked Away!');
               ctx.recordStat(p.id, 'survivals', 1);
             }
           }
           if (caught > 0) {
-            const pts = caught * 105;
+            const pts = Math.round(caught * 110 * shotMult);
             cam.score += pts;
-            ctx.addPoints(cam.id, pts, `Caught ${caught}!`);
+            ctx.addPoints(cam.id, pts, caught >= 2 ? `📸 MULTI-BUST ×${caught}!!` : `Caught ${caught}!`);
             ctx.recordStat(cam.id, 'kos', caught);
           }
         }
@@ -1633,18 +1784,24 @@ function createLookAwayCamera(ctx) {
 
     getSnapshot(viewerId) {
       const cam = players[cameraIdx];
+      // Show everyone's live head-fakes while timer > 0.35s, then hide for final clutch lock!
+      const fakingVisible = subPhase === 'pick' && timer > 0.35;
       return {
         kind: 'look-away-camera',
         roundNum,
         totalRounds: 6,
         subPhase,
+        shotTag,
+        shotMult,
+        fakingVisible,
         countdown: Math.max(0, timer),
         cameraPlayerId: cam?.id,
-        camDir: subPhase === 'snap' ? cam?.dir : null,
+        camDir: subPhase === 'snap' || fakingVisible ? cam?.dir : null,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          dir: subPhase === 'snap' || p.id === viewerId ? p.dir : null,
+          dir: subPhase === 'snap' || fakingVisible || p.id === viewerId ? p.dir : null,
           busted: p.busted,
+          streak: p.streak,
           score: p.score,
           isCamera: p.id === cam?.id,
         })),

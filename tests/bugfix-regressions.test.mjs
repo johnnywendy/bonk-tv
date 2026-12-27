@@ -316,8 +316,8 @@ check('gibberish-tv blocks oversized word-list spam & marks wrong panicPick lock
   const hugeSpam = Array.from({ length: 100 }, (_, i) => `word${i}`).join(' ');
   g.onAction('p1', { kind: 'guess', value: hugeSpam });
   assert.equal(g.getSnapshot('p1').players[0].solved, false);
-  // Advance to panic mode (elapsed >= 20s)
-  g.tick(20.5, 20.5);
+  // Advance to panic mode (elapsed >= 12.5s on brisk 18s Broadcast #1)
+  g.tick(13.0, 13.0);
   const snap = g.getSnapshot('p1');
   assert.equal(snap.inPanic, true);
   // Pick a guaranteed wrong choice by trying an invalid index
@@ -431,7 +431,6 @@ check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spin
   const ropeCtx = makeMockMicroCtx({ difficulty: 10 });
   const rope = GAME_REGISTRY['curtain-rope'].create(ropeCtx);
   for (let i = 0; i < 15; i++) rope.onKeyDown('ArrowDown');
-  // Raise height close to top, then tap down
   while (rope._debugState().height < 0.94 && !rope._debugState().done) {
     rope.onPointerDown(100, 300);
     rope.onPointerMove(100, 260, 0, -40, true);
@@ -453,10 +452,11 @@ check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spin
   alp.render(dummyG, 390, 560, 0.1);
   assert.ok(!pills.some((txt) => /LIVE IN \d+s/.test(String(txt))), '01-alpaca-trim must not leak seconds under hidden_clock');
 
-  // 37-plate-spinner survives 30 rapid tap impulses without negative ellipse radiusY
+  // 37-plate-spinner survives rapid taps without negative ellipse radiusY & triggers Over-Spin UFO fail
   const plateCtx = makeMockMicroCtx({ difficulty: 10 });
   const plate = GAME_REGISTRY['plate-spinner'].create(plateCtx);
-  for (let i = 0; i < 30; i++) plate.onPointerDown(195, 250);
+  for (let i = 0; i < 6; i++) plate.onPointerDown(195, 250);
+  assert.equal(plate._debugState().ufoLaunched, true, 'Over-spinning a plate past 1.28 must trigger Over-Spin UFO fail');
   const ellipseCalls = [];
   const checkG = new Proxy({}, {
     get: (_t, prop) => (...args) => {
@@ -468,6 +468,35 @@ check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spin
   });
   plate.render(checkG, 390, 560, 0.5);
   assert.ok(ellipseCalls.length > 0);
+});
+
+check('Fun Overhaul: Dis or Dat shared-stage Screw, Snowball Yeti pins, Tanks crates, Look Away fakes, Tesla spark', () => {
+  const players = [
+    { id: 'p1', name: 'Alice', castId: 'frog', isBot: false, score: 0, screwsLeft: 1 },
+    { id: 'p2', name: 'Bob', castId: 'alpaca', isBot: false, score: 0, screwsLeft: 1 },
+  ];
+  // Dis or Dat shared-stage & Screw flip
+  const dod = ALL_PARTY_FACTORIES['dis-or-dat'](makePartyCtx(players));
+  dod.onAction('p1', { kind: 'screw', targetId: 'p2' });
+  assert.equal(dod.getSnapshot('p2').myFlipped, true, 'Dis or Dat Screw must flip target sides');
+
+  // Snowball Bowl exposes 3 Yeti Bowling Pins
+  const sb = ALL_PARTY_FACTORIES['snowball-ramen'](makePartyCtx(players));
+  assert.equal(sb.getSnapshot('p1').pins.length, 3, 'Snowball Bowl must spawn 3 Yeti bowling pins');
+
+  // Bank-Shot Tanks crates have hp=2 & wallInset
+  const tn = ALL_PARTY_FACTORIES['shell-shocked-studio'](makePartyCtx(players));
+  assert.equal(tn.getSnapshot('p1').crates[0].hp, 2, 'Tanks crates must start with hp=2');
+
+  // Don't Look Live exposes live head-fake telegraphing during pick
+  const la = ALL_PARTY_FACTORIES['look-away-camera'](makePartyCtx(players));
+  assert.equal(la.getSnapshot('p1').fakingVisible, true, 'Look Away must expose live head-fakes while timer > 0.35s');
+
+  // 40-tesla-zap active update(dt) moves Red Overload Spark
+  const tz = GAME_REGISTRY['tesla-zap'].create(makeMockMicroCtx({ difficulty: 5 }));
+  const y0 = tz._debugState().sparkY;
+  tz.update(0.25, 0.25, 390, 560);
+  assert.notEqual(tz._debugState().sparkY, y0, '40-tesla-zap update(dt) must move the Red Overload Spark');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

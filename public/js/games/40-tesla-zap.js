@@ -49,6 +49,9 @@ export const teslaZap = {
     let dragStart = null;
     let dragMoved = false;
     let connectedCount = 0;
+    let sparkY = ctx.h * 0.52;
+    let sparkDir = 1;
+    let shockT = 0;
     let done = false;
     let won = false;
 
@@ -80,7 +83,7 @@ export const teslaZap = {
           won = true;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, ctx.palette.cyan);
-          ctx.juice.popWord('RAY CHARGED!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.mint, 36);
+          ctx.juice.popWord('RATINGS 9999%!! 📡', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.mint, 34);
           ctx.complete(true, 150);
         }
       } else {
@@ -88,9 +91,10 @@ export const teslaZap = {
         dragPos = null;
         dragStart = null;
         dragMoved = false;
+        shockT = 0.48;
         ctx.sound.bonk();
         ctx.juice.punch(10, 6, 0.06, 12);
-        ctx.juice.popWord('SHORT CIRCUIT!', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 28);
+        ctx.juice.popWord('MY WHISKERS!! ⚡', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 28);
       }
     }
 
@@ -120,6 +124,8 @@ export const teslaZap = {
           leftPos: nodePos('left', w.leftSlot, ctx.w, ctx.h),
           rightPos: nodePos('right', w.rightSlot, ctx.w, ctx.h),
         })),
+        sparkY,
+        shockT,
         connectedCount,
         wireCount: p.wireCount,
         done,
@@ -127,7 +133,6 @@ export const teslaZap = {
       }),
       onPointerDown(x, y) {
         if (done) return;
-        // Tap-to-pair fallback: if a plug is already selected and user taps opposite side!
         if (selectedWire && !selectedWire.connected) {
           const oppSide = selectedSide === 'left' ? 'right' : 'left';
           const oppHit = findPlugAt(x, y, oppSide, 50);
@@ -136,7 +141,6 @@ export const teslaZap = {
             return;
           }
         }
-        // Otherwise pick up ANY unconnected plug on either left OR right side (bidirectional!)
         const hit = findPlugAt(x, y, null, 52);
         if (hit) {
           selectedWire = hit.wire;
@@ -153,8 +157,18 @@ export const teslaZap = {
         if (dragStart && Math.hypot(x - dragStart.x, y - dragStart.y) > 14) {
           dragMoved = true;
         }
-        // CRITICAL: While dragging, ONLY auto-snap on the MATCHING opposite plug!
-        // Never accidentally short-circuit on intermediate plugs on narrow 390px screens!
+        // Patrolling Red Overload Spark along center rail snaps a dragged live wire if you touch it!
+        if (ctx.difficulty >= 3 && Math.hypot(x - ctx.w * 0.5, y - sparkY) < 34) {
+          selectedWire = null;
+          dragPos = null;
+          dragStart = null;
+          dragMoved = false;
+          shockT = 0.42;
+          ctx.sound.bonk();
+          ctx.juice.punch(10, 0, 0.05, 10);
+          ctx.juice.popWord('OVERLOAD SPARK!! ⚡', ctx.w * 0.5, sparkY - 24, ctx.palette.magenta, 24);
+          return;
+        }
         const targetSide = selectedSide === 'left' ? 'right' : 'left';
         const targetSlot = targetSide === 'right' ? selectedWire.rightSlot : selectedWire.leftSlot;
         const tp = nodePos(targetSide, targetSlot, ctx.w, ctx.h);
@@ -168,7 +182,6 @@ export const teslaZap = {
           return;
         }
         if (dragMoved) {
-          // Check if released on matching plug, otherwise cleanly release without punishing
           const targetSide = selectedSide === 'left' ? 'right' : 'left';
           const targetSlot = targetSide === 'right' ? selectedWire.rightSlot : selectedWire.leftSlot;
           const tp = nodePos(targetSide, targetSlot, ctx.w, ctx.h);
@@ -188,34 +201,52 @@ export const teslaZap = {
           if (next) connectPair(next, 'right', next.rightSlot);
         }
       },
-      update() {},
+      update(dt, _t, w, h) {
+        if (shockT > 0) shockT = Math.max(0, shockT - dt);
+        if (done) return;
+        const hh = h || ctx.h || 480;
+        const sparkSpd = DS.lerpLvl(ctx.difficulty, 110, 260);
+        sparkY += sparkDir * sparkSpd * dt;
+        if (sparkY < hh * 0.24) { sparkY = hh * 0.24; sparkDir = 1; }
+        if (sparkY > hh * 0.80) { sparkY = hh * 0.80; sparkDir = -1; }
+      },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawChaosLab(g, w, h, t);
 
+        // Victory RATINGS 9999% Skyward Laser Beam!!
+        if (won) {
+          g.save();
+          const beamW = 54 + Math.sin(t * 28) * 14;
+          const grad = g.createLinearGradient(w * 0.5 - beamW, 0, w * 0.5 + beamW, 0);
+          grad.addColorStop(0, 'rgba(29,233,233,0)');
+          grad.addColorStop(0.5, 'rgba(255,224,51,0.85)');
+          grad.addColorStop(1, 'rgba(29,233,233,0)');
+          g.fillStyle = grad;
+          g.fillRect(w * 0.5 - beamW, 0, beamW * 2, h);
+          g.restore();
+        }
+
         ctx.scenes.drawComicPill(
           g,
-          won ? '1.21 GIGAWATTS!!' : `CONNECT MATCHING WIRES (${connectedCount}/${p.wireCount})`,
+          won ? 'RATINGS 9999%!! 📡' : shockT > 0 ? '⚡ SHORT CIRCUIT!!' : `WIRE IT UP (${connectedCount}/${p.wireCount})`,
           w * 0.5,
           28,
-          won ? ctx.palette.mint : ctx.palette.yellow,
-          ctx.palette.ink,
+          won ? ctx.palette.mint : shockT > 0 ? ctx.palette.magenta : ctx.palette.yellow,
+          shockT > 0 ? ctx.palette.cream : ctx.palette.ink,
           14
         );
 
-        // Cel-shaded Ratings-Booster Ray Terminal Rails framing left & right plugs!
         const railTop = h * 0.19;
         const railH = h * 0.72;
         const railW = Math.min(68, w * 0.16);
-        for (const [side, rx] of [['left', w * 0.20 - railW / 2], ['right', w * 0.80 - railW / 2]]) {
+        for (const [, rx] of [['left', w * 0.20 - railW / 2], ['right', w * 0.80 - railW / 2]]) {
           g.save();
-          // Hard ink offset shadow
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
           g.roundRect(rx + 4, railTop + 5, railW, railH, 16);
           g.fill();
-          // Metallic terminal housing
           const railGrad = g.createLinearGradient(rx, railTop, rx + railW, railTop);
           railGrad.addColorStop(0, '#334155');
           railGrad.addColorStop(0.45, '#475569');
@@ -227,11 +258,9 @@ export const teslaZap = {
           g.roundRect(rx, railTop, railW, railH, 16);
           g.fill();
           g.stroke();
-          // Hazard stripe cap on top & bottom
           g.fillStyle = ctx.palette.yellow;
           g.fillRect(rx + 8, railTop + 6, railW - 16, 8);
           g.fillRect(rx + 8, railTop + railH - 14, railW - 16, 8);
-          // Corner rivets
           g.fillStyle = '#94A3B8';
           for (const ry of [railTop + 20, railTop + railH - 22]) {
             g.beginPath();
@@ -242,13 +271,35 @@ export const teslaZap = {
           g.restore();
         }
 
-        // Dr. Squeaks with crisp sticker outline!
-        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : 'panic', w * 0.5, h * 0.54, Math.min(114, w * 0.28), {
-          armWave: t * 18,
+        // Dr. Squeaks with X-ray electrocution jitter when shocked!
+        const sqJitter = shockT > 0 ? Math.sin(t * 75) * 9 : 0;
+        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : shockT > 0 ? 'shocked' : 'panic', w * 0.5 + sqJitter, h * 0.54, Math.min(114, w * 0.28), {
+          armWave: t * (shockT > 0 ? 40 : 18),
           sticker: true,
         });
 
-        // Connected cables + crackling electric spark arcs!
+        // Patrolling Center Overload Spark hazard (LVL 3+)!
+        if (!won && ctx.difficulty >= 3) {
+          g.save();
+          g.strokeStyle = 'rgba(255, 46, 136, 0.35)';
+          g.lineWidth = 4;
+          g.setLineDash([6, 6]);
+          g.beginPath();
+          g.moveTo(w * 0.5, h * 0.24);
+          g.lineTo(w * 0.5, h * 0.80);
+          g.stroke();
+          g.setLineDash([]);
+          g.fillStyle = '#EF4444';
+          g.strokeStyle = '#FFFFFF';
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.arc(w * 0.5, sparkY, 22 + Math.sin(t * 28) * 3, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, '⚡', w * 0.5, sparkY + 1, 20, ctx.palette.yellow);
+          g.restore();
+        }
+
         for (const wire of wires) {
           const lp = nodePos('left', wire.leftSlot, w, h);
           const rp = nodePos('right', wire.rightSlot, w, h);
@@ -265,7 +316,6 @@ export const teslaZap = {
             g.lineWidth = 8;
             g.stroke();
 
-            // Crackling white-hot lightning zigzag dancing along live cable!
             g.strokeStyle = '#FFFFFF';
             g.lineWidth = 2.5;
             g.beginPath();
@@ -284,7 +334,6 @@ export const teslaZap = {
           }
         }
 
-        // Active dragged cable (bidirectional from either left or right!)
         if (selectedWire && dragPos) {
           const originSlot = selectedSide === 'left' ? selectedWire.leftSlot : selectedWire.rightSlot;
           const op = nodePos(selectedSide, originSlot, w, h);
@@ -299,7 +348,6 @@ export const teslaZap = {
           g.strokeStyle = selectedWire.color;
           g.lineWidth = 8;
           g.stroke();
-          // Live tip electric sparks
           g.strokeStyle = '#FFFFFF';
           g.lineWidth = 2.5;
           for (let s = 0; s < 4; s++) {
@@ -312,7 +360,6 @@ export const teslaZap = {
           g.restore();
         }
 
-        // Left & right color plug nodes with colorblind symbols (⚡ ★ ● ▲)!
         for (const wire of wires) {
           const lp = nodePos('left', wire.leftSlot, w, h);
           const rp = nodePos('right', wire.rightSlot, w, h);
@@ -321,12 +368,10 @@ export const teslaZap = {
           const rightSel = selectedWire === wire && selectedSide === 'right';
           for (const [px, py, sel] of [[lp.x, lp.y + jit, leftSel], [rp.x, rp.y - jit, rightSel]]) {
             g.save();
-            // Outer socket bezel
             g.fillStyle = '#0F172A';
             g.beginPath();
             g.arc(px, py, 28, 0, Math.PI * 2);
             g.fill();
-            // Colored plug cap
             g.fillStyle = wire.color;
             g.strokeStyle = sel ? '#FFFFFF' : ctx.palette.ink;
             g.lineWidth = sel ? 5.5 : 4;

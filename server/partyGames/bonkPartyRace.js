@@ -345,11 +345,14 @@ function createPathsOfPeril(ctx) {
     subPhase = 'pick';
     timer = 4.2;
     const mult = roundNum === TOTAL_ROUNDS ? 2 : 1;
+    const fourthChest = roundNum >= 3
+      ? { label: 'STEAL 120!', icon: '🧲', pts: 120 * mult, steal: true, color: '#9B4DFF', mystery: false }
+      : { label: 'MYSTERY?!', icon: '🎲', pts: Math.random() < 0.65 ? 220 * mult : -60, steal: false, color: '#FF2E88', mystery: true };
     const raw = [
-      { label: 'ROYAL GOLD', icon: '👑', pts: 260 * mult, color: '#FFE033', mystery: false },
-      { label: 'GEM STASH',  icon: '💎', pts: 180 * mult, color: '#1DE9E9', mystery: false },
-      { label: 'COIN BAG',   icon: '🪙', pts: 110 * mult, color: '#2EE89E', mystery: false },
-      { label: 'MYSTERY?!',  icon: '🎲', pts: Math.random() < 0.65 ? 220 * mult : -60, color: '#FF2E88', mystery: true },
+      { label: 'ROYAL GOLD', icon: '👑', pts: 260 * mult, steal: false, color: '#FFE033', mystery: false },
+      { label: 'GEM STASH',  icon: '💎', pts: 180 * mult, steal: false, color: '#1DE9E9', mystery: false },
+      { label: 'COIN BAG',   icon: '🪙', pts: 110 * mult, steal: false, color: '#2EE89E', mystery: false },
+      fourthChest,
     ];
     // Shuffle positions so players must read & bluff every round!
     for (let i = raw.length - 1; i > 0; i--) {
@@ -369,7 +372,7 @@ function createPathsOfPeril(ctx) {
       bonked: false,
     }));
     players.forEach((p) => { p.pick = -1; p.outcome = ''; p.lastDelta = 0; });
-    ctx.emitEvent({ kind: 'pop', word: roundNum === TOTAL_ROUNDS ? '🔥 FINAL ROUND 2× JACKPOT!!' : `🏝️ ROUND ${roundNum}: PICK 1 CHEST!!` });
+    ctx.emitEvent({ kind: 'pop', word: roundNum === TOTAL_ROUNDS ? '🔥 FINAL ROUND 2× + STEAL CHEST!!' : roundNum >= 3 ? `🧲 ROUND ${roundNum}: STEAL CHEST LIVE!!` : `🏝️ ROUND ${roundNum}: PICK 1 CHEST!!` });
   }
 
   function revealChests() {
@@ -386,7 +389,21 @@ function createPathsOfPeril(ctx) {
       if (c.claimants.length === 1) {
         const winner = players.find((x) => x.id === c.claimants[0]);
         if (winner) {
-          if (c.pts > 0) {
+          if (c.steal) {
+            const leader = [...players].filter((x) => x.id !== winner.id).sort((a, b) => b.score - a.score)[0];
+            const stealAmt = c.pts;
+            winner.outcome = 'win';
+            winner.lastDelta = stealAmt;
+            winner.score += stealAmt;
+            ctx.addPoints(winner.id, stealAmt, `🧲 Stole ${stealAmt}!`);
+            ctx.recordStat(winner.id, 'fastHits', 1);
+            if (leader) {
+              leader.score = Math.max(0, leader.score - 100);
+              ctx.addPoints(leader.id, -100, '🧲 ROBBED!');
+              ctx.recordStat(leader.id, 'disasters', 1);
+            }
+            ctx.emitEvent({ kind: 'slap', x: c.x, y: c.y, word: leader ? `🧲 ROBBED ${leader.name.slice(0, 7)}!!` : `🧲 +${stealAmt}!!` });
+          } else if (c.pts > 0) {
             winner.outcome = 'win';
             winner.lastDelta = c.pts;
             winner.score += c.pts;

@@ -860,18 +860,38 @@ export class PartyHost {
         case 'slap':
           soundEngine.slap();
           this._vibrate(18);
+          this.juice.hitstop(0.035);
           this.juice.punch(0, 9, 0.055, 11);
-          this.juice.burst(px, py, { count: 14, shape: 'star', colors: [PALETTE.yellow, PALETTE.magenta, '#FFFFFF'] });
-          this.juice.ring(px, py, PALETTE.yellow, 82);
+          this.juice.burst(px, py, { count: 16, shape: 'star', colors: [PALETTE.yellow, PALETTE.magenta, '#FFFFFF'] });
+          this.juice.ring(px, py, PALETTE.yellow, 86);
           break;
         case 'bonk': soundEngine.bonk(); this._vibrate(14); this.juice.punch(0, 6, 0.03, 7); break;
-        case 'ko': soundEngine.slap(); soundEngine.fail(); this._vibrate([22, 24, 24]); this.juice.punch(0, 12, 0.07, 14); this.juice.burst(px, py, { count: 16, shape: 'star' }); break;
+        case 'ko':
+          soundEngine.slap();
+          soundEngine.fail();
+          this._vibrate([22, 24, 24]);
+          this.juice.hitstop(0.055);
+          this.juice.mangaFlash(2, PALETTE.yellow);
+          this.juice.punch(0, 14, 0.08, 16);
+          this.juice.burst(px, py, { count: 22, shape: 'star', colors: [PALETTE.yellow, PALETTE.magenta, PALETTE.cyan, '#FFFFFF'] });
+          break;
         case 'shutter': soundEngine.shutter(); this.juice.flash('#FFFFFF', 0.65); this.juice.punch(0, 8, 0.04, 8); break;
         case 'splat': soundEngine.paintSplat(); this.juice.burst(px, py, { count: 14, shape: 'circle', colors: [ev.color || PALETTE.cyan] }); break;
-        case 'mallet': soundEngine.mallet(); this._vibrate(14); this.juice.punch(0, 10, 0.05, 10); break;
+        case 'mallet':
+          soundEngine.mallet();
+          this._vibrate(14);
+          this.juice.hitstop(0.035);
+          this.juice.punch(0, 10, 0.05, 10);
+          break;
         case 'splash': soundEngine.splash(); break;
         case 'drum': soundEngine.drumPad(ev.padId || 0); break;
-        case 'sneeze': soundEngine.sneeze(); this._vibrate([30, 20, 40]); this.juice.punch(0, 16, 0.1, 18); break;
+        case 'sneeze':
+          soundEngine.sneeze();
+          this._vibrate([30, 20, 40]);
+          this.juice.hitstop(0.05);
+          this.juice.mangaFlash(2, PALETTE.magenta);
+          this.juice.punch(0, 16, 0.1, 18);
+          break;
         case 'yank': soundEngine.yank(); break;
         case 'drumroll': soundEngine.drumroll(); break;
         case 'reveal': soundEngine.revealChord(); break;

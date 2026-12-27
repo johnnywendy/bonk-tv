@@ -24,12 +24,12 @@ const scalingSpec = {
 };
 
 const CUE_POOL = [
-  { id: 'pizza', prop: 'pizza', line: 'TONIGHT: FREE ___!!' },
-  { id: 'cookie', prop: 'cookie', line: 'BREAKING: GIANT ___!!' },
-  { id: 'duck', prop: 'duck', line: 'WEATHER: RAINING ___!!' },
-  { id: 'trophy', prop: 'trophy', line: 'AWARD FOR BEST ___!!' },
-  { id: 'toast', prop: 'toast', line: 'MAYOR ELECTS A ___!!' },
-  { id: 'tomato', prop: 'tomato', line: 'CRITICS THROW A ___!!' },
+  { id: 'pizza', prop: 'pizza', lines: ['TONIGHT: FREE ___!!', 'SCIENTISTS MARRY A ___!!'] },
+  { id: 'cookie', prop: 'cookie', lines: ['BREAKING: GIANT ___!!', 'STOCKS PAID IN ___!!'] },
+  { id: 'duck', prop: 'duck', lines: ['WEATHER: RAINING ___!!', 'BOSS REPLACED BY ___!!'] },
+  { id: 'trophy', prop: 'trophy', lines: ['AWARD FOR BEST ___!!', 'MUSEUM STEALS A ___!!'] },
+  { id: 'toast', prop: 'toast', lines: ['MAYOR ELECTS A ___!!', 'ALIENS DEMAND ___!!'] },
+  { id: 'tomato', prop: 'tomato', lines: ['CRITICS THROW A ___!!', 'CHEFS FEAR THE ___!!'] },
 ];
 
 export const cueCardFlip = {
@@ -57,8 +57,20 @@ export const cueCardFlip = {
 
     function nextRound() {
       const shuffled = shufflePool(CUE_POOL);
-      const picked = shuffled.slice(0, p.cardCount);
+      const picked = shuffled.slice(0, p.cardCount).map((item) => ({
+        id: item.id,
+        prop: item.prop,
+        line: item.lines[Math.floor(rng() * item.lines.length)],
+        isBananaTrap: false,
+      }));
       targetCard = picked[Math.floor(rng() * picked.length)];
+      // LVL 7+: Turn one non-target card into a hilarious BANANA PANTS sabotage cue card!
+      if (ctx.difficulty >= 7) {
+        const trap = picked.find((c) => c.id !== targetCard.id);
+        if (trap) {
+          trap.isBananaTrap = true;
+        }
+      }
       cards = picked.map((item, idx) => ({
         ...item,
         idx,
@@ -71,7 +83,7 @@ export const cueCardFlip = {
     nextRound();
 
     function getCardRects(w, h) {
-      const sideInset = 36; // Keep cards cleanly inside drawNewsroom vanity bulbs on 390px phones
+      const sideInset = 36;
       const gap = Math.max(8, Math.min(12, w * 0.024));
       const usableW = Math.max(120, w - sideInset * 2);
       const cw = (usableW - gap * (cards.length - 1)) / cards.length;
@@ -96,7 +108,7 @@ export const cueCardFlip = {
         ctx.sound.bark('alpaca', true);
         ctx.juice.hitstop(0.03);
         ctx.juice.punch(0, -6, 0.05, 7);
-        ctx.juice.popWord('GREAT READ!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.mint, 28);
+        ctx.juice.popWord(cleared === p.goal ? 'EMMY READ!! 🏆' : 'GREAT READ!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.mint, 28);
         ctx.progress((cleared / p.goal) * 100);
         if (cleared >= p.goal) {
           done = true;
@@ -112,7 +124,7 @@ export const cueCardFlip = {
         won = false;
         ctx.sound.bonk();
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
-        ctx.juice.popWord('"BANANA PANTS?!"', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
+        ctx.juice.popWord('🍌👖 "BANANA PANTS?!"', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
         ctx.complete(false, 0);
       }
     }
@@ -144,7 +156,7 @@ export const cueCardFlip = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'EMMY WINNER!!' : done ? 'LIVE TV BLOOPER!!' : `HOLD UP MATCHING CUE CARD (${cleared}/${p.goal})`,
+          won ? 'EMMY WINNER!! 🏆' : done ? 'LIVE BLOOPER: "BANANA PANTS"!! 🍌' : `CUE CARD (${cleared}/${p.goal})`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -153,7 +165,6 @@ export const cueCardFlip = {
         );
 
         const sideInset = 36;
-        // Alfonso at news desk squinting at teleprompter!
         const alfonsoX = Math.max(sideInset + 48, w * 0.23);
         ctx.drawPuppet(g, 'alpaca', won ? 'smug' : done ? 'shocked' : 'panic', alfonsoX, h * 0.44, Math.min(138, w * 0.28), {
           sx: 1 + (alfonsoSpring.v - 1) * 0.12,
@@ -161,29 +172,30 @@ export const cueCardFlip = {
           sticker: true,
         });
 
-        // Teleprompter Monitor showing target icon + headline!
         const mx = Math.max(w * 0.41, alfonsoX + 54);
         const mw = Math.min(w - sideInset - mx, 340);
         const my = h * 0.16;
         const mh = h * 0.42;
         g.save();
         g.fillStyle = '#12101A';
-        g.strokeStyle = ctx.palette.cyan;
+        g.strokeStyle = done && !won ? ctx.palette.magenta : ctx.palette.cyan;
         g.lineWidth = 5;
         g.beginPath();
         g.roundRect(mx, my, mw, mh, 16);
         g.fill();
         g.stroke();
-        // Scanline glare strip on teleprompter
-        g.fillStyle = 'rgba(29, 233, 233, 0.08)';
-        g.fillRect(mx + 6, my + 6, mw - 12, 10);
-        if (targetCard) {
-          ctx.scenes.drawCelText(g, targetCard.line, mx + mw / 2, my + 28, Math.min(15, mw * 0.068), ctx.palette.yellow);
-          ctx.drawProp(g, targetCard.prop, mx + mw / 2, my + mh * 0.62, Math.min(94, mh * 0.54, mw * 0.64), Math.min(94, mh * 0.54, mw * 0.64), Math.sin(t * 5) * 0.08);
+        // Blinking red ON-AIR strip at top of teleprompter!
+        g.fillStyle = Math.sin(t * 10) > 0 ? '#EF4444' : '#7F1D1D';
+        g.fillRect(mx + 8, my + 8, 62, 16);
+        ctx.scenes.drawCelText(g, '● ON AIR', mx + 39, my + 16, 9.5, '#FFFFFF');
+        if (done && !won) {
+          ctx.scenes.drawCelText(g, '🍌👖 BANANA PANTS!!', mx + mw / 2, my + mh * 0.54, Math.min(18, mw * 0.08), ctx.palette.yellow);
+        } else if (targetCard) {
+          ctx.scenes.drawCelText(g, targetCard.line, mx + mw / 2, my + 38, Math.min(14.5, mw * 0.064), ctx.palette.yellow);
+          ctx.drawProp(g, targetCard.prop, mx + mw / 2, my + mh * 0.66, Math.min(90, mh * 0.50, mw * 0.60), Math.min(90, mh * 0.50, mw * 0.60), Math.sin(t * 5) * 0.08);
         }
         g.restore();
 
-        // Hand-held Backstage Cue Cards along bottom (inset inside vanity bulbs)!
         for (const r of getCardRects(w, h)) {
           g.save();
           const cardTilt = p.upsideDown
@@ -197,21 +209,25 @@ export const cueCardFlip = {
           g.beginPath();
           g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w, r.h, 14);
           g.fill();
-          g.fillStyle = ctx.palette.cream;
-          g.strokeStyle = p.upsideDown ? ctx.palette.magenta : ctx.palette.ink;
+          g.fillStyle = r.card.isBananaTrap ? '#FEF08A' : ctx.palette.cream;
+          g.strokeStyle = r.card.isBananaTrap ? '#EF4444' : p.upsideDown ? ctx.palette.magenta : ctx.palette.ink;
           g.lineWidth = 4;
           g.beginPath();
           g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
           g.fill();
           g.stroke();
-          // Cue card top clip notch
-          g.fillStyle = ctx.palette.cyan;
+          g.fillStyle = r.card.isBananaTrap ? '#EF4444' : ctx.palette.cyan;
           g.fillRect(-14, -r.h / 2 + 4, 28, 5);
-          const iconSz = Math.min(r.w * 0.68, r.h * 0.68, 72);
-          const propRot = p.upsideDown
-            ? (r.card.flipped ? Math.PI : 0) + Math.sin(t * 6.5 + r.card.wobblePhase) * 0.55 + t * r.card.spinSpeed * 0.35
-            : 0;
-          ctx.drawProp(g, r.card.prop, 0, 3, iconSz, iconSz, propRot);
+          if (r.card.isBananaTrap) {
+            ctx.scenes.drawCelText(g, '🍌👖', 0, -4, 30, ctx.palette.ink);
+            ctx.scenes.drawCelText(g, 'NO!!', 0, 26, 12, '#EF4444');
+          } else {
+            const iconSz = Math.min(r.w * 0.68, r.h * 0.68, 72);
+            const propRot = p.upsideDown
+              ? (r.card.flipped ? Math.PI : 0) + Math.sin(t * 6.5 + r.card.wobblePhase) * 0.55 + t * r.card.spinSpeed * 0.35
+              : 0;
+            ctx.drawProp(g, r.card.prop, 0, 3, iconSz, iconSz, propRot);
+          }
           g.restore();
         }
       },

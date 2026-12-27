@@ -55,16 +55,23 @@ export const clawMachine = {
     }
 
     return {
-      _debugState: () => ({
-        phase,
-        clawX,
-        plushX,
-        grabbedPlush,
-        aligned: phase === 'aim' && Math.abs(clawX - plushX) <= currentTol(ctx.w, ctx.h),
-        dropBtn: getDropBtn(ctx.w, ctx.h),
-        done,
-        won,
-      }),
+      _debugState: () => {
+        const dropSpd = Math.max(540, ctx.h * 1.6);
+        const dropSec = Math.max(0.05, (ctx.h * 0.68 - clawY) / dropSpd);
+        const dropSlide = ctx.difficulty >= 4 ? pCfg.slideSpeedFrac * 0.52 : 0;
+        const leadPlushX = Math.max(ctx.w * 0.26, Math.min(ctx.w * 0.74, plushX + shelfDir * ctx.w * dropSlide * dropSec));
+        return {
+          phase,
+          clawX,
+          plushX,
+          leadPlushX,
+          grabbedPlush,
+          aligned: phase === 'aim' && Math.abs(clawX - leadPlushX) <= currentTol(ctx.w, ctx.h),
+          dropBtn: getDropBtn(ctx.w, ctx.h),
+          done,
+          won,
+        };
+      },
       onPointerDown(x, y) {
         if (phase !== 'aim' || done) return;
         const btn = getDropBtn(ctx.w, ctx.h);
@@ -101,6 +108,12 @@ export const clawMachine = {
           }
           ctx.progress(25);
         } else if (phase === 'drop') {
+          // LVL 4+: Alfonso keeps sliding during the drop so real UFO-catcher lead-shot timing matters!
+          if (ctx.difficulty >= 4 && pCfg.slideSpeedFrac > 0) {
+            plushX += shelfDir * (w * pCfg.slideSpeedFrac * 0.52) * dt;
+            if (plushX > w * 0.74) { plushX = w * 0.74; shelfDir = -1; }
+            if (plushX < w * 0.26) { plushX = w * 0.26; shelfDir = 1; }
+          }
           clawY += Math.max(540, h * 1.6) * dt;
           const prizeY = h * 0.68;
           ctx.progress(60);
@@ -112,12 +125,12 @@ export const clawMachine = {
               grabbedPlush = true;
               ctx.sound.yank();
               ctx.juice.hitstop(0.05);
-              ctx.juice.popWord('GOTCHA!!', clawX, prizeY - 40, ctx.palette.yellow, 32);
+              ctx.juice.popWord('GOTCHA!! ✨', clawX, prizeY - 40, ctx.palette.yellow, 32);
             } else {
               grabbedBoot = true;
               grabbedBootSide = clawX < w * 0.5 ? 0 : 1;
               ctx.sound.bonk();
-              ctx.juice.popWord('STINKY BOOT!!', clawX, prizeY - 40, ctx.palette.magenta, 28);
+              ctx.juice.popWord(ctx.difficulty >= 6 ? 'PINCHED!! 🦀' : 'STINKY BOOT!!', clawX, prizeY - 40, ctx.palette.magenta, 28);
             }
           }
         } else if (phase === 'lift') {
@@ -144,18 +157,20 @@ export const clawMachine = {
         ctx.scenes.drawArcadeClaw(g, w, h, t);
 
         const tol = currentTol(w, h);
-        const aligned = phase === 'aim' && Math.abs(clawX - plushX) <= tol;
+        // Only show the glowing green auto-tell on beginner LVL 1-3; LVL 4+ relies on true eye & lead-shot skill!
+        const showGreenTell = ctx.difficulty <= 3;
+        const aligned = showGreenTell && phase === 'aim' && Math.abs(clawX - plushX) <= tol;
 
         ctx.scenes.drawComicPill(
           g,
           won
             ? 'RARE PLUSHIE WON!!'
             : done
-            ? 'EW... OLD BOOT!'
+            ? (ctx.difficulty >= 6 ? 'OUCH!! PINCHY CRAB!! 🦀' : 'EW... OLD BOOT!')
             : aligned
             ? 'LOCKED ON!! DROP NOW!!'
             : phase === 'aim'
-            ? 'SLIDE OVER ALFONSO, THEN DROP!'
+            ? (ctx.difficulty >= 4 ? 'LEAD THE SHOT & DROP!!' : 'SLIDE OVER ALFONSO, THEN DROP!')
             : 'HOISTING!!',
           w * 0.5,
           26,
@@ -164,7 +179,6 @@ export const clawMachine = {
           13
         );
 
-        // Decoy Stinky Rubber Boots anchored smoothly on the left & right prize shelf (no teleporting!)
         const prizeY = h * 0.72;
         const leftBootX = w * 0.14;
         const rightBootX = w * 0.86;
@@ -172,13 +186,20 @@ export const clawMachine = {
           ctx.drawProp(g, 'boot', leftBootX, prizeY + 2, 74, 74, -0.15);
         }
         if (!(grabbedBoot && grabbedBootSide === 1)) {
-          ctx.drawProp(g, 'boot', rightBootX, prizeY + 2, 74, 74, 0.15);
+          if (ctx.difficulty >= 6) {
+            ctx.scenes.drawCelText(g, '🦀', rightBootX, prizeY + 4, 42, ctx.palette.magenta);
+          } else {
+            ctx.drawProp(g, 'boot', rightBootX, prizeY + 2, 74, 74, 0.15);
+          }
         }
         if (grabbedBoot) {
-          ctx.drawProp(g, 'boot', clawX, clawY + 42, 80, 80, Math.sin(t * 14) * 0.2);
+          if (ctx.difficulty >= 6) {
+            ctx.scenes.drawCelText(g, '🦀', clawX + Math.sin(t * 28) * 6, clawY + 42, 46, ctx.palette.magenta);
+          } else {
+            ctx.drawProp(g, 'boot', clawX, clawY + 42, 80, 80, Math.sin(t * 14) * 0.2);
+          }
         }
 
-        // Golden Target Alfonso Plushie with sparkle aura!
         const py = grabbedPlush ? clawY + 46 : prizeY;
         g.save();
         g.fillStyle = aligned ? 'rgba(46, 232, 158, 0.36)' : 'rgba(255, 224, 51, 0.28)';
@@ -197,7 +218,6 @@ export const clawMachine = {
           rot: grabbedPlush ? Math.sin(t * 12) * 0.15 : 0,
         });
 
-        // Dotted drop laser guide — turns bright mint #2EE89E when aligned over Alfonso!
         if (phase === 'aim') {
           g.save();
           g.strokeStyle = aligned ? '#2EE89E' : 'rgba(29, 233, 233, 0.55)';
@@ -211,7 +231,6 @@ export const clawMachine = {
           g.restore();
         }
 
-        // Chrome Arcade Crane Carriage, Cable & 3-Prong Claw!
         g.save();
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 7;
@@ -223,7 +242,6 @@ export const clawMachine = {
         g.lineWidth = 3;
         g.stroke();
 
-        // Gantry trolley
         g.fillStyle = aligned ? '#2EE89E' : ctx.palette.cyan;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4;
@@ -232,7 +250,6 @@ export const clawMachine = {
         g.fill();
         g.stroke();
 
-        // Claw prongs (open while aiming/dropping, closed while lifting!)
         const spread = phase === 'lift' ? 18 : 38;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 10;
@@ -258,7 +275,6 @@ export const clawMachine = {
         g.stroke();
         g.restore();
 
-        // Big Bottom DROP CLAW Button — glows bright mint #2EE89E when aligned!
         if (phase === 'aim') {
           const b = getDropBtn(w, h);
           const pulse = aligned ? 1 + Math.sin(t * 16) * 0.035 : 1;

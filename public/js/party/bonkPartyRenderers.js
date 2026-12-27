@@ -285,7 +285,11 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
           sticker: true,
           label: s.name.slice(0, 8),
         });
-        SCENES.drawComicPill(g, s.pts > 0 ? `+${s.pts}` : 'OUT', ux, uy - 34, s.pts >= 200 ? PALETTE.yellow : PALETTE.cyan, INK, 11);
+        const topBadge = s.badge || (s.pts > 0 ? `+${s.pts}` : 'OUT');
+        SCENES.drawComicPill(g, topBadge, ux, uy - 38, s.pts >= 200 ? PALETTE.yellow : s.pts > 0 ? PALETTE.cyan : PALETTE.magenta, INK, 10);
+        if (s.pose) {
+          SCENES.drawComicPill(g, s.pose, ux, uy + 34, PALETTE.cream, INK, 9);
+        }
       }
       SCENES.drawCelText(g, ph.headline || 'BONK WEEKLY!!', w * 0.5, py + phH - 24, 15, INK);
       g.restore();
@@ -760,9 +764,10 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
   }
 
   // ===========================================================================
-  // 4. BANK-SHOT TANKS!! (Sunlit Backyard Toybox Lawn + Toy Tank Treads & Crates!)
+  // 4. BANK-SHOT TANKS!! (Sunlit Backyard Toybox Lawn + Destructible Crates + Mega Shell + Sudden Death!)
   // ===========================================================================
   if (kind === 'shell-shocked-studio') {
+    const inset = (snap.wallInset || 0.05) * S;
     // Sunny spring-green backyard!
     g.save();
     g.fillStyle = '#4ADE80';
@@ -776,54 +781,123 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.fillRect(box.left + c * cell, box.top + r * cell, cell + 0.5, cell + 0.5);
       }
     }
-    g.strokeStyle = '#B45309';
-    g.lineWidth = 7;
-    g.strokeRect(box.left, box.top, S, S);
+    // Shrinking Sudden-Death crimson laser danger zone outside active inset!
+    if (snap.suddenDeath) {
+      g.fillStyle = 'rgba(239,68,68,0.28)';
+      g.fillRect(box.left, box.top, S, inset);
+      g.fillRect(box.left, box.top + S - inset, S, inset);
+      g.fillRect(box.left, box.top + inset, inset, S - inset * 2);
+      g.fillRect(box.left + S - inset, box.top + inset, inset, S - inset * 2);
+      g.strokeStyle = '#EF4444';
+      g.lineWidth = 6;
+      g.strokeRect(box.left + inset, box.top + inset, S - inset * 2, S - inset * 2);
+    } else {
+      g.strokeStyle = '#B45309';
+      g.lineWidth = 7;
+      g.strokeRect(box.left, box.top, S, S);
+    }
     g.restore();
 
     for (const cr of snap.crates || []) {
+      const cx = sx(cr.x);
+      const cy = sy(cr.y);
+      const cw = cr.w * S;
+      const ch = cr.h * S;
+      const cracked = cr.hp === 1;
       g.save();
-      g.fillStyle = '#F59E0B';
+      g.fillStyle = cracked ? '#D97706' : '#F59E0B';
       g.strokeStyle = INK;
       g.lineWidth = 4;
       g.beginPath();
-      g.roundRect(sx(cr.x), sy(cr.y), cr.w * S, cr.h * S, 10);
+      g.roundRect(cx, cy, cw, ch, 10);
       g.fill();
       g.stroke();
-      g.fillStyle = '#FDE68A';
-      g.fillRect(sx(cr.x) + 6, sy(cr.y) + 6, cr.w * S - 12, cr.h * S - 12);
+      g.fillStyle = cracked ? '#FCD34D' : '#FDE68A';
+      g.fillRect(cx + 6, cy + 6, cw - 12, ch - 12);
       g.strokeStyle = '#B45309';
       g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(sx(cr.x) + 8, sy(cr.y) + 8);
-      g.lineTo(sx(cr.x + cr.w) - 8, sy(cr.y + cr.h) - 8);
+      g.moveTo(cx + 8, cy + 8);
+      g.lineTo(cx + cw - 8, cy + ch - 8);
       g.stroke();
+      if (cracked) {
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(cx + cw * 0.2, cy + ch * 0.8);
+        g.lineTo(cx + cw * 0.45, cy + ch * 0.48);
+        g.lineTo(cx + cw * 0.62, cy + ch * 0.56);
+        g.lineTo(cx + cw * 0.84, cy + ch * 0.18);
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    // Center MEGA SHELL glowing power-up pickup!
+    if (snap.megaPickup) {
+      const mx = sx(snap.megaPickup.x);
+      const my = sy(snap.megaPickup.y);
+      const pulse = 1 + Math.sin(t * 10) * 0.12;
+      g.save();
+      g.fillStyle = 'rgba(255,46,136,0.34)';
+      g.beginPath();
+      g.arc(mx, my, 24 * pulse, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = PALETTE.yellow;
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(mx, my, 15, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      SCENES.drawCelText(g, '💥', mx, my + 2, 16, INK);
+      SCENES.drawComicPill(g, 'MEGA!', mx, my - 24, PALETTE.magenta, PALETTE.cream, 9.5);
       g.restore();
     }
 
     for (const s of snap.shells || []) {
+      const r = s.mega ? 16 : s.bank ? 12.5 : 10;
       g.save();
-      g.fillStyle = s.bank ? PALETTE.magenta : PALETTE.yellow;
+      g.fillStyle = s.mega ? '#EF4444' : s.bank ? PALETTE.magenta : PALETTE.yellow;
       g.strokeStyle = INK;
       g.lineWidth = 3.5;
       g.beginPath();
-      g.arc(sx(s.x), sy(s.y), s.bank ? 12.5 : 10, 0, Math.PI * 2);
+      g.arc(sx(s.x), sy(s.y), r, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      if (s.bank) {
-        g.strokeStyle = '#FFFFFF';
-        g.lineWidth = 2;
+      if (s.bank || s.mega) {
+        g.strokeStyle = s.mega ? PALETTE.yellow : '#FFFFFF';
+        g.lineWidth = 2.5;
         g.beginPath();
-        g.arc(sx(s.x), sy(s.y), 16, 0, Math.PI * 2);
+        g.arc(sx(s.x), sy(s.y), r + 4, 0, Math.PI * 2);
         g.stroke();
       }
       g.restore();
     }
 
     for (const p of snap.players || []) {
-      if (!p.alive) continue;
       const px = sx(p.x);
       const py = sy(p.y);
+      if (!p.alive) {
+        // Smoking cardboard tank wreck!
+        g.save();
+        g.globalAlpha = 0.72;
+        g.fillStyle = '#475569';
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(px - 18, py - 10, 36, 22, 6);
+        g.fill();
+        g.stroke();
+        const puffY = ((t * 24) % 22);
+        g.fillStyle = 'rgba(226,232,240,0.85)';
+        g.beginPath();
+        g.arc(px + Math.sin(t * 5) * 4, py - 14 - puffY, 7 + puffY * 0.2, 0, Math.PI * 2);
+        g.fill();
+        SCENES.drawCelText(g, '💨 KO', px, py + 4, 10, '#FFFFFF');
+        g.restore();
+        continue;
+      }
       const lift = (p.hopZ || 0) * S;
       const cdFrac = p.fireCdFrac || 0;
       g.save();
@@ -833,7 +907,6 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.fill();
       g.translate(px, py - lift + 6);
       g.rotate(p.ang || 0);
-      // Cute toy tank treads & colorful hull chassis!
       g.fillStyle = '#334155';
       g.strokeStyle = INK;
       g.lineWidth = 3;
@@ -842,16 +915,14 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.roundRect(-22, 9, 42, 10, 4);
       g.fill();
       g.stroke();
-      g.fillStyle = p.color || PALETTE.cyan;
+      g.fillStyle = p.megaReady ? PALETTE.yellow : (p.color || PALETTE.cyan);
       g.beginPath();
       g.roundRect(-18, -13, 34, 26, 7);
       g.fill();
       g.stroke();
-      // Cannon turret barrel
-      g.fillStyle = p.color || PALETTE.cyan;
+      g.fillStyle = p.megaReady ? PALETTE.magenta : (p.color || PALETTE.cyan);
       g.fillRect(6, -6.5, S * 0.075, 13);
       g.strokeRect(6, -6.5, S * 0.075, 13);
-      // Foam muzzle smoke puff right after firing!
       if (cdFrac > 0.72) {
         const puff = (1 - cdFrac) / 0.28;
         g.globalAlpha = Math.max(0, 1 - puff);
@@ -863,12 +934,11 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.restore();
 
       drawNamedPuppet(g, p, px, py - lift - 6, Math.min(48, S * 0.12), t, {
-        expr: p.hitFlash ? 'shocked' : p.hp === 1 ? 'panic' : 'smug',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: '❤️'.repeat(Math.max(0, p.hp || 0)),
+        expr: p.hitFlash ? 'shocked' : p.hp === 1 ? 'panic' : p.megaReady ? 'hyped' : 'smug',
+        ringColor: p.megaReady ? PALETTE.magenta : p.id === myPlayerId ? PALETTE.yellow : null,
+        subLabel: `${p.megaReady ? '💥 ' : ''}${'❤️'.repeat(Math.max(0, p.hp || 0))}`,
       });
 
-      // Crisp tank reload bar when cooling down!
       if (cdFrac > 0.04) {
         const bw = 38;
         g.save();
@@ -879,12 +949,20 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.restore();
       }
     }
-    SCENES.drawComicPill(g, '🎯 BANK-SHOT TANKS — PULL LASER TO FIRE!!', w * 0.5, 22, PALETTE.yellow, INK, 12);
+    SCENES.drawComicPill(
+      g,
+      snap.suddenDeath ? '⚠️ SUDDEN DEATH WALLS — BANK-SHOT KO!!' : '🎯 BANK-SHOT TANKS — CRACK CRATES & PULL TO FIRE!!',
+      w * 0.5,
+      22,
+      snap.suddenDeath ? PALETTE.magenta : PALETTE.yellow,
+      snap.suddenDeath ? PALETTE.cream : INK,
+      12
+    );
     return;
   }
 
   // ===========================================================================
-  // 5. SNOWBALL BOWL!! (Bright Sunlit Alpine Peak + Pines + Charge Halo!)
+  // 5. SNOWBALL BOWL!! (Bright Sunlit Alpine Peak + Yeti Pins + Avalanche Boulder + Cliff Fall!)
   // ===========================================================================
   if (kind === 'snowball-ramen') {
     const cx = box.cx;
@@ -892,6 +970,23 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     const r = (snap.radius || 0.42) * S;
 
     drawSkyWithClouds(g, w, h, t, '#60A5FA', '#DBEAFE');
+
+    // Tumbling cliff-fall stars plunging BEHIND the Alpine summit!
+    for (const p of snap.players || []) {
+      if (p.alive || (p.fallT || 0) >= 1.2) continue;
+      const ft = p.fallT || 0;
+      const sc = Math.max(0.2, 1 - ft * 0.72);
+      const px = sx(p.x);
+      const py = sy(p.y) + ft * 68;
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - ft * 0.85);
+      g.translate(px, py);
+      g.scale(sc, sc);
+      g.rotate(ft * 7.5);
+      drawCastPuppet(g, p.castId, 'shocked', 0, 0, S * 0.13, { sticker: true });
+      g.restore();
+      if (ft < 0.7) SCENES.drawCelText(g, 'WHOAAA!! 🏔️', px, py - 20, 12, PALETTE.magenta);
+    }
 
     // Decorative sunlit snowy alpine pines flanking the mountain peak!
     const pineSpots = [
@@ -909,7 +1004,6 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.lineWidth = 3;
       g.beginPath(); g.moveTo(0, -24); g.lineTo(16, 4); g.lineTo(-16, 4); g.closePath(); g.fill(); g.stroke();
       g.beginPath(); g.moveTo(0, -10); g.lineTo(19, 18); g.lineTo(-19, 18); g.closePath(); g.fill(); g.stroke();
-      // Snowy cap
       g.fillStyle = '#FFFFFF';
       g.beginPath(); g.moveTo(0, -24); g.lineTo(7, -11); g.lineTo(-7, -11); g.closePath(); g.fill();
       g.restore();
@@ -933,6 +1027,56 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     g.fill();
     g.stroke();
     g.restore();
+
+    // Yeti Bowling Pins (+90 YETI STRIKE!!)
+    for (const pin of snap.pins || []) {
+      const px = sx(pin.x);
+      const py = sy(pin.y);
+      const wob = Math.sin(t * 5 + px) * 0.08;
+      g.save();
+      g.translate(px, py);
+      g.rotate(wob);
+      g.fillStyle = '#FFFFFF';
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.ellipse(0, 6, 11, 14, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#EF4444';
+      g.fillRect(-7, -6, 14, 4);
+      g.fillStyle = '#FFFFFF';
+      g.beginPath();
+      g.arc(0, -11, 8, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      SCENES.drawCelText(g, '+90', 0, -24, 9.5, '#0284C7');
+      g.restore();
+    }
+
+    // Rolling Giant Avalanche Boulder!
+    if (snap.boulder) {
+      const bx = sx(snap.boulder.x);
+      const by = sy(snap.boulder.y);
+      const br = snap.boulder.r * S;
+      g.save();
+      g.translate(bx, by);
+      g.rotate(t * 7);
+      g.fillStyle = '#E0F2FE';
+      g.strokeStyle = '#0369A1';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(0, 0, br, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.strokeStyle = '#7DD3FC';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(0, 0, br * 0.55, 0, Math.PI * 1.4);
+      g.stroke();
+      g.restore();
+      SCENES.drawComicPill(g, '🏔️ AVALANCHE!!', bx, by - br - 12, PALETTE.magenta, PALETTE.cream, 10.5);
+    }
 
     for (const b of snap.balls || []) {
       const bx = sx(b.x);
@@ -961,7 +1105,6 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       const isMe = p.id === myPlayerId;
       const ch = isMe ? Math.max(p.charge || 0, localState.slingshotPower || (localState.slingshotDown ? 0.16 : 0)) : (p.charge || 0);
 
-      // Frosty skid marks when stunned/bowled!
       if (p.stun) {
         g.save();
         g.strokeStyle = 'rgba(56, 189, 248, 0.7)';
@@ -972,7 +1115,6 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.restore();
       }
 
-      // Immediate expanding snow-charge halo + rolling snow-spray puffs!
       if (ch > 0.06) {
         g.save();
         g.strokeStyle = ch > 0.72 ? PALETTE.magenta : '#38BDF8';
@@ -1005,7 +1147,15 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         ringColor: isMe ? PALETTE.yellow : null,
       });
     }
-    SCENES.drawComicPill(g, '⛄ SNOWBALL BOWL — HOLD & PULL BACK TO BOWL!!', w * 0.5, 22, PALETTE.yellow, INK, 12);
+    SCENES.drawComicPill(
+      g,
+      snap.avalancheWarn ? '⚠️ AVALANCHE INCOMING — HOP TO DODGE!!' : '⛄ SNOWBALL BOWL — HIT RIVALS & +90 YETI PINS!!',
+      w * 0.5,
+      22,
+      snap.avalancheWarn ? PALETTE.magenta : PALETTE.yellow,
+      snap.avalancheWarn ? PALETTE.cream : INK,
+      12
+    );
     return;
   }
 
@@ -1506,26 +1656,28 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g,
       snap.subPhase === 'snap'
         ? `📸 SPOTLIGHT SNAP ${dirArrow[snap.camDir] || ''}!!`
-        : `RD ${snap.roundNum}/${snap.totalRounds} • SWIPE IN ${Math.ceil(snap.countdown || 1)}…`,
+        : snap.shotTag
+          ? `RD ${snap.roundNum}/6 • ${snap.shotTag} • ${Math.ceil(snap.countdown || 1)}…`
+          : `RD ${snap.roundNum}/${snap.totalRounds} • ${snap.fakingVisible ? '👀 FAKE OUT!' : '🔒 LOCK!'} ${Math.ceil(snap.countdown || 1)}…`,
       w * 0.5,
       22,
-      snap.subPhase === 'snap' ? PALETTE.magenta : PALETTE.yellow,
-      snap.subPhase === 'snap' ? PALETTE.cream : INK,
-      13
+      snap.subPhase === 'snap' || snap.shotMult >= 1.5 ? PALETTE.magenta : PALETTE.yellow,
+      snap.subPhase === 'snap' || snap.shotMult >= 1.5 ? PALETTE.cream : INK,
+      12.5
     );
 
     if (cam) {
       drawNamedPuppet(g, cam, w * 0.5, h * 0.24, Math.min(76, h * 0.20), t, {
-        expr: 'smug',
+        expr: snap.subPhase === 'snap' ? 'hyped' : 'smug',
+        rot: cam.dir ? (dirRot[cam.dir] || 0) * (snap.fakingVisible ? 0.55 : 1) : 0,
         ringColor: PALETTE.magenta,
-        subLabel: `🎥 CAM ${cam.dir ? dirArrow[cam.dir] : '❓'}`,
+        subLabel: `🎥 CAM ${cam.dir ? (snap.fakingVisible ? `👀${dirArrow[cam.dir]}` : dirArrow[cam.dir]) : '❓'}`,
       });
     }
 
     runners.forEach((p, i) => {
       const px = w * ((i + 0.5) / Math.max(1, runners.length));
       const py = h * 0.53;
-      // Bright candy contestant podium!
       g.save();
       g.fillStyle = '#FFF7ED';
       g.strokeStyle = INK;
@@ -1534,8 +1686,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.roundRect(px - 38, py + 16, 76, 36, 10);
       g.fill();
       g.stroke();
-      // Bold directional halo badge behind tilted star on reveal!
-      if (p.dir) {
+      if (p.dir && snap.subPhase === 'snap') {
         g.fillStyle = p.busted ? 'rgba(239,68,68,0.35)' : 'rgba(46,232,158,0.38)';
         g.beginPath();
         g.arc(px, py, 40, 0, Math.PI * 2);
@@ -1543,14 +1694,14 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       }
       g.restore();
 
+      const streakTxt = (p.streak || 0) >= 2 ? ` 🔥×${p.streak}` : '';
       drawNamedPuppet(g, p, px, py, Math.min(64, w * 0.18), t, {
         expr: p.busted ? 'shocked' : 'happy',
-        rot: p.dir ? (dirRot[p.dir] || 0) : 0,
+        rot: p.dir ? (dirRot[p.dir] || 0) * (snap.fakingVisible ? 0.55 : 1) : 0,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: p.dir ? dirArrow[p.dir] : '❓',
+        subLabel: `${p.dir ? dirArrow[p.dir] : '❓'}${streakTxt}`,
       });
 
-      // Tilted red comic "📸 BUSTED!!" rubber stamp slammed over caught stars!
       if (p.busted) {
         SCENES.drawComicPill(g, '📸 BUSTED!!', px, py + 4, '#EF4444', PALETTE.cream, 11.5, -0.18);
       }

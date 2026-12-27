@@ -159,7 +159,7 @@ function driveSkilledHuman(id, env, stepIdx, t, dt) {
       return;
     }
     case 'toast-catch': {
-      const next = (s.toasts || [])[0];
+      const next = (s.toasts || []).find((ts) => !ts.burnt);
       if (next) {
         inst.onPointerDown?.(next.landingX || next.x, h * 0.7);
         inst.onPointerMove?.(next.landingX || next.x, h * 0.7, 0, 0, true);
@@ -182,7 +182,7 @@ function driveSkilledHuman(id, env, stepIdx, t, dt) {
       return;
     }
     case 'noodle-tug': {
-      if (stepIdx % 4 === 0) inst.onPointerDown?.(s.nextSide === 'left' ? w * 0.2 : w * 0.8, h * 0.8);
+      if (s.braceState !== 'brace' && stepIdx % 4 === 0) inst.onPointerDown?.(s.nextSide === 'left' ? w * 0.2 : w * 0.8, h * 0.8);
       return;
     }
     case 'chameleon-hide': {
@@ -235,9 +235,10 @@ function driveSkilledHuman(id, env, stepIdx, t, dt) {
     }
     case 'claw-machine': {
       if (s.phase === 'aim') {
-        inst.onPointerDown?.(s.plushX, h * 0.3);
-        inst.onPointerMove?.(s.plushX, h * 0.3, 0, 0, true);
-        if (Math.abs(s.clawX - s.plushX) < 12) {
+        const aimX = s.leadPlushX ?? s.plushX;
+        inst.onPointerDown?.(aimX, h * 0.3);
+        inst.onPointerMove?.(aimX, h * 0.3, 0, 0, true);
+        if (Math.abs(s.clawX - aimX) < 12) {
           inst.onPointerDown?.(s.dropBtn.x + s.dropBtn.w / 2, s.dropBtn.y + s.dropBtn.h / 2);
         }
       }
@@ -401,6 +402,10 @@ function driveSkilledHuman(id, env, stepIdx, t, dt) {
       return;
     }
     case 'alien-translator': {
+      if (s.sneezeActive && s.blessRect && stepIdx % 3 === 0) {
+        inst.onPointerDown?.(s.blessRect.x + s.blessRect.w / 2, s.blessRect.y + s.blessRect.h / 2);
+        return;
+      }
       const want = s.seq?.[s.idx];
       const r = (s.rects || []).find((x) => x.gIdx === want);
       if (r && stepIdx % 4 === 0) inst.onPointerDown?.(r.x + r.w / 2, r.y + r.h / 2);

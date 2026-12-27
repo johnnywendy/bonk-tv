@@ -16,7 +16,7 @@ const scalingSpec = {
       beamRRef: DS.lerpLvl(l, 108, 66),
       fillRate: DS.lerpLvl(l, 42, 64),
       decayRate: DS.lerpLvl(l, 8, 22),
-      hasDecoy: l >= 9,
+      hasDecoy: l >= 7,
       twist: DS.hasTwist(l),
     };
   },
@@ -34,7 +34,6 @@ export const spotlightFollow = {
     const rng = DS.createRng(ctx.seed);
     let divaX = ctx.w * 0.62;
     let divaY = ctx.h * 0.56;
-    // Spawn spotlight offset away from Koko so player actively acquires lock-on
     let beamX = ctx.w * 0.22;
     let beamY = ctx.h * 0.42;
     let fingerPos = null;
@@ -42,6 +41,9 @@ export const spotlightFollow = {
     let vy = (rng() - 0.5) * ctx.h * p.moveSpeedFrac * 0.5;
     let decoyX = ctx.w * 0.24;
     let decoyDir = 1;
+    let decoyWarnCd = 0;
+    let poseTimer = 1.25;
+    let poseActiveT = 0;
     let meter = 0;
     let wasOnDiva = false;
     let nextChime = 25;
@@ -57,7 +59,7 @@ export const spotlightFollow = {
     }
 
     return {
-      _debugState: () => ({ divaX, divaY, beamX, beamY, meter, done, won }),
+      _debugState: () => ({ divaX, divaY, beamX, beamY, meter, poseActiveT, done, won }),
       onPointerDown(x, y, e) { moveBeam(x, y, e); },
       onPointerMove(x, y, _dx, _dy, down, e) {
         if (down || !e || e.pointerType !== 'touch') moveBeam(x, y, e);
@@ -83,25 +85,39 @@ export const spotlightFollow = {
         if (keys.u) beamY = Math.max(60, beamY - kSpd * dt);
         if (keys.d) beamY = Math.min(h - 60, beamY + kSpd * dt);
 
-        divaX += vx * dt;
-        divaY += vy * dt + Math.sin(t * 5) * 35 * dt;
+        // Koko dramatic VOGUE Pose-Freeze burst (pauses briefly for 2.2x spotlight bonus!)
+        if (poseActiveT > 0) {
+          poseActiveT = Math.max(0, poseActiveT - dt);
+        } else {
+          poseTimer -= dt;
+          if (poseTimer <= 0) {
+            poseActiveT = 0.65;
+            poseTimer = 1.65;
+            ctx.juice.popWord('✨ VOGUE 2×!!', divaX, divaY - 56, ctx.palette.yellow, 24);
+          } else {
+            divaX += vx * dt;
+            divaY += vy * dt + Math.sin(t * 5) * 35 * dt;
+          }
+        }
         if (divaX < w * 0.14 || divaX > w * 0.86) vx *= -1;
         if (divaY < h * 0.34 || divaY > h * 0.72) vy *= -1;
         divaX = Math.max(w * 0.14, Math.min(w * 0.86, divaX));
         divaY = Math.max(h * 0.34, Math.min(h * 0.72, divaY));
 
         if (p.hasDecoy) {
+          decoyWarnCd = Math.max(0, decoyWarnCd - dt);
           decoyX += decoyDir * w * p.moveSpeedFrac * 1.05 * dt;
           if (decoyX < w * 0.16 || decoyX > w * 0.84) decoyDir *= -1;
         }
 
         const beamR = p.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
         const onDiva = Math.hypot(beamX - divaX, beamY - divaY) <= beamR;
+        const onDecoy = p.hasDecoy && !onDiva && Math.hypot(beamX - decoyX, beamY - h * 0.62) <= beamR * 0.85;
+
         if (onDiva) {
-          if (!wasOnDiva) {
-            ctx.sound.pop(1.35);
-          }
-          meter = Math.min(100, meter + p.fillRate * dt);
+          if (!wasOnDiva) ctx.sound.pop(1.35);
+          const mult = poseActiveT > 0 ? 2.15 : 1.0;
+          meter = Math.min(100, meter + p.fillRate * mult * dt);
           if (meter >= nextChime && nextChime < 100) {
             ctx.sound.combo(Math.round(nextChime / 12));
             nextChime += 25;
@@ -113,6 +129,14 @@ export const spotlightFollow = {
             ctx.juice.mangaFlash(3, ctx.palette.yellow);
             ctx.juice.popWord('STARLIGHT!! ✨', divaX, divaY - 40, ctx.palette.yellow, 36);
             ctx.complete(true, 145);
+          }
+        } else if (onDecoy) {
+          // Shining spotlight on the trash-panda decoy drains ratings & triggers comedy boo!
+          meter = Math.max(0, meter - (p.decayRate + 26) * dt);
+          if (decoyWarnCd <= 0) {
+            decoyWarnCd = 0.7;
+            ctx.sound.bonk();
+            ctx.juice.popWord('WRONG STAR!! 🦝', decoyX, h * 0.50, ctx.palette.magenta, 24);
           }
         } else {
           meter = Math.max(0, meter - p.decayRate * dt);
@@ -127,14 +151,14 @@ export const spotlightFollow = {
         ctx.scenes.drawTheaterBalcony(g, w, h, t);
         const beamR = p.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
         const onDiva = Math.hypot(beamX - divaX, beamY - divaY) <= beamR;
+        const onDecoy = p.hasDecoy && !onDiva && Math.hypot(beamX - decoyX, beamY - h * 0.62) <= beamR * 0.85;
 
-        // Overhead angled volumetric spotlight cone from stage truss!
         g.save();
         const rigX = w * 0.5 + (beamX - w * 0.5) * 0.22;
         const rigY = -8;
         const coneGrad = g.createLinearGradient(rigX, rigY, beamX, beamY);
-        coneGrad.addColorStop(0, onDiva ? 'rgba(180, 255, 224, 0.34)' : 'rgba(255, 240, 150, 0.24)');
-        coneGrad.addColorStop(1, onDiva ? 'rgba(46, 232, 158, 0.14)' : 'rgba(255, 224, 51, 0.08)');
+        coneGrad.addColorStop(0, onDecoy ? 'rgba(255,46,136,0.38)' : onDiva ? 'rgba(180, 255, 224, 0.34)' : 'rgba(255, 240, 150, 0.24)');
+        coneGrad.addColorStop(1, onDecoy ? 'rgba(255,46,136,0.14)' : onDiva ? 'rgba(46, 232, 158, 0.14)' : 'rgba(255, 224, 51, 0.08)');
         g.fillStyle = coneGrad;
         g.beginPath();
         g.moveTo(rigX - 18, rigY);
@@ -145,7 +169,6 @@ export const spotlightFollow = {
         g.fill();
         g.restore();
 
-        // Dim theater darkness outside spotlight beam
         if (!won) {
           g.save();
           const grad = g.createRadialGradient(beamX, beamY, beamR * 0.55, beamX, beamY, beamR * 1.45);
@@ -157,26 +180,29 @@ export const spotlightFollow = {
           g.restore();
         }
 
-        // Decoy shadow double at LVL 9-10!
+        // Active mischievous Raccoon Decoy (LVL 7+)!
         if (p.hasDecoy) {
           g.save();
-          g.globalAlpha = 0.52;
-          ctx.drawPuppet(g, 'raccoon', 'smug', decoyX, h * 0.62, 108, { flipX: decoyDir < 0, armWave: t * 14 });
+          g.globalAlpha = onDecoy ? 1 : 0.72;
+          ctx.drawPuppet(g, 'raccoon', onDecoy ? 'hyped' : 'smug', decoyX, h * 0.62, 108, {
+            flipX: decoyDir < 0,
+            armWave: t * 14,
+            label: onDecoy ? 'EW!! NO!' : 'DECOY',
+          });
           g.restore();
         }
 
-        // Diva Koko gliding & strutting across stage!
         const speechSide = divaX > w * 0.62 ? 'left' : 'right';
-        ctx.drawPuppet(g, 'cockatoo', won ? 'hyped' : onDiva ? 'happy' : 'panic', divaX, divaY, Math.min(132, w * 0.28), {
+        ctx.drawPuppet(g, 'cockatoo', won || poseActiveT > 0 ? 'hyped' : onDiva ? 'happy' : 'panic', divaX, divaY, Math.min(132, w * 0.28), {
           flipX: vx < 0,
-          bob: -Math.abs(Math.sin(t * 10)) * 10,
+          bob: poseActiveT > 0 ? -12 : -Math.abs(Math.sin(t * 10)) * 10,
+          rot: poseActiveT > 0 ? 0.14 : 0,
           armWave: t * 14,
-          speech: onDiva ? 'DARLING!!' : 'LIGHT ME!!',
+          speech: poseActiveT > 0 ? 'POSE 2×!!' : onDiva ? 'DARLING!!' : 'LIGHT ME!!',
           speechSide,
           sticker: true,
         });
 
-        // Touch handle tether when dragging on touchscreens
         if (fingerPos && !done) {
           g.save();
           g.strokeStyle = 'rgba(255, 255, 255, 0.75)';
@@ -197,15 +223,13 @@ export const spotlightFollow = {
           g.restore();
         }
 
-        // Crisp Spotlight Ring + Radial Lock-On Progress Ring
         g.save();
-        g.strokeStyle = onDiva ? ctx.palette.mint : ctx.palette.yellow;
+        g.strokeStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : ctx.palette.yellow;
         g.lineWidth = onDiva ? 5 : 3.5;
         g.beginPath();
         g.arc(beamX, beamY, beamR, 0, Math.PI * 2);
         g.stroke();
 
-        // Outer radial progress track
         const ringR = beamR + 9;
         g.strokeStyle = 'rgba(18, 12, 30, 0.65)';
         g.lineWidth = 7;
@@ -216,7 +240,7 @@ export const spotlightFollow = {
         if (meter > 0.5) {
           const startA = -Math.PI / 2;
           const endA = startA + (meter / 100) * Math.PI * 2;
-          g.strokeStyle = onDiva ? ctx.palette.mint : ctx.palette.yellow;
+          g.strokeStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : ctx.palette.yellow;
           g.lineWidth = 5;
           g.lineCap = 'round';
           g.beginPath();
@@ -227,11 +251,11 @@ export const spotlightFollow = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'BROADWAY LEGEND!!' : `SPOTLIGHT RATING: ${Math.round(meter)}%`,
+          won ? 'BROADWAY LEGEND!!' : onDecoy ? 'EW!! WRONG STAR!!' : poseActiveT > 0 ? `✨ VOGUE 2×: ${Math.round(meter)}%` : `SPOTLIGHT: ${Math.round(meter)}%`,
           w * 0.5,
           28,
-          won || onDiva ? ctx.palette.mint : ctx.palette.yellow,
-          ctx.palette.ink,
+          won || onDiva ? ctx.palette.mint : onDecoy ? ctx.palette.magenta : ctx.palette.yellow,
+          onDecoy ? ctx.palette.cream : ctx.palette.ink,
           14
         );
       },

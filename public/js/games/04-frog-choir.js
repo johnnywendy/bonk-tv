@@ -39,6 +39,7 @@ export const frogChoir = {
     const frogs = Array.from({ length: count }, (_, slot) => ({
       slot,
       seqNum: order.indexOf(slot) + 1,
+      decoy: false,
       sung: false,
       wrongFlash: 0,
       spring: ctx.spring(1, 320, 11),
@@ -46,14 +47,31 @@ export const frogChoir = {
       cy: 0,
     }));
 
+    // LVL 7+: Add 1 Sleeping Zzz Decoy Frog on an extra pad — waking him cracks the chandelier!
+    if (ctx.difficulty >= 7) {
+      frogs.push({
+        slot: count,
+        seqNum: -1,
+        decoy: true,
+        sung: false,
+        wrongFlash: 0,
+        spring: ctx.spring(1, 320, 11),
+        cx: 0,
+        cy: 0,
+      });
+    }
+
     let nextNum = 1;
+    let mistakes = 0;
+    const maxMistakes = 3;
+    let chandelierShake = 0;
     let done = false;
     let won = false;
     const notes = ['DO!!', 'RE!!', 'MI!!', 'FA!!', 'SOL!!', 'LA!!', 'BRAVO!!'];
 
     function hitFrog(frog, w, h) {
       if (done || frog.sung) return;
-      if (frog.seqNum === nextNum) {
+      if (!frog.decoy && frog.seqNum === nextNum) {
         frog.sung = true;
         frog.spring.impulse(9);
         ctx.sound.combo(nextNum * 2);
@@ -76,19 +94,33 @@ export const frogChoir = {
           won = true;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, ctx.palette.yellow);
-          ctx.juice.popWord('ENCORE!!', w * 0.5, h * 0.5, ctx.palette.mint, 42);
+          ctx.juice.popWord('ENCORE!! 🎶', w * 0.5, h * 0.5, ctx.palette.mint, 42);
           ctx.complete(true, 130);
         }
       } else {
-        frog.wrongFlash = 0.5;
+        frog.wrongFlash = 0.55;
+        mistakes += 1;
+        chandelierShake = 0.55;
         ctx.sound.bonk();
         ctx.juice.punch(10, 6, 0.05, 10);
-        ctx.juice.popWord('FLAT!!', frog.cx, frog.cy - 44, ctx.palette.magenta, 28);
+        ctx.juice.popWord(
+          frog.decoy ? 'SHHH!! SLEEPING!! 💤' : mistakes >= maxMistakes ? 'CRASH!! 💎' : 'FLAT!! CRACK!!',
+          frog.cx,
+          frog.cy - 44,
+          ctx.palette.magenta,
+          26
+        );
+        if (mistakes >= maxMistakes) {
+          done = true;
+          won = false;
+          ctx.juice.mangaFlash(2, ctx.palette.magenta);
+          ctx.complete(false, 0);
+        }
       }
     }
 
     return {
-      _debugState: () => ({ frogs, nextNum, count, done, won }),
+      _debugState: () => ({ frogs, nextNum, count, mistakes, done, won }),
       onPointerDown(x, y) {
         if (done) return;
         let best = null;
@@ -109,11 +141,12 @@ export const frogChoir = {
         const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6 };
         if (code in map && frogs[map[code]]) hitFrog(frogs[map[code]], ctx.w, ctx.h);
         else if (code === 'Space') {
-          const target = frogs.find((f) => f.seqNum === nextNum);
+          const target = frogs.find((f) => !f.decoy && f.seqNum === nextNum);
           if (target) hitFrog(target, ctx.w, ctx.h);
         }
       },
       update(dt) {
+        if (chandelierShake > 0) chandelierShake = Math.max(0, chandelierShake - dt);
         for (const f of frogs) {
           f.spring.step(dt);
           if (f.wrongFlash > 0) f.wrongFlash = Math.max(0, f.wrongFlash - dt);
@@ -124,58 +157,79 @@ export const frogChoir = {
         ctx.h = h;
         ctx.scenes.drawOperaPond(g, w, h, t);
 
+        // Golden Opera Chandelier dangling top-center — cracks on mistakes & shatters on 3!
+        const chSway = chandelierShake > 0 ? Math.sin(t * 58) * 0.28 : Math.sin(t * 2.2) * 0.04;
+        const chDrop = mistakes >= maxMistakes ? 90 : 0;
+        g.save();
+        g.translate(w * 0.5, 58 + chDrop);
+        g.rotate(chSway);
+        g.fillStyle = mistakes >= 2 ? '#FF85A1' : '#FFE066';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.moveTo(-32, 0); g.lineTo(32, 0); g.lineTo(20, 16); g.lineTo(-20, 16); g.closePath();
+        g.fill(); g.stroke();
+        ctx.scenes.drawCelText(g, mistakes === 0 ? '✨' : mistakes === 1 ? '⚡' : mistakes === 2 ? '💥' : '💎', 0, 8, 16, ctx.palette.ink);
+        g.restore();
+
         ctx.scenes.drawComicPill(
           g,
-          won ? 'STANDING OVATION!!' : done ? 'OFF-KEY!!' : `TAP IN ORDER: ${nextNum} OF ${count}`,
+          won
+            ? 'STANDING OVATION!!'
+            : done
+            ? 'CHANDELIER SHATTERED!!'
+            : `CONDUCT ${nextNum}/${count} • ${'💎'.repeat(Math.max(0, maxMistakes - mistakes))}`,
           w * 0.5,
-          30,
+          26,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
           done && !won ? ctx.palette.cream : ctx.palette.ink,
-          15
+          14
         );
 
-        const compact = w < 560 || count >= 5;
+        const totalSlots = frogs.length;
+        const compact = w < 560 || totalSlots >= 5;
         const positions = [];
         let rows = 1;
         if (compact) {
-          const cols = count >= 5 ? 3 : 2;
-          rows = Math.ceil(count / cols);
-          const ySlots = rows === 1 ? [0.60] : rows === 2 ? [0.44, 0.75] : [0.34, 0.58, 0.80];
-          for (let i = 0; i < count; i++) {
+          const cols = totalSlots >= 5 ? 3 : 2;
+          rows = Math.ceil(totalSlots / cols);
+          const ySlots = rows === 1 ? [0.62] : rows === 2 ? [0.46, 0.76] : [0.36, 0.59, 0.81];
+          for (let i = 0; i < totalSlots; i++) {
             const col = i % cols;
             const row = Math.floor(i / cols);
-            const rowCount = row === rows - 1 ? count - row * cols : cols;
+            const rowCount = row === rows - 1 ? totalSlots - row * cols : cols;
             const xFrac = (col + 1) / (rowCount + 1);
             const yFrac = ySlots[Math.min(row, ySlots.length - 1)];
             positions.push([w * (0.1 + xFrac * 0.8), h * yFrac]);
           }
         } else {
-          for (let i = 0; i < count; i++) {
-            const xFrac = (i + 0.5) / count;
+          for (let i = 0; i < totalSlots; i++) {
+            const xFrac = (i + 0.5) / totalSlots;
             const arcY = Math.sin(xFrac * Math.PI) * 0.08;
             positions.push([w * (0.08 + xFrac * 0.84), h * (0.64 - arcY)]);
           }
         }
 
         const frogSize = rows >= 3
-          ? (w < 460 ? 74 : 92)
-          : count >= 5
-          ? (w < 460 ? 86 : 108)
+          ? (w < 460 ? 72 : 88)
+          : totalSlots >= 5
+          ? (w < 460 ? 84 : 104)
           : compact
-          ? 104
-          : Math.min(136, w * 0.18);
+          ? 102
+          : Math.min(134, w * 0.18);
 
         for (let i = 0; i < frogs.length; i++) {
           const f = frogs[i];
           const [fx, fy] = positions[i];
           f.cx = fx;
           f.cy = fy;
-          const isNext = !done && f.seqNum === nextNum;
+          const isNext = !done && !f.decoy && f.seqNum === nextNum;
+          const hideCue = pCfg.hideFutureNums && !ctx.isPreRoll && !done && !f.sung;
           const sp = f.spring.v;
-          const bob = Math.sin(t * (isNext ? 10 : 3.5) + i) * (isNext ? 7 : 3);
+          const bob = Math.sin(t * (isNext && !hideCue ? 10 : 3.5) + i) * (isNext && !hideCue ? 7 : 3);
 
-          // Golden opera spotlight cone on active frog!
-          if (isNext || f.sung) {
+          // Spotlight cone only highlights next frog when NOT in LVL 9-10 hidden-memory mode!
+          if ((isNext && !hideCue) || f.sung) {
             g.save();
             g.fillStyle = f.sung ? 'rgba(46, 232, 158, 0.16)' : 'rgba(255, 224, 51, 0.22)';
             g.beginPath();
@@ -188,10 +242,9 @@ export const frogChoir = {
             g.restore();
           }
 
-          // Sculpted notched green lily pad
           g.save();
           g.translate(fx, fy + frogSize * 0.38);
-          g.fillStyle = f.sung ? ctx.palette.mint : '#2BB673';
+          g.fillStyle = f.decoy ? '#475569' : f.sung ? ctx.palette.mint : '#2BB673';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
           g.beginPath();
@@ -202,16 +255,14 @@ export const frogChoir = {
           g.stroke();
           g.restore();
 
-          // Illustrated Inspector Croak Frog Puppet!
-          const expr = f.wrongFlash > 0 ? 'shocked' : f.sung ? 'hyped' : isNext ? 'happy' : 'idle';
+          const expr = f.wrongFlash > 0 ? 'shocked' : f.sung ? 'hyped' : f.decoy ? 'idle' : isNext && !hideCue ? 'happy' : 'idle';
           ctx.drawPuppet(g, 'frog', expr, fx, fy + bob, frogSize, {
             sx: 1 + (sp - 1) * 0.14,
             sy: 1 - (sp - 1) * 0.1,
-            armWave: f.sung ? t * 14 : isNext ? t * 8 : 0,
+            armWave: f.sung ? t * 14 : isNext && !hideCue ? t * 8 : 0,
           });
 
-          // Puffed pink vocal sac drawn AFTER puppet so it sits clearly on Croak's throat!
-          if (isNext) {
+          if (isNext && !hideCue) {
             const puffR = frogSize * 0.145 + Math.sin(t * 14) * (frogSize * 0.045);
             const sacY = fy + frogSize * 0.17 + bob;
             g.save();
@@ -222,19 +273,14 @@ export const frogChoir = {
             g.ellipse(fx, sacY, puffR * 1.15, puffR * 0.88, 0, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            g.fillStyle = 'rgba(255, 255, 255, 0.45)';
-            g.beginPath();
-            g.ellipse(fx - puffR * 0.32, sacY - puffR * 0.22, puffR * 0.34, puffR * 0.18, -0.3, 0, Math.PI * 2);
-            g.fill();
             g.restore();
           }
 
-          // Crisp numbered sequence badge floating above frog!
           const badgeY = fy - frogSize * 0.56 + bob;
           f.badgeY = badgeY;
-          const hideNum = pCfg.hideFutureNums && !ctx.isPreRoll && !done && !f.sung && f.seqNum > nextNum;
+          const hideNum = hideCue && f.seqNum > nextNum;
           g.save();
-          g.fillStyle = f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
+          g.fillStyle = f.decoy ? '#334155' : f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4;
           const br = isNext ? 21 + Math.sin(t * 12) * 2.5 : 17;
@@ -244,7 +290,7 @@ export const frogChoir = {
           g.stroke();
           ctx.scenes.drawCelText(
             g,
-            f.sung ? '♪' : hideNum ? '?' : String(f.seqNum),
+            f.decoy ? '💤' : f.sung ? '♪' : hideNum ? '?' : String(f.seqNum),
             fx,
             badgeY + 1,
             isNext ? 21 : 17,

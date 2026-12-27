@@ -20,12 +20,25 @@ function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
 const TEAM_COLORS = ['#FF5A26', '#1DE9E9', '#FF2E88', '#2EE89E'];
 
 // =============================================================================
-// 10. MEATBALL BOWL!! (Snowball Summit — Hold/Pull to Grow & Bowl Giant Meatballs!)
+// 10. SNOWBALL BOWL!! (Alpine Summit — Hold & Pull to Grow & Bowl Giant Snowballs + Yeti Pins + Avalanche!)
 // =============================================================================
 function createSnowballRamen(ctx) {
   let radius = 0.43;
+  let elapsed = 0;
   let nextBallId = 1;
   const balls = [];
+
+  // 3 Cheerful Yeti Bowling Pins on the summit (+90 YETI STRIKE!!, respawn after 7s)
+  const pins = [
+    { id: 'pin_0', angle: 0.4, dist: 0.14, x: 0.5 + Math.cos(0.4) * 0.14, y: 0.5 + Math.sin(0.4) * 0.14, up: true, respawnT: 0 },
+    { id: 'pin_1', angle: 2.5, dist: 0.16, x: 0.5 + Math.cos(2.5) * 0.16, y: 0.5 + Math.sin(2.5) * 0.16, up: true, respawnT: 0 },
+    { id: 'pin_2', angle: 4.6, dist: 0.15, x: 0.5 + Math.cos(4.6) * 0.15, y: 0.5 + Math.sin(4.6) * 0.15, up: true, respawnT: 0 },
+  ];
+
+  // Final-12s Rolling Avalanche Boulder hazard
+  let avalancheCd = 18.0;
+  let avalancheWarn = 0;
+  let boulder = null; // { x, y, vx, vy, r }
 
   const players = ctx.players.map((p, i) => {
     const a = (i / Math.max(1, ctx.players.length)) * Math.PI * 2 + 0.35;
@@ -41,7 +54,7 @@ function createSnowballRamen(ctx) {
       hopT: 0, hopZ: 0,
       ang: a + Math.PI,
       charging: false,
-      charge: 0, // 0..1 growing meatball size!
+      charge: 0, // 0..1 growing snowball size!
       alive: true,
       fallT: 0,
       stun: 0,
@@ -52,7 +65,7 @@ function createSnowballRamen(ctx) {
     };
   });
 
-  function bowlMeatball(p, dx, dy, power = 0.8) {
+  function bowlSnowball(p, dx, dy, power = 0.8) {
     if (!p || !p.alive || p.stun > 0 || p.fireCd > 0) return;
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     const len = Math.hypot(dx, dy);
@@ -67,7 +80,7 @@ function createSnowballRamen(ctx) {
     p.fireCd = 0.52;
     const spd = 0.54 + sz * 0.42;
     balls.push({
-      id: `mb_${nextBallId++}`,
+      id: `sb_${nextBallId++}`,
       ownerId: p.id,
       color: p.color,
       x: p.x + ux * (0.045 + sz * 0.03),
@@ -81,7 +94,7 @@ function createSnowballRamen(ctx) {
     // Slight comic recoil!
     p.vx -= ux * 0.08 * sz;
     p.vy -= uy * 0.08 * sz;
-    ctx.emitEvent({ kind: 'cannon', x: p.x, y: p.y, word: sz > 0.78 ? 'MEGA MEATBALL!! ☄️' : '' });
+    ctx.emitEvent({ kind: 'cannon', x: p.x, y: p.y, word: sz > 0.78 ? 'MEGA SNOWBALL!! ⛄' : '' });
   }
 
   return {
@@ -104,9 +117,8 @@ function createSnowballRamen(ctx) {
         const ldx = hasVec ? rawDx : Math.cos(p.ang);
         const ldy = hasVec ? rawDy : Math.sin(p.ang);
         const pwr = Number.isFinite(Number(a.power)) ? Number(a.power) : 0.8;
-        bowlMeatball(p, ldx, ldy, pwr);
+        bowlSnowball(p, ldx, ldy, pwr);
       } else if (a.kind === 'tap') {
-        // Quick tap on open ice -> agile skate-hop! Always clear charge so quick tap never locks charging!
         p.charging = false;
         p.charge = 0;
         const gx = clamp(Number.isFinite(Number(a.x)) ? Number(a.x) : 0.5, 0.12, 0.88);
@@ -128,7 +140,60 @@ function createSnowballRamen(ctx) {
     },
 
     tick(dt) {
+      elapsed += dt;
       radius = Math.max(0.26, radius - dt * 0.0045);
+
+      // Respawn knocked Yeti Bowling Pins inside current summit radius
+      for (const pin of pins) {
+        if (!pin.up) {
+          pin.respawnT -= dt;
+          if (pin.respawnT <= 0) {
+            pin.angle += 1.1;
+            const rr = Math.min(pin.dist, radius * 0.58);
+            pin.x = 0.5 + Math.cos(pin.angle) * rr;
+            pin.y = 0.5 + Math.sin(pin.angle) * rr;
+            pin.up = true;
+          }
+        }
+      }
+
+      // Final-12s Rolling Avalanche Boulder!
+      if (!boulder) {
+        avalancheCd -= dt;
+        if (avalancheCd <= 1.2 && avalancheCd > 0 && avalancheWarn <= 0) {
+          avalancheWarn = 1.2;
+          ctx.emitEvent({ kind: 'buzzer', x: 0.5, y: 0.15, word: '⚠️ AVALANCHE INCOMING!! 🏔️' });
+        }
+        avalancheWarn = Math.max(0, avalancheWarn - dt);
+        if (avalancheCd <= 0) {
+          const fromLeft = Math.random() < 0.5;
+          const laneY = 0.38 + Math.random() * 0.24;
+          boulder = {
+            x: fromLeft ? 0.02 : 0.98,
+            y: laneY,
+            vx: fromLeft ? 0.42 : -0.42,
+            vy: (Math.random() - 0.5) * 0.08,
+            r: 0.082,
+          };
+          avalancheCd = 5.5;
+        }
+      } else {
+        boulder.x += boulder.vx * dt;
+        boulder.y += boulder.vy * dt;
+        for (const p of players) {
+          if (!p.alive || p.hopZ > 0.06) continue;
+          if (dist(boulder.x, boulder.y, p.x, p.y) < boulder.r + 0.048) {
+            const ang = Math.atan2(p.y - boulder.y, p.x - boulder.x);
+            p.vx += Math.cos(ang) * 0.78 + boulder.vx * 0.7;
+            p.vy += Math.sin(ang) * 0.78 + boulder.vy * 0.7;
+            p.stun = 0.38;
+            ctx.emitEvent({ kind: 'slap', x: p.x, y: p.y, word: 'AVALANCHE BONK!! 🏔️' });
+          }
+        }
+        if (boulder.x < -0.14 || boulder.x > 1.14 || boulder.y < -0.14 || boulder.y > 1.14) {
+          boulder = null;
+        }
+      }
 
       for (const p of players) {
         if (!p.alive) {
@@ -149,14 +214,14 @@ function createSnowballRamen(ctx) {
           p.hopZ = 0;
         }
 
-        // Icy rink slide physics
+        // Alpine snow-cap slide physics
         const damp = Math.pow(0.955, dt * 60);
         p.vx *= damp;
         p.vy *= damp;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
 
-        // Bot brain: roll & hurl meatballs or skate back from icy edge
+        // Bot brain: roll & bowl snowballs at rivals or Yeti pins
         if (p.isBot && p.brain) {
           const dC = dist(p.x, p.y, 0.5, 0.5);
           if (dC > radius * 0.72) {
@@ -171,13 +236,13 @@ function createSnowballRamen(ctx) {
               const tgt = foes[Math.floor(Math.random() * foes.length)];
               if (tgt) {
                 const a = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (Math.random() - 0.5) * p.brain.aimJitter * 1.3;
-                bowlMeatball(p, Math.cos(a), Math.sin(a), Math.max(0.45, p.charge));
+                bowlSnowball(p, Math.cos(a), Math.sin(a), Math.max(0.45, p.charge));
               }
             }
           }
         }
 
-        // Splashed off the icy onsen shelf!
+        // Tumbled off the Alpine cliff!
         if (dist(p.x, p.y, 0.5, 0.5) > radius + 0.03) {
           p.alive = false;
           p.fallT = 0.01;
@@ -187,28 +252,42 @@ function createSnowballRamen(ctx) {
             if (k) {
               k.kos += 1;
               k.score += 150;
-              ctx.addPoints(k.id, 150, 'Meatball Strike!');
+              ctx.addPoints(k.id, 150, 'Snowball Strike!');
               ctx.recordStat(k.id, 'kos', 1);
             }
           }
-          ctx.emitEvent({ kind: 'splash', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} SPLASH!! ♨️` });
+          ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} CLIFF FALL!! 🏔️` });
         }
       }
 
-      // Move giant rolling meatballs & check collisions!
+      // Move giant rolling snowballs & check Yeti pins + collisions!
       for (let i = balls.length - 1; i >= 0; i--) {
         const b = balls[i];
         b.life -= dt;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
-        b.r = Math.min(0.095, b.r + dt * 0.012); // Grows slightly as it rolls!
+        b.r = Math.min(0.095, b.r + dt * 0.012); // Grows as it rolls!
 
         if (b.life <= 0 || dist(b.x, b.y, 0.5, 0.5) > 0.65) {
           balls.splice(i, 1);
           continue;
         }
 
-        // Meatball vs Meatball: bigger crushes smaller!
+        // Yeti Bowling Pins — snowballs plow right through for +90 YETI STRIKE!!
+        for (const pin of pins) {
+          if (pin.up && dist(b.x, b.y, pin.x, pin.y) < b.r + 0.038) {
+            pin.up = false;
+            pin.respawnT = 6.5;
+            const shooter = players.find((x) => x.id === b.ownerId);
+            if (shooter) {
+              shooter.score += 90;
+              ctx.addPoints(shooter.id, 90, 'Yeti Pin Strike!');
+            }
+            ctx.emitEvent({ kind: 'reveal', x: pin.x, y: pin.y, word: 'YETI STRIKE +90!! 🎳' });
+          }
+        }
+
+        // Snowball vs Snowball: bigger crushes smaller!
         let crushed = false;
         for (let j = i - 1; j >= 0; j--) {
           const o = balls[j];
@@ -223,7 +302,6 @@ function createSnowballRamen(ctx) {
               ctx.emitEvent({ kind: 'bonk', x: o.x, y: o.y, word: 'CRUSHED!! 💥' });
               break;
             } else {
-              // Equal bounce!
               const tmpX = b.vx; const tmpY = b.vy;
               b.vx = -o.vx; b.vy = -o.vy;
               o.vx = -tmpX; o.vy = -tmpY;
@@ -244,10 +322,10 @@ function createSnowballRamen(ctx) {
             const shooter = players.find((x) => x.id === b.ownerId);
             if (shooter) {
               shooter.score += 65;
-              ctx.addPoints(shooter.id, 65, 'Meatball Bowl!');
+              ctx.addPoints(shooter.id, 65, 'Snowball Bowl!');
               ctx.recordStat(shooter.id, 'fastHits', 1);
             }
-            ctx.emitEvent({ kind: 'slap', x: p.x, y: p.y, word: b.power > 0.72 ? 'STRIKE!! 🎳' : 'BONK!!' });
+            ctx.emitEvent({ kind: 'slap', x: p.x, y: p.y, word: b.power > 0.72 ? 'STRIKE!! 🎳' : 'SNOW-BONK!! ⛄' });
             balls.splice(i, 1);
             break;
           }
@@ -258,10 +336,10 @@ function createSnowballRamen(ctx) {
       if (alive.length <= 1 && players.length > 1) {
         if (alive[0]) {
           alive[0].score += 180;
-          ctx.addPoints(alive[0].id, 180, 'Onsen Rink King!');
+          ctx.addPoints(alive[0].id, 180, 'Alpine Summit King!');
           ctx.recordStat(alive[0].id, 'survivals', 1);
         }
-        ctx.finishNow(alive[0] ? `${alive[0].name} BOWLED EVERYONE OFF THE ICE!!` : 'HOT SPRING SPLASH!!');
+        ctx.finishNow(alive[0] ? `${alive[0].name} BOWLED EVERYONE OFF THE SUMMIT!!` : 'ALPINE AVALANCHE!!');
       }
     },
 
@@ -269,6 +347,9 @@ function createSnowballRamen(ctx) {
       return {
         kind: 'snowball-ramen',
         radius,
+        avalancheWarn: avalancheWarn > 0,
+        boulder: boulder ? { x: boulder.x, y: boulder.y, r: boulder.r } : null,
+        pins: pins.filter((pn) => pn.up).map((pn) => ({ id: pn.id, x: pn.x, y: pn.y })),
         balls: balls.map((b) => ({ id: b.id, x: b.x, y: b.y, r: b.r, color: b.color })),
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId, color: p.color,
@@ -282,7 +363,7 @@ function createSnowballRamen(ctx) {
       const sorted = [...players].sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.score - a.score);
       return {
         winners: sorted[0] ? [sorted[0].id] : [],
-        headline: sorted[0] ? `${sorted[0].name} IS THE MEATBALL BOWL CHAMP!!` : 'RAMEN RINK CHAOS!!',
+        headline: sorted[0] ? `${sorted[0].name} IS THE SNOWBALL BOWL CHAMP!!` : 'ALPINE SUMMIT CHAOS!!',
       };
     },
   };

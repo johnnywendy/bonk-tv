@@ -78,6 +78,10 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
     hintsEl.textContent = snap.hints.length ? `💡 HINT: ${snap.hints.join(' • ')}` : '';
     hintsEl.style.display = snap.hints.length ? '' : 'none';
   }
+  const gibEl = container.querySelector('[data-ln-gib]');
+  if (gibEl && snap.gibberish !== undefined) {
+    gibEl.textContent = `“${snap.gibberish}”`;
+  }
   const dotsEl = container.querySelector('[data-ln-dots]');
   if (dotsEl && Array.isArray(snap.players)) {
     const flagKey = dotsEl.dataset.lnDots;
@@ -389,7 +393,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
       const rCount = reveal ? snap.players.filter((p) => p.splitPick === 1).length : 0;
       container.innerHTML = `
         <div class="ln-stage-card">
-          <div class="ln-kicker">⚡ ACT 2: SPLIT THE STUDIO! • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-kicker">⚡ ACT 2: SPLIT 50/50! (🔥 REBELS +250 • UNANIMOUS SABOTAGE +220!) • <span data-ln-timer>${snap.timer}s</span></div>
           <div class="ln-headline">${esc(d.q || '')}</div>
           <div class="ln-split-grid">
             <button class="btn btn-big btn-cyan ln-split-btn ${snap.myPick === 0 ? 'picked' : ''}" data-idx="0" ${isTvHost || reveal || snap.myPick >= 0 ? 'disabled' : ''}>
@@ -401,6 +405,15 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
               ${reveal ? `<small>${rCount} VOTES</small>` : ''}
             </button>
           </div>
+          ${reveal && lCount + rCount > 0 ? `
+            <div class="ln-race-bars" style="margin-top:8px">
+              <div class="ln-rbar">
+                <span>${Math.round((lCount / (lCount + rCount)) * 100)}%</span>
+                <div class="ln-rtrack" style="background:var(--magenta)"><div class="ln-rfill" style="width:${(lCount / (lCount + rCount)) * 100}%;background:var(--cyan)"></div></div>
+                <span>${Math.round((rCount / (lCount + rCount)) * 100)}%</span>
+              </div>
+            </div>
+          ` : ''}
         </div>`;
       container.querySelectorAll('.ln-split-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'vote', value: Number(b.dataset.idx) })));
     }
@@ -437,38 +450,56 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
     return;
   }
 
-  // 7. DIS OR DAT: CH 88!!
+  // 7. DIS OR DAT: CH 88!! (Synchronized Shared-Stage Speed Race + 2× Finale + BONK SCREW!)
   if (kind === 'dis-or-dat') {
+    const flipped = Boolean(snap.myFlipped && !isTvHost);
+    const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.flipped);
+    const leftSide = flipped ? 1 : 0;
+    const rightSide = flipped ? 0 : 1;
+    const leftText = flipped ? snap.rightLabel : snap.leftLabel;
+    const rightText = flipped ? snap.leftLabel : snap.rightLabel;
     container.innerHTML = `
-      <div class="ln-stage-card">
-        <div class="ln-kicker">⚡ DIS OR DAT • ITEM ${Math.min(snap.total, (snap.myIdx || 0) + 1)}/${snap.total} ${snap.myStreak >= 2 ? `• 🔥 ${snap.myStreak}x COMBO!` : ''}</div>
+      <div class="ln-stage-card ${flipped ? 'impostor-alert' : ''}">
+        <div class="ln-kicker" style="${snap.isDouble ? 'background:var(--magenta);color:var(--cream)' : ''}">
+          ⚡ DIS OR DAT • ITEM ${Math.min(snap.total, (snap.sharedIdx ?? snap.myIdx ?? 0) + 1)}/${snap.total}${snap.isDouble ? ' • 🔥 2× DOUBLE FINALE!!' : ''} • <span data-ln-timer>${snap.timer ?? ''}s</span>${snap.myStreak >= 2 ? ` • 🔥 ${snap.myStreak}x` : ''}
+        </div>
+        ${flipped ? `<div class="ln-quip" style="background:var(--magenta);color:var(--cream)">🔩 BONK-SCREWED!! SIDES FLIPPED!!</div>` : ''}
         <div class="ln-gibberish-big">${esc(snap.currentItem)}</div>
-        ${!isTvHost && !snap.myDone ? `
+        ${!isTvHost && !snap.myAnswered && !snap.myDone ? `
           <div class="ln-split-grid">
-            <button class="btn btn-big btn-cyan ln-sort-btn" data-side="0">⬅️ ${esc(snap.leftLabel)}</button>
-            <button class="btn btn-big btn-yellow ln-sort-btn" data-side="1">${esc(snap.rightLabel)} ➡️</button>
+            <button class="btn btn-big ${flipped ? 'btn-magenta' : 'btn-cyan'} ln-sort-btn" data-side="${leftSide}">⬅️ ${esc(leftText)}</button>
+            <button class="btn btn-big ${flipped ? 'btn-magenta' : 'btn-yellow'} ln-sort-btn" data-side="${rightSide}">${esc(rightText)} ➡️</button>
           </div>
-        ` : `<div class="ln-tv-hint">${isTvHost ? `⬅️ ${esc(snap.leftLabel)}  vs  ${esc(snap.rightLabel)} ➡️` : '🎉 ALL 7 SORTED! Watching rivals finish…'}</div>`}
+        ` : `<div class="ln-tv-hint">${isTvHost ? `⬅️ ${esc(snap.leftLabel)}  vs  ${esc(snap.rightLabel)} ➡️` : snap.myDone ? '🎉 FINISHED!!' : '✅ LOCKED IN! Waiting for next item…'}</div>`}
+        ${!isTvHost && !snap.myDone && snap.myScrewsLeft > 0 && screwTargets.length > 0 ? `
+          <div class="ln-screw-bar">
+            <span>🔩 FLIP A RIVAL’S SIDES (${snap.myScrewsLeft} LEFT):</span>
+            ${screwTargets.map((t) => `<button class="btn btn-small btn-magenta ln-screw-btn" data-tid="${t.id}">🔩 SCREW ${esc(t.name)}</button>`).join('')}
+          </div>
+        ` : ''}
         <div class="ln-race-bars">
-          ${snap.players.map((p) => `<div class="ln-rbar"><span>${esc(p.name)} (${p.idx}/${snap.total})</span><div class="ln-rtrack"><div class="ln-rfill" style="width:${(p.idx / Math.max(1, snap.total)) * 100}%"></div></div><strong>★${p.pts}</strong></div>`).join('')}
+          ${snap.players.map((p) => `<div class="ln-rbar"><span>${esc(p.name)} ${p.answered ? '✅' : '⏳'}${p.flipped ? ' 🔩' : ''}</span><div class="ln-rtrack"><div class="ln-rfill" style="width:${Math.min(100, (p.pts / Math.max(400, snap.total * 120)) * 100)}%"></div></div><strong>★${p.pts}</strong></div>`).join('')}
         </div>
       </div>`;
     container.querySelectorAll('.ln-sort-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'sort', side: Number(b.dataset.side) })));
+    container.querySelectorAll('.ln-screw-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'screw', targetId: b.dataset.tid })));
     return;
   }
 
-  // 8. GIBBERISH BROADCAST!!
+  // 8. GIBBERISH BROADCAST!! (2 Brisk Broadcasts + Live Text-Scrambling BONK SCREW!)
   if (kind === 'gibberish-tv') {
-    const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.solved && !p.lockedOut);
+    const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.solved && !p.lockedOut && !p.screwed);
     container.innerHTML = `
-      <div class="ln-stage-card">
-        <div class="ln-kicker">🗣️ SAY IT OUT LOUD! • CLUE: ${esc(snap.clue)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
-        <div class="ln-gibberish-big">“${esc(snap.gibberish)}”</div>
+      <div class="ln-stage-card ${snap.myScrewed && !isTvHost ? 'impostor-alert' : ''}">
+        <div class="ln-kicker" style="${snap.isDouble ? 'background:var(--magenta);color:var(--cream)' : ''}">
+          🗣️ BROADCAST ${(snap.roundIdx || 0) + 1}/${snap.totalRounds || 2}${snap.isDouble ? ' • 🔥 2× POT!!' : ''} • CLUE: ${esc(snap.clue)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span>
+        </div>
+        <div class="ln-gibberish-big" data-ln-gib>“${esc(snap.gibberish)}”</div>
         <div class="ln-quip" data-ln-hints style="${(snap.hints || []).length ? '' : 'display:none'}">${(snap.hints || []).length ? `💡 HINT: ${esc(snap.hints.join(' • '))}` : ''}</div>
-        ${isTvHost ? `<div class="ln-tv-hint">📱 Stars are racing to decode the gibberish!</div>` : snap.mySolved ? `
-          <div class="ln-locked-box">✅ LOCKED IN!! Waiting for rivals…</div>
+        ${isTvHost ? `<div class="ln-tv-hint">📱 Stars are racing to decode Broadcast ${(snap.roundIdx || 0) + 1}!</div>` : snap.mySolved ? `
+          <div class="ln-locked-box">✅ LOCKED IN!! Waiting for next broadcast…</div>
         ` : snap.inPanic ? `
-          <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">🚨 FINAL 8s PANIC MODE — PICK ONE!</div>
+          <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">🚨 FINAL PANIC MODE — PICK ONE!</div>
           <div class="ln-choice-grid">${(snap.panicChoices || []).map((c, i) => `<button class="ln-choice-btn ln-panic-btn" data-idx="${i}"><div class="ln-choice-txt">${esc(c)}</div></button>`).join('')}</div>
         ` : `
           <div class="ln-input-row">
@@ -478,7 +509,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
         `}
         ${!isTvHost && !snap.mySolved && snap.myScrewsLeft > 0 && screwTargets.length > 0 ? `
           <div class="ln-screw-bar">
-            <span>🔩 BONK SCREW (${snap.myScrewsLeft} LEFT):</span>
+            <span>🔩 SCRAMBLE A RIVAL (${snap.myScrewsLeft} LEFT):</span>
             ${screwTargets.map((t) => `<button class="btn btn-small btn-magenta ln-screw-btn" data-tid="${t.id}">🔩 SCREW ${esc(t.name)}</button>`).join('')}
           </div>
         ` : ''}
@@ -577,8 +608,8 @@ function buildRenderKey(snap, myPlayerId, isTvHost) {
   if (k === 'pitch-tank') return `${k}:${tv}:${snap.subPhase}:${snap.mySubmitted}:${snap.myBucksLeft}:${(snap.pitches || []).map((p) => p.funding).join(',')}`;
   if (k === 'majority-meltdown') return `${k}:${tv}:${snap.act}:${snap.subPhase}:${snap.myPick}`;
   if (k === 'ydk-bonk') return `${k}:${tv}:${snap.qIdx}:${snap.subPhase}:${snap.myPick}:${snap.myScrewsLeft}:${(snap.players || []).filter((p) => p.answered).length}`;
-  if (k === 'dis-or-dat') return `${k}:${tv}:${snap.myIdx}:${snap.myDone}:${(snap.players || []).map((p) => p.idx).join(',')}`;
-  if (k === 'gibberish-tv') return `${k}:${tv}:${snap.inPanic}:${snap.mySolved}:${snap.myScrewsLeft}`;
+  if (k === 'dis-or-dat') return `${k}:${tv}:${snap.sharedIdx ?? snap.myIdx}:${snap.myAnswered}:${snap.myFlipped}:${snap.myScrewsLeft}:${snap.myDone}:${(snap.players || []).map((p) => `${p.answered ? 1 : 0}${p.pts}`).join(',')}`;
+  if (k === 'gibberish-tv') return `${k}:${tv}:${snap.roundIdx || 0}:${snap.inPanic}:${snap.mySolved}:${snap.myScrewsLeft}`;
   if (k === 'auction-doom') return `${k}:${tv}:${snap.crateIdx}:${snap.subPhase}:${snap.highBid}:${snap.highBidderId}:${snap.mySideBet}`;
   if (k === 'bonk-attack') return `${k}:${tv}:${snap.pairIdx}:${snap.claimedBy}:${snap.myLocked}`;
   return `${k}:${tv}`;

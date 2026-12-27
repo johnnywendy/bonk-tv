@@ -670,17 +670,36 @@ function createMajorityMeltdown(ctx) {
       if (p.splitPick === 0) left++;
       else if (p.splitPick === 1) right++;
     }
+    const totalVoters = left + right;
+    const isUnanimous = totalVoters >= 2 && (left === 0 || right === 0);
     const diff = Math.abs(left - right);
+
+    if (isUnanimous) {
+      // Couch united to SABOTAGE the Splitter!
+      for (const p of players) {
+        if (p.id !== splitter.id && p.splitPick >= 0) {
+          p.roundPts += 220;
+          ctx.addPoints(p.id, 220, '+220 UNANIMOUS SABOTAGE!!');
+        }
+      }
+      ctx.recordStat(splitter.id, 'disasters', 1);
+      ctx.emitEvent({ kind: 'bonk', word: `💥 UNANIMOUS SABOTAGE!! (${left}-${right})` });
+      return;
+    }
+
     const splitBonus = diff === 0 ? 450 : diff === 1 ? 300 : 120;
     splitter.roundPts += splitBonus;
     ctx.addPoints(splitter.id, splitBonus, diff <= 1 ? `+${splitBonus} 50/50 CHAOS!!` : `+${splitBonus} SPLIT`);
+    const minoritySide = left < right ? 0 : right < left ? 1 : -1;
     for (const p of players) {
       if (p.id !== splitter.id && p.splitPick >= 0) {
-        p.roundPts += 140;
-        ctx.addPoints(p.id, 140, '+140 VOTED');
+        const isRebel = minoritySide !== -1 && p.splitPick === minoritySide;
+        const pts = isRebel ? 250 : 110;
+        p.roundPts += pts;
+        ctx.addPoints(p.id, pts, isRebel ? '+250 REBEL BONUS!! 🔥' : '+110 VOTED');
       }
     }
-    ctx.emitEvent({ kind: 'reveal', word: `SPLIT: ${left} vs ${right}!!` });
+    ctx.emitEvent({ kind: 'reveal', word: diff === 0 ? `⚡ PERFECT 50/50 SPLIT (${left}-${right})!!` : `SPLIT: ${left} vs ${right}!!` });
   }
 
   return {

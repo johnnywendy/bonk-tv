@@ -43,9 +43,25 @@ export const alpacaTrim = {
     }
 
     const layout0 = getHeadLayout(w0, h0);
+    const styles = [
+      { id: 'crown', name: 'GOLDEN CROWN', badge: '👑', line: "I'M A KING!!" },
+      { id: 'mohawk', name: 'PUNK MOHAWK', badge: '⚡', line: 'ROCK ON!!' },
+      { id: 'shiny', name: 'AERODYNAMIC', badge: '✨', line: 'SO SHINY!!' },
+    ];
+    const revealStyle = styles[Math.floor(rng() * styles.length)];
+
+    // Sensitive Pink Ear & (LVL 6+) Sleeping Pigeon hazards perched just outside Alfonso's wool halo!
+    const hazards = [
+      { kind: 'ear', ox: -1.08, oy: 0.16, r: 17, hitFlash: 0 },
+      { kind: 'ear', ox: 1.08, oy: 0.16, r: 17, hitFlash: 0 },
+    ];
+    if (ctx.difficulty >= 6) {
+      hazards.push({ kind: 'pigeon', ox: 0.0, oy: -1.16, r: 18, hitFlash: 0 });
+    }
+
     for (let i = 0; i < puffCount; i++) {
       const ang = (i / puffCount) * Math.PI * 2 + (i % 2) * 0.25;
-      const dist = 0.22 + (i % 3) * 0.35;
+      const dist = 0.18 + (i % 3) * 0.23;
       const ox = Math.cos(ang) * dist;
       const oy = Math.sin(ang) * dist;
       puffs.push({
@@ -66,6 +82,10 @@ export const alpacaTrim = {
         p.nx = (headX + (p.ox + p.driftX) * spreadX) / Math.max(1, w);
         p.ny = (headY + p.oy * spreadY) / Math.max(1, h);
       }
+      for (const hz of hazards) {
+        hz.x = headX + hz.ox * spreadX;
+        hz.y = headY + hz.oy * spreadY;
+      }
     }
 
     let shavedCount = 0;
@@ -76,16 +96,48 @@ export const alpacaTrim = {
     let fingerY = clipperY;
     let touchOffsetActive = false;
     let buzzing = false;
+    let stunT = 0;
+    let nicks = 0;
     let done = false;
     const bounce = ctx.spring(1, 320, 14);
     let lastSnipAt = 0;
 
     function trimAt(x, y, w, h) {
-      if (done) return;
+      if (done || stunT > 0) return;
       syncPuffCoords(w, h);
       clipperX = x;
       clipperY = y;
-      const hitPad = pCfg.brushExtra * DS.viewportScale(w, h).s;
+
+      // Check sensitive pink ear / sleeping pigeon hazards (only if not directly centered on a wool puff)
+      const sScale = DS.viewportScale(w, h).s;
+      const onPuffCore = puffs.some((p) => !p.shaved && Math.hypot(x - p.nx * w, y - p.ny * h) < p.r * 0.7);
+      if (!onPuffCore) {
+        for (const hz of hazards) {
+          if (Math.hypot(x - hz.x, y - hz.y) < hz.r * sScale + 6) {
+            hz.hitFlash = 0.5;
+            stunT = 0.34;
+            nicks += 1;
+            bounce.impulse(-6);
+            ctx.sound.bonk();
+            ctx.juice.punch(10, -6, 0.06, 10);
+            ctx.juice.popWord(hz.kind === 'pigeon' ? 'COO!! ANGRY BIRD!!' : 'OUCH!! MY EAR!!', hz.x, hz.y - 24, ctx.palette.magenta, 26);
+            const regrow = puffs.find((p) => p.shaved);
+            if (regrow) {
+              regrow.shaved = false;
+              shavedCount = Math.max(0, shavedCount - 1);
+              ctx.progress((shavedCount / puffCount) * 100);
+            }
+            if (ctx.difficulty >= 7 && nicks >= 3) {
+              done = true;
+              ctx.juice.popWord('BAD HAIRCUT!!', w * 0.5, h * 0.45, ctx.palette.magenta, 34);
+              ctx.complete(false, 0);
+            }
+            return;
+          }
+        }
+      }
+
+      const hitPad = pCfg.brushExtra * sScale;
       for (const p of puffs) {
         if (p.shaved) continue;
         const px = p.nx * w;
@@ -114,7 +166,7 @@ export const alpacaTrim = {
             done = true;
             ctx.sound.airhorn();
             ctx.juice.mangaFlash(3, ctx.palette.yellow);
-            ctx.juice.popWord('FABULOUS!!', w * 0.5, h * 0.25, ctx.palette.mint, 38);
+            ctx.juice.popWord(`${revealStyle.badge} ${revealStyle.name}!!`, w * 0.5, h * 0.25, ctx.palette.mint, 36);
             ctx.complete(true, 120);
           }
         }
@@ -122,7 +174,7 @@ export const alpacaTrim = {
     }
 
     return {
-      _debugState: () => ({ puffs, shavedCount, puffCount, done }),
+      _debugState: () => ({ puffs, hazards, shavedCount, puffCount, nicks, stunT, done }),
       onPointerDown(x, y, e) {
         const yOff = ctx.touchYOffset ? ctx.touchYOffset(e, 40) : 0;
         fingerX = x;
@@ -155,9 +207,13 @@ export const alpacaTrim = {
       update(dt, t, w, h) {
         elapsed += dt;
         bounce.step(dt);
+        if (stunT > 0) stunT = Math.max(0, stunT - dt);
+        for (const hz of hazards) {
+          if (hz.hitFlash > 0) hz.hitFlash = Math.max(0, hz.hitFlash - dt);
+        }
         if (pCfg.movingPuffs && !done) {
           for (const p of puffs) {
-            if (!p.shaved) p.driftX += Math.sin(t * 6 + p.wobble) * 0.16 * dt;
+            if (!p.shaved) p.driftX += Math.sin(t * 6 + p.wobble) * 0.14 * dt;
           }
         }
         syncPuffCoords(w || ctx.w, h || ctx.h);
@@ -168,7 +224,6 @@ export const alpacaTrim = {
         syncPuffCoords(w, h);
         ctx.scenes.drawNewsroom(g, w, h, t);
 
-        // Flashing REC ● LIVE tally top-left with dynamic remaining time (obscured under hidden_clock!)
         const recBlink = Math.sin(t * 9) > 0;
         const hideClock = ctx.mutator?.id === 'hidden_clock';
         const remainSec = Math.max(1, Math.ceil(Math.max(0, (ctx.durationSec || 5) - elapsed)));
@@ -178,7 +233,7 @@ export const alpacaTrim = {
           ? '○ STAND BY'
           : recBlink
           ? (hideClock ? '● LIVE IN ???' : `● LIVE IN ${remainSec}s!`)
-          : '○ SHAVE FAST!';
+          : '○ DODGE EARS!';
         ctx.scenes.drawComicPill(
           g,
           liveLabel,
@@ -189,11 +244,10 @@ export const alpacaTrim = {
           13
         );
 
-        // Progress badge top-right
         const left = puffCount - shavedCount;
         ctx.scenes.drawComicPill(
           g,
-          done ? 'SPARKLING!' : `WOOL LEFT: ${left}`,
+          done ? `${revealStyle.badge} ${revealStyle.name}!` : `WOOL LEFT: ${left}`,
           w - (w < 460 ? 92 : 108),
           30,
           ctx.palette.yellow,
@@ -202,11 +256,10 @@ export const alpacaTrim = {
           0.03
         );
 
-        // Giant Alfonso the Alpaca starring center stage!
         const b = bounce.v;
         const { puppetSize, puppetY, headY } = getHeadLayout(w, h);
-        const expr = done ? 'smug' : left <= 4 ? 'shocked' : 'panic';
-        const shakeX = done ? 0 : Math.sin(t * 36) * (buzzing ? 4 : 1.5);
+        const expr = done ? 'smug' : stunT > 0 ? 'shocked' : left <= 4 ? 'shocked' : 'panic';
+        const shakeX = done ? 0 : Math.sin(t * 36) * (stunT > 0 ? 7 : buzzing ? 4 : 1.5);
         ctx.drawPuppet(g, 'alpaca', expr, w * 0.5 + shakeX, puppetY, puppetSize, {
           sx: 1 + (b - 1) * 0.14,
           sy: 1 - (b - 1) * 0.12,
@@ -231,7 +284,6 @@ export const alpacaTrim = {
           g.arc(0, -pr * 0.25, pr * 0.76, 0, Math.PI * 2);
           g.fill();
           g.stroke();
-          // Soft wool cel highlight
           g.fillStyle = '#EDE0CE';
           g.beginPath();
           g.arc(pr * 0.16, pr * 0.14, pr * 0.38, 0, Math.PI * 2);
@@ -239,20 +291,66 @@ export const alpacaTrim = {
           g.restore();
         }
 
-        // Draw Alfonso's speech bubble ON TOP of wool so it's 100% readable & unclipped!
-        const speechText = done ? 'LOOKING SHARP!!' : left < puffCount / 2 ? 'MY POMPADOUR!!' : 'BUZZ IT OFF!!';
-        ctx.drawSpeech(g, speechText, w * 0.5, h * 0.84, 'center');
-
-        // Sparkle crown when completely shaved!
-        if (done) {
-          for (let i = 0; i < 4; i++) {
-            const sx = w * 0.5 + Math.cos(t * 4 + i * 1.57) * (puppetSize * 0.34);
-            const sy = headY + Math.sin(t * 4 + i * 1.57) * 22;
-            ctx.scenes.drawCelText(g, '✦', sx, sy, 28, ctx.palette.yellow);
+        // Sensitive Pink Ears & Sleeping Pigeon hazards with pulsing magenta no-nick rings!
+        if (!done) {
+          for (const hz of hazards) {
+            const pulse = 1 + Math.sin(t * 10) * 0.1;
+            const hr = hz.r * DS.viewportScale(w, h).s;
+            g.save();
+            g.translate(hz.x, hz.y);
+            g.strokeStyle = hz.hitFlash > 0 ? '#FFFFFF' : ctx.palette.magenta;
+            g.lineWidth = 3.5;
+            g.setLineDash([5, 4]);
+            g.beginPath();
+            g.arc(0, 0, hr * 1.25 * pulse, 0, Math.PI * 2);
+            g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = hz.kind === 'pigeon' ? '#94A3B8' : '#FF85B3';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(0, 0, hr * 0.85, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(g, hz.kind === 'pigeon' ? '🐦' : '👂', 0, 1, 18, ctx.palette.ink);
+            g.restore();
           }
         }
 
-        // Subtle thumb handle & tether when touch offset lifts clippers above finger
+        // Comedic Haircut Reveal prop on Alfonso's head when shaved!
+        if (done && shavedCount >= puffCount) {
+          g.save();
+          if (revealStyle.id === 'crown') {
+            ctx.scenes.drawCelText(g, '👑', w * 0.5, headY - puppetSize * 0.22, 48, ctx.palette.yellow);
+          } else if (revealStyle.id === 'mohawk') {
+            g.fillStyle = ctx.palette.magenta;
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4;
+            g.beginPath();
+            g.moveTo(w * 0.5 - 24, headY - 6);
+            g.lineTo(w * 0.5 - 12, headY - 56);
+            g.lineTo(w * 0.5, headY - 40);
+            g.lineTo(w * 0.5 + 10, headY - 62);
+            g.lineTo(w * 0.5 + 24, headY - 6);
+            g.closePath();
+            g.fill();
+            g.stroke();
+          } else {
+            ctx.scenes.drawCelText(g, '✨', w * 0.5 - 22, headY - 26, 32, ctx.palette.yellow);
+            ctx.scenes.drawCelText(g, '✨', w * 0.5 + 24, headY - 18, 28, ctx.palette.cyan);
+          }
+          g.restore();
+        }
+
+        const speechText = done
+          ? revealStyle.line
+          : stunT > 0
+          ? 'WATCH THE EARS!!'
+          : left < puffCount / 2
+          ? 'MY POMPADOUR!!'
+          : 'BUZZ WOOL — DODGE 👂!';
+        ctx.drawSpeech(g, speechText, w * 0.5, h * 0.84, 'center');
+
         if (touchOffsetActive && buzzing) {
           g.save();
           g.strokeStyle = 'rgba(255, 246, 229, 0.65)';
@@ -273,13 +371,12 @@ export const alpacaTrim = {
           g.restore();
         }
 
-        // Buzzing illustrated chrome barber clippers!
         const jx = buzzing ? (Math.random() - 0.5) * 6 : 0;
         const jy = buzzing ? (Math.random() - 0.5) * 6 : 0;
-        ctx.drawProp(g, 'clippers', clipperX + jx, clipperY + jy, 92, 92, buzzing ? -0.22 : 0.08);
+        ctx.drawProp(g, 'clippers', clipperX + jx, clipperY + jy, 92, 92, stunT > 0 ? 0.6 : buzzing ? -0.22 : 0.08);
 
         if (!done && shavedCount === 0) {
-          ctx.scenes.drawCelText(g, 'RUB / SCRUB THE WOOL!', w * 0.5, h * 0.91, 18, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, 'SCRUB WOOL — AVOID 👂 EARS!', w * 0.5, h * 0.91, 17, ctx.palette.yellow);
         }
       },
       onTimeout() {
