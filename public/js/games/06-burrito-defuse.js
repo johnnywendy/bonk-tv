@@ -36,6 +36,7 @@ export const burritoDefuse = {
     let done = false;
     let won = false;
     let early = false;
+    let clutchDefuse = false;
     const btnSpring = ctx.spring(1, 360, 14);
 
     function hitStop() {
@@ -44,31 +45,35 @@ export const burritoDefuse = {
       btnSpring.impulse(-8);
       if (clock <= stopWindow && clock > 0.02) {
         won = true;
+        clutchDefuse = clock <= stopWindow * 0.42;
         ctx.sound.slap();
         ctx.sound.airhorn();
-        ctx.juice.mangaFlash(3, ctx.palette.mint);
-        ctx.juice.punch(0, 12, 0.12, 14);
+        ctx.juice.hitstop(clutchDefuse ? 0.08 : 0.05);
+        ctx.juice.mangaFlash(clutchDefuse ? 4 : 3, clutchDefuse ? ctx.palette.yellow : ctx.palette.mint);
+        ctx.juice.punch(0, clutchDefuse ? 16 : 12, 0.12, 14);
         ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.48, {
-          count: 26,
+          count: clutchDefuse ? 34 : 26,
           shape: 'star',
           colors: [ctx.palette.mint, ctx.palette.yellow, ctx.palette.cyan],
-          speed: 340,
+          speed: 350,
           size: 13,
         });
-        ctx.juice.popWord('DEFUSED!!', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.mint, 38);
+        ctx.juice.popWord(clutchDefuse ? 'BUZZER DEFUSE!! 🔥' : 'DEFUSED!! 🌯', ctx.w * 0.5, ctx.h * 0.52, clutchDefuse ? ctx.palette.yellow : ctx.palette.mint, 36);
         ctx.progress(100);
-        ctx.complete(true, Math.round((1 - Math.abs(clock - stopWindow * 0.45) / stopWindow) * 140));
+        ctx.complete(true, Math.round((1 - Math.abs(clock - stopWindow * 0.45) / stopWindow) * 140) + (clutchDefuse ? 35 : 0));
       } else {
         early = true;
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.05);
         ctx.juice.punch(12, 8, 0.07, 14);
-        ctx.juice.popWord('STILL FROZEN!', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.cyan, 32);
+        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.48, { count: 16, shape: 'bubble', colors: [ctx.palette.cyan, '#FFFFFF'], speed: 240, size: 11 });
+        ctx.juice.popWord('STILL FROZEN!! 🧊', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.cyan, 32);
         ctx.complete(false, 0);
       }
     }
 
     return {
-      _debugState: () => ({ clock, stopWindow, inZone: !done && clock <= stopWindow && clock > 0.02, done, won }),
+      _debugState: () => ({ clock, stopWindow, inZone: !done && clock <= stopWindow && clock > 0.02, done, won, clutchDefuse }),
       onPointerDown() { hitStop(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') hitStop(); },
       update(dt) {
@@ -81,16 +86,17 @@ export const burritoDefuse = {
           done = true;
           ctx.sound.bonk();
           ctx.sound.sneeze();
+          ctx.juice.hitstop(0.07);
           ctx.juice.mangaFlash(3, ctx.palette.magenta);
           ctx.juice.punch(0, 18, 0.16, 22);
           ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.46, {
-            count: 30,
+            count: 34,
             shape: 'circle',
             colors: ['#FF3B30', '#FFE033', '#2EE89E', '#FF5A26'],
             speed: 380,
             size: 15,
           });
-          ctx.juice.popWord('SALSA BOOM!!', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.magenta, 38);
+          ctx.juice.popWord('SALSA BOOM!! 🌶️💥', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.magenta, 38);
           ctx.complete(false, 0);
         }
       },
@@ -118,7 +124,7 @@ export const burritoDefuse = {
           olgaX,
           olgaY,
           olgaSize,
-          { armWave: inZone ? t * 18 : 0 }
+          { armWave: inZone ? t * 18 : 0, speech: won ? 'CRISPY!! 🌯' : early ? 'ICE COLD!!' : done ? 'MY KITCHEN!!' : undefined }
         );
 
         // Chunky Cel-Shaded Retro Microwave Oven
@@ -133,7 +139,7 @@ export const burritoDefuse = {
         g.roundRect(mx + 8, my + 8, mw, mh, 20);
         g.fill();
 
-        g.fillStyle = inZone ? '#FFD1E0' : '#F4EFE6';
+        g.fillStyle = early ? '#D8F6FF' : inZone ? '#FFD1E0' : '#F4EFE6';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 5;
         g.beginPath();
@@ -146,7 +152,7 @@ export const burritoDefuse = {
         const winH = mh - 36;
         const winX = mx + 18;
         const winY = my + 18;
-        g.fillStyle = done && !won && !early ? '#FF3B30' : inZone ? '#FF8C24' : '#3A2D4F';
+        g.fillStyle = early ? '#4CC9F0' : done && !won ? '#FF3B30' : inZone ? '#FF8C24' : '#3A2D4F';
         g.beginPath();
         g.roundRect(winX, winY, winW, winH, 12);
         g.fill();
@@ -157,6 +163,20 @@ export const burritoDefuse = {
         const by = winY + winH / 2 + 6;
         const spinScale = 0.85 + Math.abs(Math.cos(t * (inZone ? 9 : 4))) * 0.22;
         ctx.drawProp(g, 'burrito', bx, by, Math.min(138, winW * 0.78) * spinScale, Math.min(96, winH * 0.62), Math.sin(t * 14) * 0.14);
+
+        // Comedic door overlay gags: icy snowflakes on early stop, salsa splats on boom, golden steam on win!
+        if (early) {
+          ctx.scenes.drawCelText(g, '❄️ 🧊 ❄️', bx, by - 12, 22, '#FFFFFF');
+        } else if (done && !won) {
+          g.fillStyle = '#FF3B30';
+          for (const [sx, sy, sr] of [[-40, -24, 16], [34, -18, 13], [-16, 28, 18], [42, 24, 15]]) {
+            g.beginPath(); g.arc(bx + sx, by + sy, sr, 0, Math.PI * 2); g.fill();
+          }
+          g.fillStyle = '#FFE033';
+          g.beginPath(); g.arc(bx + 6, by - 4, 12, 0, Math.PI * 2); g.fill();
+        } else if (won) {
+          ctx.scenes.drawCelText(g, '✨ DING! ✨', bx, by - 28, 18, ctx.palette.yellow);
+        }
 
         // Electric foil sparks when hot!
         if (!done && clock < 2.6) {

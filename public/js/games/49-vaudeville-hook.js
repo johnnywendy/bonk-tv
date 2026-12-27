@@ -48,10 +48,14 @@ export const vaudevilleHook = {
     const YANK_DUR = 0.22;
     let enterSpring = ctx.spring(1, 340, 12);
     const btnSprings = [ctx.spring(1, 360, 12), ctx.spring(1, 360, 12)];
+    let sinceAct = 0;
+    let streak = 0;
+    let audienceProps = [];
     let done = false;
     let won = false;
 
     function nextAct() {
+      sinceAct = 0;
       const badBias = p.twist >= 1 ? 0.52 : 0.45;
       const isBad = rng() > (1 - badBias);
       if (isBad) {
@@ -65,28 +69,53 @@ export const vaudevilleHook = {
     }
     nextAct();
 
+    function spawnAudienceToss(isRose) {
+      for (let k = 0; k < 4; k++) {
+        audienceProps.push({
+          x: ctx.w * (0.25 + k * 0.17),
+          y: ctx.h * 0.85,
+          vx: (0.5 - (0.25 + k * 0.17)) * 220 + (Math.random() - 0.5) * 90,
+          vy: -420 - Math.random() * 140,
+          rot: Math.random() * 6,
+          vrot: (Math.random() - 0.5) * 14,
+          emoji: isRose ? '🌹' : '🍅',
+        });
+      }
+    }
+
     function decide(action) { // 'hook' | 'keep'
       if (done || !act) return;
       btnSprings[action === 'hook' ? 0 : 1].impulse(10);
       const correct = act.isBad ? 'hook' : 'keep';
       if (action === correct) {
+        const snappy = sinceAct < 0.55;
         cleared++;
+        streak++;
+        spawnAudienceToss(action === 'keep');
         if (action === 'hook') {
           yankedAct = { ...act };
           yankT = YANK_DUR;
           ctx.sound.yank();
+          ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 16, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.magenta], speed: 270, size: 11 });
         } else {
-          ctx.sound.combo(cleared * 2);
+          ctx.sound.combo(cleared * 2 + (snappy ? 2 : 0));
+          ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 16, shape: 'star', colors: [ctx.palette.mint, ctx.palette.yellow, '#FFFFFF'], speed: 270, size: 11 });
         }
-        ctx.juice.hitstop(0.03);
-        ctx.juice.popWord(action === 'hook' ? 'YOINK!! 🪝' : 'APPLAUSE!! ⭐', ctx.w * 0.5, ctx.h * 0.42, action === 'hook' ? ctx.palette.yellow : ctx.palette.mint, 30);
+        ctx.juice.hitstop(0.035);
+        ctx.juice.popWord(
+          streak >= 3 && snappy ? `CRITIC PRO ×${streak}!! 🌟` : action === 'hook' ? 'YOINK!! 🪝' : 'ENCORE!! 🌹',
+          ctx.w * 0.5,
+          ctx.h * 0.42,
+          action === 'hook' ? ctx.palette.yellow : ctx.palette.mint,
+          30
+        );
         ctx.progress((cleared / p.goal) * 100);
         if (cleared >= p.goal) {
           done = true;
           won = true;
           ctx.sound.trumpetFanfare();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.complete(true, 145);
+          ctx.complete(true, streak >= p.goal ? 160 : 145);
         } else {
           nextAct();
         }
@@ -95,12 +124,14 @@ export const vaudevilleHook = {
           yankedAct = { ...act };
           yankT = YANK_DUR;
         }
+        spawnAudienceToss(false);
         done = true;
         won = false;
         ctx.sound.crowdBoo();
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.06);
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
-        ctx.juice.popWord(act.isBad ? 'KEPT A DUD!!' : 'HOOKED A STAR!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
+        ctx.juice.popWord(act.isBad ? 'KEPT A DUD!! 🍅' : 'HOOKED A STAR!! 😱', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
         ctx.complete(false, 0);
       }
     }
@@ -196,9 +227,18 @@ export const vaudevilleHook = {
         if (code === 'ArrowRight' || code === 'KeyD') decide('keep');
       },
       update(dt) {
+        sinceAct += dt;
         enterSpring.step(dt);
         btnSprings[0].step(dt);
         btnSprings[1].step(dt);
+        for (let i = audienceProps.length - 1; i >= 0; i--) {
+          const ap = audienceProps[i];
+          ap.vy += 860 * dt;
+          ap.x += ap.vx * dt;
+          ap.y += ap.vy * dt;
+          ap.rot += ap.vrot * dt;
+          if (ap.y > (ctx.h || 600) + 60) audienceProps.splice(i, 1);
+        }
         if (yankT > 0) {
           yankT = Math.max(0, yankT - dt);
           if (yankT <= 0) yankedAct = null;
@@ -211,7 +251,7 @@ export const vaudevilleHook = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'AMATEUR HOUR HIT!!' : done ? 'SHOW CANCELED!!' : `JUDGE ACTS: ${cleared} / ${p.goal}`,
+          won ? 'AMATEUR HOUR HIT!! 🌹' : done ? 'SHOW CANCELED!! 🍅' : `JUDGE ACTS: ${cleared} / ${p.goal}`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -254,6 +294,15 @@ export const vaudevilleHook = {
           const yankX = cx + progress * (w * 0.62);
           drawActGraphic(g, yankedAct, yankX, cy - progress * 16, w, t, Math.max(0.25, 1 - progress * 0.5));
           drawBrassHook(g, yankX + 12, cy + 4, w);
+        }
+
+        // Flying audience roses & tomatoes arcing onto stage!
+        for (const ap of audienceProps) {
+          g.save();
+          g.translate(ap.x, ap.y);
+          g.rotate(ap.rot);
+          ctx.scenes.drawCelText(g, ap.emoji, 0, 0, 24, ctx.palette.yellow);
+          g.restore();
         }
 
         const pad = 14;

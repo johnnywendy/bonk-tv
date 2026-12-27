@@ -291,19 +291,20 @@ export const raccoonMagic = {
           if (hat.hasBunny && hat.lift > 0.08) {
             g.save();
             g.translate(hat.x, hat.y + 8);
-            // Cute cel-shaded bunny head & long ears
+            const twitch = Math.sin(t * 18) * 0.14;
+            // Cute cel-shaded bunny head & long twitching ears
             g.fillStyle = '#FFFFFF';
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 4;
             g.beginPath();
-            g.ellipse(-12, -32, 9, 24, -0.15, 0, Math.PI * 2);
-            g.ellipse(12, -32, 9, 24, 0.15, 0, Math.PI * 2);
+            g.ellipse(-12, -32, 9, 24, -0.15 + twitch, 0, Math.PI * 2);
+            g.ellipse(12, -32, 9, 24, 0.15 - twitch, 0, Math.PI * 2);
             g.fill();
             g.stroke();
             g.fillStyle = '#FF99C8';
             g.beginPath();
-            g.ellipse(-12, -32, 4, 15, -0.15, 0, Math.PI * 2);
-            g.ellipse(12, -32, 4, 15, 0.15, 0, Math.PI * 2);
+            g.ellipse(-12, -32, 4, 15, -0.15 + twitch, 0, Math.PI * 2);
+            g.ellipse(12, -32, 4, 15, 0.15 - twitch, 0, Math.PI * 2);
             g.fill();
             g.fillStyle = '#FFFFFF';
             g.beginPath();
@@ -319,7 +320,12 @@ export const raccoonMagic = {
             g.beginPath();
             g.arc(0, -1, 4, 0, Math.PI * 2);
             g.fill();
+            if (won) ctx.scenes.drawCelText(g, '✨🐰✨', 0, -58, 18, ctx.palette.yellow);
             g.restore();
+          } else if (pickedHat === hat && !hat.hasBunny && hat.lift > 0.08) {
+            // Comedic gag: picking an empty hat reveals a squeaky rubber ducky mocking you!
+            ctx.drawProp(g, 'duck', hat.x, hat.y - 4, 58, 52, Math.sin(t * 16) * 0.22);
+            ctx.scenes.drawCelText(g, 'QUACK!!', hat.x, hat.y - 42, 14, ctx.palette.yellow);
           }
 
           // Pulsing pick-glow ring during pick phase

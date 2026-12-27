@@ -36,9 +36,13 @@ export const trafficStop = {
     let itemX = 0;
     let buttonsFlipped = false;
     let tapDebounce = 0;
+    let sinceSpawn = 0;
+    let flowStreak = 0;
+    let lastSignal = null; // 'stop' | 'go'
     const olgaSpring = ctx.spring(1, 320, 12);
 
     function spawnNext() {
+      sinceSpawn = 0;
       const isDuck = rng() > 0.5;
       const dir = pCfg.flipSides ? (rng() > 0.5 ? 1 : -1) : 1;
       buttonsFlipped = false;
@@ -57,9 +61,12 @@ export const trafficStop = {
     function decide(choice) {
       if (done || !current || tapDebounce > 0) return;
       tapDebounce = 0.06;
+      lastSignal = choice;
       olgaSpring.impulse(8);
       if (choice === current.correct) {
+        const snappy = sinceSpawn < 0.52;
         cleared++;
+        flowStreak++;
         // Snapshot crisp exit zoom (GO) or screech-brake (STOP) animation!
         exiting = {
           type: current.type,
@@ -70,18 +77,18 @@ export const trafficStop = {
           timer: 0.30,
           maxTimer: 0.30,
         };
-        ctx.sound.combo(cleared * 2);
+        ctx.sound.combo(cleared * 2 + (snappy ? 2 : 0));
         ctx.juice.hitstop(0.035);
         ctx.juice.punch(choice === 'go' ? current.dir * 10 : 0, -8, 0.05, 8);
         ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.62, {
-          count: 14,
+          count: snappy ? 18 : 14,
           shape: 'star',
           colors: [choice === 'stop' ? ctx.palette.magenta : ctx.palette.mint, ctx.palette.yellow],
           speed: 260,
           size: 12,
         });
         ctx.juice.popWord(
-          choice === 'stop' ? 'SCREECH! SAFE!!' : 'ZOOM THROUGH!!',
+          flowStreak >= 3 && snappy ? `FLOW ×${flowStreak}!! 🚦` : choice === 'stop' ? 'SCREECH! SAFE!! 🦆' : 'ZOOM THROUGH!! 🚑',
           ctx.w * 0.5,
           ctx.h * 0.48,
           choice === 'stop' ? ctx.palette.yellow : ctx.palette.mint,
@@ -94,7 +101,7 @@ export const trafficStop = {
           current = null;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.complete(true, 145);
+          ctx.complete(true, flowStreak >= goal ? 160 : 145);
         } else {
           spawnNext();
         }
@@ -102,9 +109,10 @@ export const trafficStop = {
         done = true;
         won = false;
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.06);
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
         ctx.juice.punch(12, 10, 0.1, 16);
-        ctx.juice.popWord(current.type === 'duck' ? 'OH NO, DUCKIES!!' : 'BLOCKED SIREN!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
+        ctx.juice.popWord(current.type === 'duck' ? 'OH NO, DUCKIES!! 🦆' : 'BLOCKED SIREN!! 🚨', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
         ctx.complete(false, 0);
       }
     }
@@ -119,6 +127,7 @@ export const trafficStop = {
         else if (code === 'ArrowRight' || code === 'KeyD') decide('go');
       },
       update(dt, _t, w) {
+        sinceSpawn += dt;
         olgaSpring.step(dt);
         if (tapDebounce > 0) tapDebounce = Math.max(0, tapDebounce - dt);
         if (exiting) {
@@ -137,7 +146,7 @@ export const trafficStop = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'TRAFFIC LEGEND!!' : done ? 'HONK PILEUP!!' : `CALLS: ${cleared} / ${goal}  •  🦆=STOP  🚑=GO`,
+          won ? 'TRAFFIC LEGEND!! 🚦' : done ? 'HONK PILEUP!! 💥' : `CALLS: ${cleared} / ${goal}  •  🦆=STOP  🚑=GO`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -145,12 +154,33 @@ export const trafficStop = {
           13
         );
 
+        // Live Tokyo Traffic Signal Light Pole on upper-right!
+        const sigX = w - 42;
+        const sigY = h * 0.24;
+        g.save();
+        g.fillStyle = '#1E1A2E';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(sigX - 20, sigY - 40, 40, 82, 12);
+        g.fill();
+        g.stroke();
+        const redLit = lastSignal === 'stop' || (done && !won);
+        const greenLit = lastSignal === 'go' || won;
+        g.fillStyle = redLit ? '#FF2E54' : '#4A1828';
+        g.beginPath(); g.arc(sigX, sigY - 17, 13, 0, Math.PI * 2); g.fill();
+        g.fillStyle = greenLit ? '#2EE89E' : '#163D32';
+        g.beginPath(); g.arc(sigX, sigY + 19, 13, 0, Math.PI * 2); g.fill();
+        g.restore();
+
         // Grandma Olga lifted cleanly onto upper sidewalk (0.44h), clear of the ambulance lane!
         const os = olgaSpring.v;
         ctx.drawPuppet(g, 'bear', won ? 'hyped' : done ? 'shocked' : 'smug', w < 480 ? 74 : w * 0.16, h * 0.44, Math.min(126, w * 0.26), {
           sx: 1 + (os - 1) * 0.12,
           sy: 1 - (os - 1) * 0.1,
           armWave: t * 14,
+          speech: won ? 'ORDER!!' : lastSignal === 'stop' ? 'HALT!!' : lastSignal === 'go' ? 'GO!!' : undefined,
+          speechSide: 'right',
         });
 
         const laneY = h * 0.64;

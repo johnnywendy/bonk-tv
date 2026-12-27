@@ -240,7 +240,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
       container.innerHTML = `
         <div class="ln-stage-card">
           <div class="ln-kicker">${reveal ? (snap.caught ? '🚨 CHAMELEON EXPOSED!!' : '🦎 CHAMELEON ESCAPED!!') : voting ? `🔍 VOTE OUT THE CHAMELEON! • <span data-ln-timer>${snap.timer}s</span>` : `👀 COMPARE CLUES! • <span data-ln-timer>${snap.timer}s</span>`}</div>
-          <div class="ln-sub-headline">REAL PROMPT: “${esc(snap.publicPrompt)}”</div>
+          <div class="ln-sub-headline">${(snap.allPrompts || []).length > 1 ? snap.allPrompts.map((pr, i) => `W${i + 1}: “${esc(pr)}”`).join('  •  ') : `REAL PROMPT: “${esc(snap.publicPrompt)}”`}</div>
           <div class="ln-choice-grid">
             ${snap.players.map((p) => `
               <button class="ln-choice-btn ${reveal && p.id === snap.impostorId ? 'fooled' : ''} ${snap.myAccuse === p.id ? 'picked' : ''}" data-pid="${p.id}" ${!voting || isTvHost || p.id === myPlayerId || snap.myAccuse ? 'disabled' : ''}>
@@ -275,7 +275,10 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
                   <button class="pcol" data-col="#FFE033" style="background:#FFE033"></button>
                   <button class="pcol" data-col="#1DE9E9" style="background:#1DE9E9"></button>
                   <button class="pcol" data-col="#FF2E88" style="background:#FF2E88"></button>
-                  <button id="pitch-clear" class="btn btn-small btn-dark">🗑️ CLEAR</button>
+                  <button class="btn btn-small btn-cyan pitch-stamp" data-st="zap">⚡</button>
+                  <button class="btn btn-small btn-yellow pitch-stamp" data-st="crown">👑</button>
+                  <button id="pitch-undo" class="btn btn-small btn-dark">↩️</button>
+                  <button id="pitch-clear" class="btn btn-small btn-dark">🗑️</button>
                 </div>
               </div>
               <div class="pitch-fields">
@@ -323,6 +326,17 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
           b.classList.add('active');
           color = b.dataset.col;
         }));
+        container.querySelectorAll('.pitch-stamp').forEach((b) => b.addEventListener('click', () => {
+          const ox = 0.25 + Math.random() * 0.5;
+          const oy = 0.25 + Math.random() * 0.45;
+          if (b.dataset.st === 'zap') {
+            strokes.push({ color: '#FFE033', pts: [[ox, oy - 0.14], [ox - 0.08, oy], [ox + 0.04, oy], [ox - 0.04, oy + 0.14]] });
+          } else {
+            strokes.push({ color: '#FFE033', pts: [[ox - 0.12, oy + 0.06], [ox - 0.12, oy - 0.08], [ox - 0.04, oy], [ox, oy - 0.10], [ox + 0.04, oy], [ox + 0.12, oy - 0.08], [ox + 0.12, oy + 0.06], [ox - 0.12, oy + 0.06]] });
+          }
+          redraw();
+        }));
+        container.querySelector('#pitch-undo')?.addEventListener('click', () => { strokes.pop(); redraw(); });
         container.querySelector('#pitch-clear')?.addEventListener('click', () => { strokes.length = 0; redraw(); });
         container.querySelector('#pitch-submit')?.addEventListener('click', () => {
           sendAction({
@@ -420,14 +434,14 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
     return;
   }
 
-  // 6. YOU DON'T KNOW BONK!! (+ BONK SCREW 🔩!)
+  // 6. YOU DON'T KNOW BONK!! (+ BONK SCREW 🔩 + 2× FINAL QUESTION!)
   if (kind === 'ydk-bonk') {
     const reveal = snap.subPhase === 'reveal';
     const letters = ['A', 'B', 'C', 'D'];
     const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.answered && !p.screwed);
     container.innerHTML = `
       <div class="ln-stage-card">
-        <div class="ln-kicker">🎙️ Q${snap.qIdx + 1}/${snap.totalQ} • ${esc(snap.category)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
+        <div class="ln-kicker" style="${snap.isDouble ? 'background:var(--magenta);color:var(--cream)' : ''}">🎙️ Q${snap.qIdx + 1}/${snap.totalQ}${snap.isDouble ? ' • 🔥 2× FINAL JACKPOT!!' : ''} • ${esc(snap.category)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
         <div class="ln-headline">${esc(snap.question)}</div>
         <div class="ln-choice-grid">
           ${(snap.opts || []).map((opt, i) => `
@@ -524,13 +538,13 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
     return;
   }
 
-  // 9. AUCTION OF DOOM!!
+  // 9. AUCTION OF DOOM!! (+ 1.5× Final Crate & Side-Bet Dare Preview!)
   if (kind === 'auction-doom') {
     if (snap.subPhase === 'bid') {
       const amHigh = snap.highBidderId === myPlayerId;
       container.innerHTML = `
         <div class="ln-stage-card">
-          <div class="ln-kicker">🔨 CRATE ${snap.crateIdx + 1}/${snap.totalCrates} • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-kicker" style="${snap.isFinal ? 'background:var(--magenta);color:var(--cream)' : ''}">🔨 CRATE ${snap.crateIdx + 1}/${snap.totalCrates}${snap.isFinal ? ' • 🔥 1.5× FINAL CRATE!!' : ''} • <span data-ln-timer>${snap.timer}s</span></div>
           <div class="ln-headline">${esc(snap.title)}</div>
           <div class="ln-quip">📦 HINT: “${esc(snap.hint)}”</div>
           <div class="ln-bid-banner">CURRENT BID: <strong>★ ${snap.highBid}</strong> (${esc(snap.highBidderName)})</div>
@@ -548,23 +562,22 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
       const reveal = snap.subPhase === 'reveal';
       container.innerHTML = `
         <div class="ln-stage-card">
-          <div class="ln-kicker">🎯 SPOTLIGHT DARE: ${esc(snap.highBidderName)} (BID ★${snap.highBid}) • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-kicker" style="${snap.isFinal ? 'background:var(--magenta);color:var(--cream)' : ''}">🎯 SPOTLIGHT DARE: ${esc(snap.highBidderName)} (BID ★${snap.highBid}${snap.isFinal ? ' • 1.5×' : ''}) • <span data-ln-timer>${snap.timer}s</span></div>
           <div class="ln-headline">${esc(snap.question)}</div>
-          ${amWinner || isTvHost || reveal ? `
-            <div class="ln-choice-grid">
-              ${(snap.opts || []).map((opt, i) => `
-                <button class="ln-choice-btn ${reveal && i === snap.correctIdx ? 'truth' : ''}" data-idx="${i}" ${!amWinner || reveal ? 'disabled' : ''}>
-                  <div class="ln-choice-txt">${esc(opt)}</div>
-                </button>
-              `).join('')}
-            </div>
-          ` : `
-            <div class="ln-sub-headline">SIDE BET: Will ${esc(snap.highBidderName)} PASS or FAIL? (+120 pts!)</div>
+          <div class="ln-choice-grid">
+            ${(snap.opts || []).map((opt, i) => `
+              <button class="ln-choice-btn ${reveal && i === snap.correctIdx ? 'truth' : ''}" data-idx="${i}" ${!amWinner || reveal ? 'disabled' : ''}>
+                <div class="ln-choice-txt">${esc(opt)}</div>
+              </button>
+            `).join('')}
+          </div>
+          ${!amWinner && !isTvHost && !reveal ? `
+            <div class="ln-sub-headline" style="margin-top:6px">SIDE BET: Will ${esc(snap.highBidderName)} PASS or FAIL? (+120 pts!)</div>
             <div class="ln-split-grid">
               <button class="btn btn-big btn-cyan ln-side-btn ${snap.mySideBet === 'pass' ? 'picked' : ''}" data-v="pass" ${snap.mySideBet ? 'disabled' : ''}>✅ THEY PASS!</button>
               <button class="btn btn-big btn-magenta ln-side-btn ${snap.mySideBet === 'fail' ? 'picked' : ''}" data-v="fail" ${snap.mySideBet ? 'disabled' : ''}>💥 THEY FAIL!</button>
             </div>
-          `}
+          ` : ''}
         </div>`;
       container.querySelectorAll('.ln-choice-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'answer', value: Number(b.dataset.idx) })));
       container.querySelectorAll('.ln-side-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'sideBet', value: b.dataset.v })));
@@ -572,11 +585,12 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
     return;
   }
 
-  // 10. BONK ATTACK!! (GRAND FINALE)
+  // 10. BONK ATTACK!! (GRAND FINALE + 2× Lightning Pairs + Live Podium Strip!)
   if (kind === 'bonk-attack') {
+    const podium = [...(snap.players || [])].sort((a, b) => b.pts - a.pts);
     container.innerHTML = `
       <div class="ln-stage-card finale-card">
-        <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">⚡ BONK ATTACK FINALE • PAIR ${snap.pairIdx + 1}/${snap.totalPairs} ⚡</div>
+        <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">${snap.isLightning ? '🔥 2× LIGHTNING FINALE' : '⚡ BONK ATTACK FINALE'} • PAIR ${snap.pairIdx + 1}/${snap.totalPairs} ⚡</div>
         <div class="ln-sub-headline" style="color:var(--yellow)">${esc(snap.theme)}</div>
         <div class="ba-pair-box ${snap.claimedBy ? 'claimed' : ''}">
           <div class="ba-word">${esc(snap.left)}</div>
@@ -589,6 +603,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
             ${snap.myLocked ? '🔨 MALLET LOCKED!' : '🔴 SLAM BUZZER!! (SPACE)'}
           </button>
         ` : ''}
+        <div class="ln-status-row">${podium.map((p, i) => `<span class="ln-pdot ${i === 0 ? 'done' : ''}">${i === 0 ? '👑 ' : ''}${esc(p.name)}: ★${p.pts}</span>`).join('')}</div>
       </div>`;
     container.querySelector('#ba-buzz-btn')?.addEventListener('click', () => {
       soundEngine.ydkjBuzzer();

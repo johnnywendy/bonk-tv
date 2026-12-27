@@ -440,6 +440,7 @@ function createImpostorStar(ctx) {
         timer: +Math.max(0, timer).toFixed(1),
         clueType: w.type,
         publicPrompt: subPhase === 'clue' ? '🤫 CHECK YOUR DEVICE FOR YOUR SECRET PROMPT!' : w.real,
+        allPrompts: subPhase === 'clue' ? [] : waves.slice(0, waveIdx + 1).map((x) => x.real),
         myPrompt: forPlayerId ? (amImp ? `🦎 YOU ARE THE CHAMELEON!! ${w.fake}` : w.real) : null,
         amImpostor: amImp,
         myClue: me ? me.clues[waveIdx] : '',
@@ -468,7 +469,7 @@ function createImpostorStar(ctx) {
   };
 }
 
-// 4. STUDIO PITCH TANK!! (Patently Stupid — 4-color mini-canvas doodle + slogan + invest 300 BONK BUCKS)
+// 4. STUDIO PITCH TANK!! (Patently Stupid — 4-color mini-canvas doodle + stamps/undo + slogan + invest 300 BONK BUCKS)
 function createPitchTank(ctx) {
   const crisis = pickOne(BANK.PITCH_TANK_CRISES);
   const colors = ['#FF5A26', '#FFE033', '#1DE9E9', '#FF2E88'];
@@ -496,17 +497,48 @@ function createPitchTank(ctx) {
     return out;
   }
 
+  let botDoodleSeq = 0;
   function makeBotDoodle() {
-    const strokes = [];
-    const c1 = pickOne(colors);
-    const c2 = pickOne(colors);
-    // Cute chaotic robot/gadget vector doodle in [0..1]x[0..1]
-    strokes.push({ color: c1, pts: [[0.3, 0.3], [0.7, 0.3], [0.7, 0.72], [0.3, 0.72], [0.3, 0.3]] });
-    strokes.push({ color: c2, pts: [[0.5, 0.3], [0.5, 0.14], [0.56, 0.18]] });
-    strokes.push({ color: '#FFF6E5', pts: [[0.38, 0.45], [0.46, 0.45]] });
-    strokes.push({ color: '#FFF6E5', pts: [[0.54, 0.45], [0.62, 0.45]] });
-    strokes.push({ color: c2, pts: [[0.38, 0.6], [0.5, 0.66], [0.62, 0.6]] });
-    return strokes;
+    const variant = botDoodleSeq++ % 4;
+    const c1 = colors[variant % colors.length];
+    const c2 = colors[(variant + 2) % colors.length];
+    if (variant === 0) {
+      // Rocket Ship
+      return [
+        { color: c1, pts: [[0.5, 0.14], [0.64, 0.42], [0.64, 0.74], [0.36, 0.74], [0.36, 0.42], [0.5, 0.14]] },
+        { color: c2, pts: [[0.36, 0.62], [0.22, 0.82], [0.36, 0.74]] },
+        { color: c2, pts: [[0.64, 0.62], [0.78, 0.82], [0.64, 0.74]] },
+        { color: '#FFE033', pts: [[0.42, 0.76], [0.5, 0.92], [0.58, 0.76]] },
+        { color: '#FFF6E5', pts: [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55], [0.45, 0.45]] },
+      ];
+    }
+    if (variant === 1) {
+      // Laser Shark-Bot
+      return [
+        { color: c1, pts: [[0.18, 0.58], [0.45, 0.34], [0.78, 0.46], [0.66, 0.68], [0.28, 0.66], [0.18, 0.58]] },
+        { color: c2, pts: [[0.46, 0.34], [0.54, 0.16], [0.62, 0.38]] },
+        { color: '#FF2E88', pts: [[0.78, 0.46], [0.94, 0.34], [0.84, 0.52], [0.95, 0.60]] },
+        { color: '#FFF6E5', pts: [[0.64, 0.48], [0.70, 0.48]] },
+      ];
+    }
+    if (variant === 2) {
+      // Turbo Toaster-Car
+      return [
+        { color: c1, pts: [[0.24, 0.38], [0.76, 0.38], [0.76, 0.70], [0.24, 0.70], [0.24, 0.38]] },
+        { color: '#FFE033', pts: [[0.38, 0.38], [0.38, 0.20], [0.62, 0.20], [0.62, 0.38]] },
+        { color: c2, pts: [[0.32, 0.72], [0.38, 0.84], [0.26, 0.84], [0.32, 0.72]] },
+        { color: c2, pts: [[0.68, 0.72], [0.74, 0.84], [0.62, 0.84], [0.68, 0.72]] },
+        { color: '#FFF6E5', pts: [[0.12, 0.50], [0.22, 0.50]] },
+      ];
+    }
+    // Crowned Duck-Bot
+    return [
+      { color: c1, pts: [[0.3, 0.34], [0.7, 0.34], [0.7, 0.74], [0.3, 0.74], [0.3, 0.34]] },
+      { color: '#FFE033', pts: [[0.34, 0.32], [0.38, 0.16], [0.5, 0.26], [0.62, 0.16], [0.66, 0.32]] },
+      { color: '#FFF6E5', pts: [[0.39, 0.48], [0.46, 0.48]] },
+      { color: '#FFF6E5', pts: [[0.54, 0.48], [0.61, 0.48]] },
+      { color: c2, pts: [[0.42, 0.62], [0.5, 0.68], [0.58, 0.62]] },
+    ];
   }
 
   const players = ctx.players.map((p) => ({

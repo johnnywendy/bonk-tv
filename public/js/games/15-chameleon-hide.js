@@ -40,9 +40,12 @@ export const chameleonHide = {
     let camoColor = '#FFF6E5';
     let done = false;
     let won = false;
+    let sinceSwitch = 0;
+    let paintSplash = null; // { sx, sy, hex, t }
     const camoSpring = ctx.spring(1, 320, 13);
 
     function pickNextTarget() {
+      sinceSwitch = 0;
       let next = Math.floor(rng() * 4);
       if (next === targetIdx) next = (next + 1) % 4;
       targetIdx = next;
@@ -57,28 +60,37 @@ export const chameleonHide = {
     function pickBucket(idx) {
       if (done) return;
       const chosen = swatches[idx];
+      const src = getBucketRects(ctx.w, ctx.h).find((b) => b.idx === idx);
+      if (src) paintSplash = { sx: src.x + src.w * 0.5, sy: src.y, hex: chosen.hex, t: 0.22 };
       camoColor = chosen.hex;
       camoSpring.impulse(8);
       if (idx === targetIdx) {
+        const fast = sinceSwitch < 0.5;
         round++;
-        ctx.sound.combo(round * 2);
+        ctx.sound.combo(round * 2 + (fast ? 2 : 0));
         ctx.juice.hitstop(0.04);
         ctx.juice.punch(0, -8, 0.06, 8);
         ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.47, {
-          count: 18,
+          count: fast ? 22 : 18,
           shape: 'circle',
           colors: [chosen.hex, '#FFFFFF', ctx.palette.yellow],
-          speed: 270,
+          speed: 280,
           size: 12,
         });
-        ctx.juice.popWord(round >= goal ? 'INVISIBLE!!' : 'BLENDED!!', ctx.w * 0.5, ctx.h * 0.45, chosen.hex, 32);
+        ctx.juice.popWord(
+          round >= goal ? 'GHOST CAMO!! 👻' : fast ? 'NINJA BLEND!! ⚡' : 'BLENDED!!',
+          ctx.w * 0.5,
+          ctx.h * 0.45,
+          chosen.hex,
+          32
+        );
         ctx.progress((round / goal) * 100);
         if (round >= goal) {
           done = true;
           won = true;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, chosen.hex);
-          ctx.complete(true, 135);
+          ctx.complete(true, fast ? 155 : 135);
         } else {
           pickNextTarget();
         }
@@ -86,9 +98,10 @@ export const chameleonHide = {
         done = true;
         won = false;
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.06);
         ctx.juice.flash('#FFFFFF', 0.75);
         ctx.juice.punch(10, 8, 0.08, 16);
-        ctx.juice.popWord('SPOTTED!! 📸', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 36);
+        ctx.juice.popWord('CAUGHT ON CAM!! 📸', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 34);
         ctx.complete(false, 0);
       }
     }
@@ -125,6 +138,11 @@ export const chameleonHide = {
       },
       update(dt) {
         camoSpring.step(dt);
+        sinceSwitch += dt;
+        if (paintSplash) {
+          paintSplash.t -= dt;
+          if (paintSplash.t <= 0) paintSplash = null;
+        }
       },
       render(g, w, h, t) {
         ctx.w = w;
@@ -160,7 +178,7 @@ export const chameleonHide = {
         // Top target color + shape pill!
         ctx.scenes.drawComicPill(
           g,
-          won ? '100% STEALTH!!' : done ? 'BLOWN COVER!!' : `MATCH: ${target.shape} ${target.name} (${round}/${goal})`,
+          won ? '100% INVISIBLE!! 👻' : done ? 'BLOWN COVER!! 📸' : `MATCH: ${target.shape} ${target.name} (${round}/${goal})`,
           w * 0.5,
           30,
           target.hex,
@@ -168,7 +186,7 @@ export const chameleonHide = {
           15
         );
 
-        // Chameleon Camo inside a glowing color aura (starts neutral cream before first match!)
+        // Chameleon Camo inside a glowing color aura (ghostly shimmer on win!)
         const cs = camoSpring.v;
         const cx = w * 0.5;
         const cy = h * 0.48;
@@ -182,6 +200,24 @@ export const chameleonHide = {
         g.stroke();
         g.restore();
 
+        // Flying paint glob arcing from tapped bucket onto Camo!
+        if (paintSplash) {
+          const u = 1 - paintSplash.t / 0.22;
+          const px = paintSplash.sx + (cx - paintSplash.sx) * u;
+          const py = paintSplash.sy + (cy - paintSplash.sy) * u - Math.sin(u * Math.PI) * 60;
+          g.save();
+          g.fillStyle = paintSplash.hex;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.arc(px, py, 16 * (1 - u * 0.3), 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.restore();
+        }
+
+        g.save();
+        if (won) g.globalAlpha = 0.45 + Math.sin(t * 14) * 0.12;
         ctx.drawPuppet(g, 'chameleon', won ? 'smug' : done ? 'shocked' : 'panic', cx, cy, 138, {
           sx: 1 + (cs - 1) * 0.12,
           sy: 1 - (cs - 1) * 0.1,
@@ -189,6 +225,17 @@ export const chameleonHide = {
           speech: won ? 'LITERALLY WALLPAPER.' : `NEED ${target.shape} ${target.name}!!`,
           speechSide: 'right',
         });
+        g.restore();
+
+        // Paparazzi Polaroid bust frame if spotted!
+        if (done && !won) {
+          g.save();
+          g.strokeStyle = '#FFFFFF';
+          g.lineWidth = 8;
+          g.strokeRect(cx - 94, cy - 92, 188, 198);
+          ctx.scenes.drawCelText(g, '📸 BUSTED!', cx, cy + 88, 16, ctx.palette.magenta);
+          g.restore();
+        }
 
         // 4 Illustrated Splattering Paint Buckets at bottom with colorblind shapes!
         for (const b of getBucketRects(w, h)) {

@@ -42,6 +42,9 @@ export const beakerMix = {
     let done = false;
     let won = false;
     let exploded = false;
+    let pourArc = null; // { fromX, fromY, hex, t }
+    let shuffleFlash = 0;
+    let sinceLastPour = 1;
     const flaskSpring = ctx.spring(1, 320, 12);
 
     function shuffleOrder() {
@@ -49,6 +52,7 @@ export const beakerMix = {
         const j = Math.floor(rng() * (i + 1));
         [order[i], order[j]] = [order[j], order[i]];
       }
+      shuffleFlash = 0.55;
     }
 
     function getBeakerRects(w, h) {
@@ -68,13 +72,26 @@ export const beakerMix = {
 
     function pour(cIdx) {
       if (done) return;
+      const src = getBeakerRects(ctx.w, ctx.h).find((r) => r.cIdx === cIdx);
+      if (src) {
+        pourArc = { fromX: src.x + src.w * 0.5, fromY: src.y, hex: COLORS[cIdx].hex, t: 0.24 };
+      }
       flaskSpring.impulse(9);
       if (cIdx === formula[step]) {
+        const fastChain = step > 0 && sinceLastPour < 0.45;
+        sinceLastPour = 0;
         liquidHex = COLORS[cIdx].hex;
         step++;
         ctx.sound.pop(1.0 + step * 0.16);
-        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.48, { count: 14, shape: 'bubble', colors: [COLORS[cIdx].hex, '#FFFFFF'], speed: 240, size: 11 });
-        ctx.juice.popWord('FIZZ!! 🧪', ctx.w * 0.56, ctx.h * 0.40, COLORS[cIdx].hex, 26);
+        ctx.juice.hitstop(0.025);
+        ctx.juice.burst(ctx.w * 0.58, ctx.h * 0.44, { count: fastChain ? 20 : 14, shape: 'bubble', colors: [COLORS[cIdx].hex, '#FFFFFF'], speed: 250, size: 11 });
+        ctx.juice.popWord(
+          fastChain ? `CHAIN ×${step}!! ⚡` : 'FIZZ!! 🧪',
+          ctx.w * 0.58,
+          ctx.h * 0.39,
+          fastChain ? ctx.palette.yellow : COLORS[cIdx].hex,
+          fastChain ? 28 : 25
+        );
         ctx.progress((step / p.formulaLen) * 100);
         if (p.shuffleAfterPour && step < p.formulaLen) {
           shuffleOrder();
@@ -85,8 +102,9 @@ export const beakerMix = {
           ctx.sound.airhorn();
           ctx.sound.bark('mouse', true);
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.juice.popWord('NOBEL PRIZE!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.yellow, 36);
-          ctx.complete(true, 145);
+          ctx.juice.burst(ctx.w * 0.58, ctx.h * 0.46, { count: 28, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow, ctx.palette.mint], speed: 320, size: 13 });
+          ctx.juice.popWord('NOBEL PRIZE!! 🏆', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.yellow, 36);
+          ctx.complete(true, 150);
         }
       } else {
         done = true;
@@ -94,8 +112,10 @@ export const beakerMix = {
         liquidHex = '#9B5DE5';
         ctx.sound.bonk();
         ctx.sound.sneeze();
+        ctx.juice.hitstop(0.06);
+        ctx.juice.punch(0, 14, 0.1, 15);
         ctx.juice.mangaFlash(3, ctx.palette.magenta);
-        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.50, { count: 32, shape: 'bubble', colors: ['#9B5DE5', ctx.palette.magenta, '#FFFFFF'], speed: 360, size: 15 });
+        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.50, { count: 36, shape: 'bubble', colors: ['#9B5DE5', ctx.palette.magenta, '#FFFFFF'], speed: 360, size: 15 });
         ctx.juice.popWord('FOAM BLAST!! 💥', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 36);
         ctx.complete(false, 0);
       }
@@ -118,6 +138,12 @@ export const beakerMix = {
       },
       update(dt) {
         flaskSpring.step(dt);
+        sinceLastPour += dt;
+        if (shuffleFlash > 0) shuffleFlash = Math.max(0, shuffleFlash - dt);
+        if (pourArc) {
+          pourArc.t -= dt;
+          if (pourArc.t <= 0) pourArc = null;
+        }
         const targetFill = exploded ? 0.96 : 0.1 + (step / p.formulaLen) * 0.82;
         fillVisual += (targetFill - fillVisual) * Math.min(1, dt * 10);
       },
@@ -292,7 +318,36 @@ export const beakerMix = {
         g.roundRect(-26, -74, 52, 12, 6);
         g.fill();
         g.stroke();
+
+        // Overflowing cartoon purple foam cloud on explosion fail!
+        if (exploded) {
+          g.fillStyle = '#B56BFF';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          for (const [ox, oy, rad] of [[-26, -86, 22], [0, -98, 28], [28, -84, 22], [-44, -68, 18], [44, -68, 18]]) {
+            g.beginPath();
+            g.arc(ox, oy + Math.sin(t * 14 + ox) * 3, rad, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+        }
         g.restore();
+
+        // Animated neon pour arc streaming from tapped beaker into flask neck!
+        if (pourArc) {
+          g.save();
+          g.strokeStyle = pourArc.hex;
+          g.lineWidth = 10 * (pourArc.t / 0.24);
+          g.lineCap = 'round';
+          g.beginPath();
+          g.moveTo(pourArc.fromX, pourArc.fromY);
+          g.quadraticCurveTo((pourArc.fromX + fx) * 0.5, fy - 125, fx, fy - 72);
+          g.stroke();
+          g.restore();
+        }
+        if (shuffleFlash > 0 && !done) {
+          ctx.scenes.drawComicPill(g, '🔀 BEAKERS SHUFFLED!!', w * 0.5, h * 0.74, ctx.palette.magenta, ctx.palette.cream, 13);
+        }
 
         // 4 Interactive Neon Beaker Buttons at bottom with colorblind symbols!
         for (const r of getBeakerRects(w, h)) {

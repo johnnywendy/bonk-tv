@@ -42,16 +42,21 @@ export const bossSneezeZilla = {
     let caught = 0;
     const scoopGoal = pCfg.scoopGoal;
     let spawnT = 0.18;
+    let spawnIdx = 0;
     const falling = [];
+    const peppers = [];
     const scoopColors = ['#FF85B3', '#7BF1A8', '#FFE066', '#72EFDD'];
     const keys = { left: false, right: false };
+    const bowlSpring = ctx.spring(1, 340, 11);
 
     let plugs = 0;
+    let plugProgress = 0;
     const plugGoal = pCfg.plugGoal;
     const shakerSpring = ctx.spring(1, 340, 12);
 
     let cherryPhase = 0;
     let cherryDrop = null;
+    let perfectCherry = false;
 
     function getP3Layout(h) {
       const sy = h * 0.75;
@@ -63,7 +68,7 @@ export const bossSneezeZilla = {
 
     function overallPct() {
       const p1 = (caught / scoopGoal) * 40;
-      const p2 = (plugs / plugGoal) * 35;
+      const p2 = (Math.min(plugGoal, plugs) / plugGoal) * 35;
       const p3 = won ? 25 : 0;
       return Math.min(100, Math.round(p1 + p2 + p3));
     }
@@ -73,7 +78,8 @@ export const bossSneezeZilla = {
       if (phase === 1) {
         targetX = x;
       } else if (phase === 2) {
-        plugs++;
+        plugProgress = Math.min(plugGoal, plugProgress + 1);
+        plugs = Math.ceil(plugProgress);
         shakerSpring.impulse(9);
         ctx.sound.slap();
         ctx.juice.hitstop(0.035);
@@ -95,7 +101,7 @@ export const bossSneezeZilla = {
     }
 
     return {
-      _debugState: () => ({ phase, falling, bowlX, caught, scoopGoal, plugs, plugGoal, cherryX: ctx.w * 0.5 + Math.sin(cherryPhase) * Math.min(140, ctx.w * 0.34), cherryDrop, done, won }),
+      _debugState: () => ({ phase, falling, peppers, bowlX, caught, scoopGoal, plugs, plugGoal, cherryX: ctx.w * 0.5 + Math.sin(cherryPhase) * Math.min(140, ctx.w * 0.34), cherryDrop, done, won }),
       onPointerDown(x) { tapAction(x); },
       onPointerMove(x, _y, _dx, _dy, down) { if (down && phase === 1) targetX = x; },
       onKeyDown(code) {
@@ -109,6 +115,7 @@ export const bossSneezeZilla = {
       },
       update(dt, _t, w, h) {
         shakerSpring.step(dt);
+        bowlSpring.step(dt);
         if (done) return;
 
         if (phase === 1) {
@@ -119,28 +126,55 @@ export const bossSneezeZilla = {
 
           spawnT -= dt;
           if (spawnT <= 0) {
+            spawnIdx++;
+            const sx = w * (0.2 + rng() * 0.6);
+            const golden = spawnIdx % 3 === 0;
             falling.push({
-              x: w * (0.2 + rng() * 0.6),
+              x: sx,
               y: h * 0.14,
-              vy: h * pCfg.scoopSpeedFrac,
-              color: scoopColors[(caught + falling.length) % scoopColors.length],
+              vy: h * pCfg.scoopSpeedFrac * (golden ? 1.08 : 1),
+              color: golden ? '#FFE033' : scoopColors[(caught + falling.length) % scoopColors.length],
+              golden,
             });
+            // LVL 5+: spawn an offset Spicy Peppercorn so players actively weave!
+            if (ctx.difficulty >= 5 && spawnIdx % 2 === 0) {
+              const px = sx > w * 0.5 ? Math.max(w * 0.18, sx - w * 0.32) : Math.min(w * 0.82, sx + w * 0.32);
+              peppers.push({ x: px, y: h * 0.1, vy: h * pCfg.scoopSpeedFrac * 1.05 });
+            }
             spawnT = pCfg.spawnInterval;
           }
           const catchY = h * 0.64;
+          for (let i = peppers.length - 1; i >= 0; i--) {
+            const pp = peppers[i];
+            pp.y += pp.vy * dt;
+            if (Math.abs(pp.y - catchY) < 34 && Math.abs(pp.x - bowlX) < 52) {
+              peppers.splice(i, 1);
+              caught = Math.max(0, caught - 1);
+              bowlSpring.impulse(-8);
+              ctx.sound.sneeze();
+              ctx.juice.punch(0, 12, 0.08, 12);
+              ctx.juice.burst(bowlX, catchY, { count: 14, shape: 'star', colors: [ctx.palette.magenta, '#FF6B35'], speed: 240, size: 11 });
+              ctx.juice.popWord('SPICY!! 🌶️ -1', bowlX, catchY - 40, ctx.palette.magenta, 26);
+              ctx.progress(overallPct());
+            } else if (pp.y > h + 40) {
+              peppers.splice(i, 1);
+            }
+          }
           for (let i = falling.length - 1; i >= 0; i--) {
             const f = falling[i];
             f.y += f.vy * dt;
             if (Math.abs(f.y - catchY) < 42 && Math.abs(f.x - bowlX) < 76) {
               falling.splice(i, 1);
-              caught++;
+              caught = Math.min(scoopGoal, caught + (f.golden ? 2 : 1));
+              bowlSpring.impulse(f.golden ? 11 : 7);
               ctx.sound.combo(caught * 2);
-              ctx.juice.burst(bowlX, catchY, { count: 12, shape: 'star', colors: [f.color, ctx.palette.yellow], speed: 230, size: 11 });
-              ctx.juice.popWord('SCOOP!!', bowlX, catchY - 40, f.color, 26);
+              ctx.juice.burst(bowlX, catchY, { count: f.golden ? 18 : 12, shape: 'star', colors: [f.color, ctx.palette.yellow, '#FFFFFF'], speed: 250, size: 11 });
+              ctx.juice.popWord(f.golden ? 'GOLDEN +2!! 🌟' : 'SCOOP!!', bowlX, catchY - 40, f.golden ? ctx.palette.yellow : f.color, f.golden ? 28 : 25);
               ctx.progress(overallPct());
               if (caught >= scoopGoal) {
                 phase = 2;
                 falling.length = 0;
+                peppers.length = 0;
                 ctx.sound.sneeze();
                 ctx.juice.mangaFlash(2, ctx.palette.magenta);
                 ctx.juice.popWord('PHASE 2: PLUG PEPPER!', w * 0.5, h * 0.36, ctx.palette.yellow, 30);
@@ -150,6 +184,12 @@ export const bossSneezeZilla = {
               falling.splice(i, 1);
             }
           }
+        } else if (phase === 2) {
+          // Sneeze pressure pushes the cork back gently if player hesitates at LVL 6+!
+          if (ctx.difficulty >= 6 && plugProgress > 0.25 && plugProgress < plugGoal) {
+            plugProgress = Math.max(0.25, plugProgress - dt * 0.55);
+            plugs = Math.floor(plugProgress);
+          }
         } else if (phase === 3) {
           cherryPhase += pCfg.cherrySpeed * dt;
           if (cherryDrop) {
@@ -157,15 +197,18 @@ export const bossSneezeZilla = {
             cherryDrop.y += cherryDrop.vy * dt;
             const { cherryTargetY } = getP3Layout(h);
             if (cherryDrop.y >= cherryTargetY) {
-              if (Math.abs(cherryDrop.x - w * 0.5) < 72) {
+              const dist = Math.abs(cherryDrop.x - w * 0.5);
+              if (dist < 72) {
                 cherryDrop.y = cherryTargetY;
+                perfectCherry = dist < 26;
                 done = true;
                 won = true;
                 ctx.sound.airhorn();
-                ctx.juice.mangaFlash(4, ctx.palette.yellow);
-                ctx.juice.popWord('SUNDAE SUPREME!!', w * 0.5, h * 0.44, ctx.palette.mint, 38);
+                ctx.juice.mangaFlash(4, perfectCherry ? ctx.palette.mint : ctx.palette.yellow);
+                ctx.juice.burst(w * 0.5, cherryTargetY, { count: 28, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.magenta, ctx.palette.cyan, ctx.palette.mint], speed: 340, size: 13 });
+                ctx.juice.popWord(perfectCherry ? 'BULLSEYE SUNDAE!! 🌟' : 'SUNDAE SUPREME!!', w * 0.5, h * 0.44, ctx.palette.mint, 36);
                 ctx.progress(100);
-                ctx.complete(true, 220);
+                ctx.complete(true, perfectCherry ? 250 : 220);
               } else {
                 // Bounce cherry back up so player gets another quick try if time permits!
                 cherryDrop = null;
@@ -199,22 +242,39 @@ export const bossSneezeZilla = {
         ctx.scenes.drawCelText(g, `SNEEZE-ZILLA • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
 
         if (phase === 1) {
-          for (const f of falling) {
-            g.fillStyle = f.color;
+          for (const pp of peppers) {
+            g.save();
+            g.fillStyle = '#FF2E54';
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 4;
             g.beginPath();
-            g.arc(f.x, f.y, 26, 0, Math.PI * 2);
+            g.arc(pp.x, pp.y, 20, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(g, '🌶️', pp.x, pp.y + 1, 18, ctx.palette.yellow);
+            g.restore();
+          }
+          for (const f of falling) {
+            g.fillStyle = f.color;
+            g.strokeStyle = f.golden ? ctx.palette.magenta : ctx.palette.ink;
+            g.lineWidth = f.golden ? 5 : 4;
+            g.beginPath();
+            g.arc(f.x, f.y, f.golden ? 29 : 26, 0, Math.PI * 2);
             g.fill();
             g.stroke();
             g.fillStyle = 'rgba(255,255,255,0.45)';
             g.beginPath();
             g.arc(f.x - 8, f.y - 8, 7, 0, Math.PI * 2);
             g.fill();
+            if (f.golden) ctx.scenes.drawCelText(g, '×2', f.x, f.y + 2, 15, ctx.palette.ink);
           }
           ctx.drawPuppet(g, 'shiba', 'hyped', bowlX, h * 0.81, Math.min(116, w * 0.26), { armWave: t * 12 });
           // Golden Sundae Bowl held cleanly above Banzai's head + caught pyramid scoops
           const bowlY = h * 0.64;
+          const bs = bowlSpring.v;
+          g.save();
+          g.translate(bowlX, bowlY);
+          g.scale(1 + (bs - 1) * 0.14, 1 - (bs - 1) * 0.12);
           const pyramidSlots = [
             [-24, -10], [0, -12], [24, -10],
             [-13, -32], [13, -32],
@@ -226,7 +286,7 @@ export const bossSneezeZilla = {
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 4;
             g.beginPath();
-            g.arc(bowlX + ox, bowlY + oy, 19, 0, Math.PI * 2);
+            g.arc(ox, oy, 19, 0, Math.PI * 2);
             g.fill();
             g.stroke();
           }
@@ -234,16 +294,25 @@ export const bossSneezeZilla = {
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
           g.beginPath();
-          g.arc(bowlX, bowlY, 54, 0, Math.PI);
+          g.arc(0, 0, 54, 0, Math.PI);
           g.closePath();
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, `PHASE 1: CATCH SCOOPS (${caught}/${scoopGoal})`, w * 0.5, h * 0.93, 16, ctx.palette.ink);
+          g.restore();
+          ctx.scenes.drawCelText(
+            g,
+            ctx.difficulty >= 5 ? `CATCH SCOOPS (${caught}/${scoopGoal}) • DODGE 🌶️!` : `PHASE 1: CATCH SCOOPS (${caught}/${scoopGoal})`,
+            w * 0.5,
+            h * 0.93,
+            15,
+            ctx.palette.ink
+          );
         } else if (phase === 2) {
           // Alfonso holding back a colossal sneeze on left!
-          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.2, h * 0.56, Math.min(134, w * 0.3), {
+          const sneezeSwell = 1 + (1 - Math.min(1, plugs / plugGoal)) * 0.16;
+          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.2, h * 0.56, Math.min(134, w * 0.3) * sneezeSwell, {
             rot: Math.sin(t * 34) * 0.08,
-            speech: 'AH-CHOOO!!',
+            speech: ctx.difficulty >= 6 ? 'HOLDING IT!!' : 'AH-CHOOO!!',
             speechSide: 'right',
           });
           // Giant shaking Pepper Shaker + Cork sliding into nozzle!
@@ -261,7 +330,7 @@ export const bossSneezeZilla = {
           );
 
           // Cork sliding smoothly downward into the shaker cap as plugs progress!
-          const plugRatio = Math.min(1, plugs / plugGoal);
+          const plugRatio = Math.min(1, plugProgress / plugGoal);
           const corkStartY = shakerY - 146;
           const corkEndY = shakerY - 82;
           const corkY = corkStartY + (corkEndY - corkStartY) * plugRatio + (1 - ss) * 14;

@@ -39,6 +39,8 @@ export const bossOctoWash = {
       ny: 0.24 + Math.floor(i / 4) * 0.22 + ((i * 13) % 10 - 5) * 0.008,
       r: 44 + (i % 3) * 7,
       popped: false,
+      golden: i === Math.floor(pCfg.sudsCount / 2),
+      inkBlob: pCfg.twist >= 1 && i === pCfg.sudsCount - 2,
     }));
     let sudsLeft = suds.length;
 
@@ -46,6 +48,7 @@ export const bossOctoWash = {
       id: i,
       ang: -2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2,
       freed: false,
+      golden: i === Math.floor(pCfg.tentCount / 2),
       tx: ctx.w * 0.5 + Math.cos(-2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2) * 140,
       ty: ctx.h * 0.52 + Math.sin(-2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2) * 140,
     }));
@@ -53,6 +56,9 @@ export const bossOctoWash = {
 
     let smashes = 0;
     const smashGoal = pCfg.smashGoal;
+    let critPhase = 0;
+    let inkFlash = 0;
+    const flyingSocks = [];
     const bossSpring = ctx.spring(1, 320, 11);
     const btnSpring = ctx.spring(1, 360, 10);
 
@@ -61,6 +67,20 @@ export const bossOctoWash = {
       const p2 = ((tentacles.length - tentLeft) / tentacles.length) * 33;
       const p3 = (smashes / smashGoal) * 34;
       return Math.min(100, Math.round(p1 + p2 + p3));
+    }
+
+    function spawnFlyingSock(x, y) {
+      const cols = [ctx.palette.yellow, ctx.palette.magenta, ctx.palette.cyan, ctx.palette.mint];
+      const ang = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
+      const spd = 220 + Math.random() * 210;
+      flyingSocks.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 90,
+        rot: Math.random() * 6,
+        vrot: (Math.random() - 0.5) * 14,
+        color: cols[flyingSocks.length % cols.length],
+      });
     }
 
     function scrubAt(x, y) {
@@ -72,9 +92,27 @@ export const bossOctoWash = {
         if (Math.hypot(x - sx, y - sy) < s.r + 28) {
           s.popped = true;
           sudsLeft--;
-          ctx.sound.pop(1.0 + (suds.length - sudsLeft) * 0.08);
-          ctx.juice.burst(sx, sy, { count: 8, shape: 'bubble', colors: [ctx.palette.cyan, '#FFFFFF'], speed: 220, size: 11 });
-          ctx.juice.popWord('POP!', sx, sy - 10, ctx.palette.cyan, 22);
+          if (s.golden) {
+            ctx.sound.combo(5);
+            ctx.juice.burst(sx, sy, { count: 16, shape: 'star', colors: [ctx.palette.yellow, '#FFFFFF', ctx.palette.cyan], speed: 290, size: 13 });
+            ctx.juice.popWord('MEGA FOAM!! ✨', sx, sy - 14, ctx.palette.yellow, 26);
+            // Chain-pop 1 nearest unpopped sud for a juicy detergent burst!
+            const nearby = suds.find((o) => !o.popped);
+            if (nearby) {
+              nearby.popped = true;
+              sudsLeft--;
+              ctx.juice.burst(nearby.nx * ctx.w, nearby.ny * ctx.h, { count: 10, shape: 'bubble', colors: [ctx.palette.yellow, '#FFFFFF'], speed: 230, size: 10 });
+            }
+          } else if (s.inkBlob) {
+            inkFlash = 0.35;
+            ctx.sound.bonk();
+            ctx.juice.burst(sx, sy, { count: 14, shape: 'bubble', colors: ['#2A1645', ctx.palette.magenta], speed: 240, size: 12 });
+            ctx.juice.popWord('INK SPLAT!! 🐙', sx, sy - 10, ctx.palette.magenta, 24);
+          } else {
+            ctx.sound.pop(1.0 + (suds.length - sudsLeft) * 0.08);
+            ctx.juice.burst(sx, sy, { count: 8, shape: 'bubble', colors: [ctx.palette.cyan, '#FFFFFF'], speed: 220, size: 11 });
+            ctx.juice.popWord('POP!', sx, sy - 10, ctx.palette.cyan, 22);
+          }
           ctx.progress(overallPct());
           if (sudsLeft <= 0) {
             phase = 2;
@@ -93,12 +131,23 @@ export const bossOctoWash = {
         if (Math.hypot(x - ten.tx, y - ten.ty) < 76) {
           ten.freed = true;
           tentLeft--;
-          bossSpring.impulse(8);
+          bossSpring.impulse(ten.golden ? 12 : 8);
           ctx.sound.yank();
-          ctx.juice.hitstop(0.05);
+          ctx.juice.hitstop(ten.golden ? 0.065 : 0.05);
           ctx.juice.punch(Math.cos(ten.ang) * 14, Math.sin(ten.ang) * 14, 0.07, 12);
-          ctx.juice.burst(ten.tx, ten.ty, { count: 16, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow, ctx.palette.cyan], speed: 290, size: 12 });
-          ctx.juice.popWord('YOINK!!', ten.tx, ten.ty - 14, ctx.palette.yellow, 30);
+          ctx.juice.burst(ten.tx, ten.ty, { count: ten.golden ? 22 : 16, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow, ctx.palette.cyan], speed: 300, size: 12 });
+          spawnFlyingSock(ten.tx, ten.ty);
+          if (ten.golden) {
+            const extra = tentacles.find((o) => !o.freed);
+            if (extra) {
+              extra.freed = true;
+              tentLeft--;
+              ctx.juice.burst(extra.tx, extra.ty, { count: 14, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.cyan], speed: 260, size: 11 });
+            }
+            ctx.juice.popWord('DOUBLE YOINK!! ⚡', ten.tx, ten.ty - 14, ctx.palette.yellow, 30);
+          } else {
+            ctx.juice.popWord('YOINK!!', ten.tx, ten.ty - 14, ctx.palette.yellow, 30);
+          }
           ctx.progress(overallPct());
           if (tentLeft <= 0) {
             phase = 3;
@@ -113,22 +162,33 @@ export const bossOctoWash = {
 
     function smashStop() {
       if (phase !== 3 || done) return;
-      smashes++;
-      bossSpring.impulse(10);
-      btnSpring.impulse(14);
+      const isCrit = Math.sin(critPhase) > 0.72;
+      const gain = isCrit ? 2 : 1;
+      smashes = Math.min(smashGoal, smashes + gain);
+      bossSpring.impulse(isCrit ? 14 : 10);
+      btnSpring.impulse(isCrit ? 18 : 14);
       ctx.sound.slap();
-      ctx.juice.hitstop(0.045);
-      ctx.juice.punch(0, 14, 0.09, 14);
-      ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.72, { count: 14, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.magenta, ctx.palette.cyan], speed: 320, size: 13 });
-      ctx.juice.popWord(smashes >= smashGoal ? 'KO!!' : `SMASH ${smashes}/${smashGoal}!`, ctx.w * 0.5 + (Math.random() - 0.5) * 90, ctx.h * 0.56, ctx.palette.yellow, 30);
+      if (isCrit) ctx.sound.combo(6);
+      ctx.juice.hitstop(isCrit ? 0.06 : 0.04);
+      ctx.juice.punch(0, isCrit ? 18 : 14, 0.09, isCrit ? 16 : 12);
+      ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.72, { count: isCrit ? 20 : 14, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.magenta, ctx.palette.cyan], speed: 340, size: 13 });
+      spawnFlyingSock(ctx.w * 0.5, ctx.h * 0.5);
+      ctx.juice.popWord(
+        smashes >= smashGoal ? 'KO!! 💥' : isCrit ? 'CRIT ×2!! ⚡' : `SMASH ${smashes}/${smashGoal}!`,
+        ctx.w * 0.5 + (Math.random() - 0.5) * 90,
+        ctx.h * 0.56,
+        isCrit ? ctx.palette.mint : ctx.palette.yellow,
+        isCrit ? 34 : 28
+      );
       ctx.progress(overallPct());
 
       if (smashes >= smashGoal) {
         done = true;
         won = true;
+        for (let k = 0; k < 6; k++) spawnFlyingSock(ctx.w * 0.5, ctx.h * 0.48);
         ctx.sound.airhorn();
         ctx.juice.mangaFlash(4, ctx.palette.mint);
-        ctx.juice.popWord('WASHED OUT!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.mint, 42);
+        ctx.juice.popWord('WASHED OUT!! 🧦', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.mint, 40);
         ctx.complete(true, 220);
       }
     }
@@ -161,6 +221,14 @@ export const bossOctoWash = {
       update(dt) {
         bossSpring.step(dt);
         btnSpring.step(dt);
+        critPhase += dt * 6.2;
+        if (inkFlash > 0) inkFlash = Math.max(0, inkFlash - dt);
+        for (const sk of flyingSocks) {
+          sk.vy += 680 * dt;
+          sk.x += sk.vx * dt;
+          sk.y += sk.vy * dt;
+          sk.rot += sk.vrot * dt;
+        }
       },
       render(g, w, h, t) {
         ctx.w = w;
@@ -356,47 +424,54 @@ export const bossOctoWash = {
             g.moveTo(sx, sy);
             g.lineTo(ten.tx, ten.ty);
             g.stroke();
-            g.strokeStyle = '#FF4757';
+            g.strokeStyle = ten.golden ? ctx.palette.yellow : '#FF4757';
             g.lineWidth = 20;
             g.stroke();
             // Target yank halo
-            g.strokeStyle = ctx.palette.yellow;
-            g.lineWidth = 4;
+            g.strokeStyle = ten.golden ? ctx.palette.mint : ctx.palette.yellow;
+            g.lineWidth = ten.golden ? 5 : 4;
             g.beginPath();
             g.arc(ten.tx, ten.ty, 26 + Math.sin(t * 12) * 4, 0, Math.PI * 2);
             g.stroke();
-            ctx.scenes.drawCelText(g, 'TAP!', ten.tx, ten.ty, 13, ctx.palette.yellow);
+            ctx.scenes.drawCelText(g, ten.golden ? '×2⚡' : 'TAP!', ten.tx, ten.ty, 13, ten.golden ? ctx.palette.ink : ctx.palette.yellow);
             g.restore();
           }
-          ctx.scenes.drawCelText(g, `TAP / SWIPE ALL ${tentacles.length} TENTACLES! (${tentLeft} LEFT)`, w * 0.5, h * 0.91, 16, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, `TAP / SWIPE TENTACLES! GOLD = ×2! (${tentLeft} LEFT)`, w * 0.5, h * 0.91, 15, ctx.palette.yellow);
         }
 
-        // Phase 1: Giant Soapy Foam Suds covering the screen!
+        // Phase 1: Giant Soapy Foam Suds (plus Golden Chain-Pop & Ink Splat bubbles!)
         if (phase === 1) {
           for (const s of suds) {
             if (s.popped) continue;
             const sx = s.nx * w;
             const sy = s.ny * h;
             g.save();
-            g.fillStyle = 'rgba(235, 252, 255, 0.88)';
-            g.strokeStyle = ctx.palette.cyan;
-            g.lineWidth = 4;
+            g.fillStyle = s.golden
+              ? 'rgba(255, 232, 90, 0.92)'
+              : s.inkBlob
+              ? 'rgba(54, 24, 92, 0.92)'
+              : 'rgba(235, 252, 255, 0.88)';
+            g.strokeStyle = s.golden ? ctx.palette.ink : s.inkBlob ? ctx.palette.magenta : ctx.palette.cyan;
+            g.lineWidth = s.golden ? 5 : 4;
             g.beginPath();
             g.arc(sx, sy, s.r, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            g.fillStyle = '#FFFFFF';
+            g.fillStyle = s.inkBlob ? 'rgba(255,46,136,0.45)' : '#FFFFFF';
             g.beginPath();
             g.arc(sx - s.r * 0.3, sy - s.r * 0.3, s.r * 0.24, 0, Math.PI * 2);
             g.fill();
+            if (s.golden) ctx.scenes.drawCelText(g, '✨×2', sx, sy + 2, 16, ctx.palette.ink);
+            else if (s.inkBlob) ctx.scenes.drawCelText(g, '🐙', sx, sy + 2, 18, ctx.palette.cream);
             g.restore();
           }
           ctx.scenes.drawCelText(g, 'PHASE 1: SCRUB SOAP OFF LENS!', w * 0.5, h * 0.91, 17, ctx.palette.yellow);
         }
 
-        // Phase 3: Giant Mashable EMERGENCY STOP Button with juicy squash!
+        // Phase 3: Giant Mashable EMERGENCY STOP Button with CRIT Overdrive pulse!
         if (phase === 3 && !done) {
-          ctx.scenes.drawSpeedlines(g, w, h, 0.25, ctx.palette.yellow);
+          const isCritNow = Math.sin(critPhase) > 0.72;
+          ctx.scenes.drawSpeedlines(g, w, h, isCritNow ? 0.36 : 0.22, isCritNow ? ctx.palette.mint : ctx.palette.yellow);
           const btnW = Math.min(284, w - 40);
           const btnH = 74;
           const bS = btnSpring.v;
@@ -409,11 +484,18 @@ export const bossOctoWash = {
           g.save();
           g.translate(bcx, bcy);
           g.scale(squashX, squashY);
+          if (isCritNow) {
+            g.strokeStyle = ctx.palette.mint;
+            g.lineWidth = 6;
+            g.beginPath();
+            g.roundRect(-btnW / 2 - 8, -btnH / 2 - 8, btnW + 16, btnH + 16, 24);
+            g.stroke();
+          }
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
           g.roundRect(-btnW / 2 + 5, -btnH / 2 + Math.max(2, 7 - pressDrop * 0.5), btnW, btnH, 18);
           g.fill();
-          g.fillStyle = ctx.palette.yellow;
+          g.fillStyle = isCritNow ? ctx.palette.mint : ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 5;
           g.beginPath();
@@ -425,7 +507,35 @@ export const bossOctoWash = {
           g.beginPath();
           g.roundRect(-btnW / 2 + 12, -btnH / 2 + 7, btnW - 24, 14, 7);
           g.fill();
-          ctx.scenes.drawCelText(g, `🛑 SMASH STOP! (${smashes}/${smashGoal})`, 0, 3, 20, ctx.palette.ink);
+          ctx.scenes.drawCelText(g, isCritNow ? `⚡ CRIT ×2!! (${smashes}/${smashGoal})` : `🛑 SMASH STOP! (${smashes}/${smashGoal})`, 0, 3, 19, ctx.palette.ink);
+          g.restore();
+        }
+
+        // Flying cartoon laundry socks erupting from the washer!
+        for (const sk of flyingSocks) {
+          g.save();
+          g.translate(sk.x, sk.y);
+          g.rotate(sk.rot);
+          g.fillStyle = sk.color;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.roundRect(-9, -16, 18, 26, 6);
+          g.roundRect(-9, 2, 26, 13, 6);
+          g.fill();
+          g.stroke();
+          g.restore();
+        }
+
+        // Brief comedic ink splatter flash when hitting an ink-blob bubble!
+        if (inkFlash > 0) {
+          g.save();
+          g.globalAlpha = Math.min(0.45, inkFlash * 1.2);
+          g.fillStyle = '#2A1645';
+          g.beginPath();
+          g.arc(w * 0.2, h * 0.25, 42, 0, Math.PI * 2);
+          g.arc(w * 0.82, h * 0.32, 34, 0, Math.PI * 2);
+          g.fill();
           g.restore();
         }
       },

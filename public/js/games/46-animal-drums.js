@@ -35,12 +35,15 @@ export const animalDrums = {
     const p = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
     let hits = 0;
+    let streak = 0;
+    let sinceLastHit = 1;
     let litIdx = Math.floor(rng() * 4);
     let isRepeat = false;
     let stunT = 0;
     let wrongIdx = -1;
     let done = false;
     let won = false;
+    let snappedStick = null;
     const springs = DRUMS.map(() => ctx.spring(1, 360, 12));
     const stickHitT = [0, 0, 0, 0];
 
@@ -58,11 +61,21 @@ export const animalDrums = {
       springs[idx].impulse(10);
       stickHitT[idx] = 0.22;
       if (idx === litIdx) {
+        const fastFill = hits > 0 && sinceLastHit < 0.36;
+        sinceLastHit = 0;
         hits++;
+        streak++;
         ctx.sound.drumPad(idx);
         const pos = getDrumPos(idx, ctx.w, ctx.h);
-        ctx.juice.burst(pos.x, pos.y, { count: 12, shape: 'note', colors: [DRUMS[idx].color, '#FFFFFF'], speed: 240, size: 12 });
-        ctx.juice.popWord(DRUMS[idx].label + '!!', pos.x, pos.y - 40, DRUMS[idx].color, 26);
+        ctx.juice.hitstop(streak >= 4 ? 0.03 : 0.02);
+        ctx.juice.burst(pos.x, pos.y, { count: streak >= 4 ? 18 : 12, shape: 'note', colors: [DRUMS[idx].color, ctx.palette.yellow, '#FFFFFF'], speed: 250, size: 12 });
+        ctx.juice.popWord(
+          streak >= 5 ? `🔥 FEVER ×${streak}!!` : fastFill ? 'SPEED FILL!! ⚡' : DRUMS[idx].label + '!!',
+          pos.x,
+          pos.y - 40,
+          streak >= 5 ? ctx.palette.yellow : DRUMS[idx].color,
+          streak >= 5 ? 28 : 25
+        );
         ctx.progress((hits / p.goal) * 100);
         if (hits >= p.goal) {
           done = true;
@@ -70,8 +83,8 @@ export const animalDrums = {
           isRepeat = false;
           ctx.sound.gong();
           ctx.juice.mangaFlash(3, ctx.palette.yellow);
-          ctx.juice.popWord('DRUM GOD!! 🥁', ctx.w * 0.5, ctx.h * 0.42, ctx.palette.yellow, 38);
-          ctx.complete(true, 145);
+          ctx.juice.popWord('DRUM GOD!! 🥁🔥', ctx.w * 0.5, ctx.h * 0.42, ctx.palette.yellow, 38);
+          ctx.complete(true, streak >= p.goal ? 160 : 145);
         } else {
           let next = Math.floor(rng() * 4);
           if (p.twist >= 2 && rng() < 0.34) {
@@ -83,16 +96,19 @@ export const animalDrums = {
           litIdx = next;
         }
       } else {
+        streak = 0;
         stunT = 0.22;
         wrongIdx = idx;
+        const pos = getDrumPos(idx, ctx.w, ctx.h);
+        snappedStick = { x: pos.x, y: pos.y, vx: (idx < 2 ? -1 : 1) * 180, vy: -320, rot: 0, vrot: 16 };
         ctx.sound.bonk();
         ctx.juice.punch(8, 6, 0.05, 9);
-        ctx.juice.popWord('WRONG DRUM!', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.magenta, 25);
+        ctx.juice.popWord('STICK SNAP!! 🥁', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.magenta, 25);
       }
     }
 
     return {
-      _debugState: () => ({ litIdx, isRepeat, stunT, drums: DRUMS.map((_, i) => getDrumPos(i, ctx.w, ctx.h)), hits, goal: p.goal, done, won }),
+      _debugState: () => ({ litIdx, isRepeat, stunT, streak, drums: DRUMS.map((_, i) => getDrumPos(i, ctx.w, ctx.h)), hits, goal: p.goal, done, won }),
       onPointerDown(x, y) {
         if (done || stunT > 0) return;
         let bestIdx = -1;
@@ -112,9 +128,17 @@ export const animalDrums = {
         if (code in map) hitDrum(map[code]);
       },
       update(dt) {
+        sinceLastHit += dt;
         for (const sp of springs) sp.step(dt);
         for (let i = 0; i < 4; i++) {
           if (stickHitT[i] > 0) stickHitT[i] = Math.max(0, stickHitT[i] - dt);
+        }
+        if (snappedStick) {
+          snappedStick.vy += 880 * dt;
+          snappedStick.x += snappedStick.vx * dt;
+          snappedStick.y += snappedStick.vy * dt;
+          snappedStick.rot += snappedStick.vrot * dt;
+          if (snappedStick.y > (ctx.h || 600) + 60) snappedStick = null;
         }
         if (stunT > 0) {
           stunT = Math.max(0, stunT - dt);
@@ -125,24 +149,42 @@ export const animalDrums = {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawOrchestraPit(g, w, h, t);
+        if (streak >= 4 || won) {
+          ctx.scenes.drawSpeedlines(g, w, h, won ? 0.24 : 0.16, ctx.palette.yellow);
+        }
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'ENCORE SOLO!!' : stunT > 0 ? 'STUNNED! WATCH THE BEAT!' : `SMASH LIT DRUM: ${hits} / ${p.goal}`,
+          won ? 'ENCORE SOLO!! 🔥' : stunT > 0 ? 'STUNNED! WATCH THE BEAT!' : streak >= 4 ? `🔥 FEVER SOLO ×${streak} (${hits}/${p.goal})` : `SMASH LIT DRUM: ${hits} / ${p.goal}`,
           w * 0.5,
           28,
-          won ? ctx.palette.mint : stunT > 0 ? ctx.palette.magenta : ctx.palette.yellow,
+          won ? ctx.palette.mint : stunT > 0 ? ctx.palette.magenta : streak >= 4 ? ctx.palette.cyan : ctx.palette.yellow,
           stunT > 0 ? ctx.palette.cream : ctx.palette.ink,
           14
         );
 
         // Wild Shiba Banzai thrashing behind the drum kit!
-        ctx.drawPuppet(g, 'shiba', won ? 'hyped' : stunT > 0 ? 'shocked' : 'panic', w * 0.5, h * 0.35, Math.min(136, w * 0.29), {
+        ctx.drawPuppet(g, 'shiba', won || streak >= 4 ? 'hyped' : stunT > 0 ? 'shocked' : 'panic', w * 0.5, h * 0.35, Math.min(136, w * 0.29), {
           sticker: true,
-          armWave: t * (won ? 20 : 28),
+          armWave: t * (won || streak >= 4 ? 32 : 24),
           bob: Math.abs(Math.sin(t * 16)) * -10,
           rot: stunT > 0 ? Math.sin(t * 55) * 0.14 : 0,
         });
+
+        // Snapped drumstick flying comically on miss!
+        if (snappedStick) {
+          g.save();
+          g.translate(snappedStick.x, snappedStick.y);
+          g.rotate(snappedStick.rot);
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 9;
+          g.lineCap = 'round';
+          g.beginPath(); g.moveTo(-18, 0); g.lineTo(18, 0); g.stroke();
+          g.strokeStyle = '#F7C97E';
+          g.lineWidth = 4.5;
+          g.stroke();
+          g.restore();
+        }
 
         for (let i = 0; i < 4; i++) {
           const pos = getDrumPos(i, w, h);

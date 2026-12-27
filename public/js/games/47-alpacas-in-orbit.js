@@ -38,6 +38,8 @@ export const alpacasInOrbit = {
     let done = false;
     let won = false;
     let hit = false;
+    let grazes = 0;
+    let crashSpin = 0;
     const hazards = [];
 
     function laneYFrac(l) { return 0.28 + l * 0.24; }
@@ -52,7 +54,7 @@ export const alpacasInOrbit = {
     }
 
     return {
-      _debugState: () => ({ lane, shipYFrac, hazards, elapsed, goalSec, done, won }),
+      _debugState: () => ({ lane, shipYFrac, hazards, grazes, elapsed, goalSec, done, won }),
       onPointerDown(_x, y) { setLaneFromY(y, ctx.h); },
       onPointerMove(_x, y, _dx, _dy, down) { if (down) setLaneFromY(y, ctx.h); },
       onKeyDown(code) {
@@ -61,6 +63,10 @@ export const alpacasInOrbit = {
         if ((code === 'ArrowDown' || code === 'KeyS') && lane < 2) { lane++; ctx.sound.pop(1.1); }
       },
       update(dt) {
+        if (hit) {
+          crashSpin += dt * 11;
+          return;
+        }
         if (done) return;
         elapsed += dt;
         ctx.progress(Math.min(98, (elapsed / goalSec) * 100));
@@ -77,6 +83,7 @@ export const alpacasInOrbit = {
               xFrac: 1.08,
               speedMult: turbo ? 1.18 : 1.0,
               turbo,
+              grazed: false,
               prop: i % 2 === 0 ? 'rubberChicken' : 'tomato',
             });
           }
@@ -92,10 +99,21 @@ export const alpacasInOrbit = {
             done = true;
             hit = true;
             ctx.sound.cannon();
+            ctx.juice.hitstop(0.06);
+            ctx.juice.punch(12, 10, 0.1, 14);
             ctx.juice.mangaFlash(2, ctx.palette.magenta);
+            ctx.juice.burst(ctx.w * 0.22, ctx.h * shipYFrac, { count: 24, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow, ctx.palette.tangerine], speed: 320, size: 12 });
             ctx.juice.popWord('HULL BREACH!! 🚀', ctx.w * 0.3, ctx.h * shipYFrac, ctx.palette.magenta, 32);
             ctx.complete(false, 0);
             return;
+          }
+          // Reward near-miss adjacent-lane GRAZE sparks!
+          if (!hz.grazed && hz.xFrac < 0.19 && Math.abs(hz.lane - lane) === 1) {
+            hz.grazed = true;
+            grazes++;
+            ctx.sound.combo(Math.min(8, grazes * 2));
+            ctx.juice.burst(ctx.w * 0.22, ctx.h * shipYFrac, { count: 10, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow], speed: 210, size: 9 });
+            ctx.juice.popWord('GRAZE!! ✨', ctx.w * 0.28, ctx.h * shipYFrac - 34, ctx.palette.cyan, 22);
           }
           if (hz.xFrac < -0.1) hazards.splice(i, 1);
         }
@@ -105,8 +123,8 @@ export const alpacasInOrbit = {
           won = true;
           ctx.sound.trumpetFanfare();
           ctx.juice.mangaFlash(3, ctx.palette.cyan);
-          ctx.juice.popWord('DOCKED AT CH 88!!', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.mint, 34);
-          ctx.complete(true, 145);
+          ctx.juice.popWord('DOCKED AT CH 88!! 🛸', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.mint, 34);
+          ctx.complete(true, grazes >= 2 ? 160 : 145);
         }
       },
       render(g, w, h, t) {
@@ -201,11 +219,26 @@ export const alpacasInOrbit = {
           g.restore();
         }
 
+        // Approaching glowing CH 88 Docking Airlock Ring during final 1.0s!
+        if (elapsed > goalSec - 1.0 && !hit) {
+          const dockT = Math.min(1, (elapsed - (goalSec - 1.0)) / 1.0);
+          const gateX = w * (1.12 - dockT * 0.22);
+          g.save();
+          g.strokeStyle = ctx.palette.mint;
+          g.lineWidth = 8;
+          g.beginPath();
+          g.ellipse(gateX, h * 0.52, 26, h * 0.34, 0, 0, Math.PI * 2);
+          g.stroke();
+          ctx.scenes.drawCelText(g, 'CH 88 DOCK', gateX, h * 0.14, 13, ctx.palette.mint);
+          g.restore();
+        }
+
         // Chrome Channel 88 Starship with Captain Alfonso!
-        const tilt = (laneYFrac(lane) - shipYFrac) * 0.9 + Math.sin(t * 9) * 0.04;
+        const tilt = hit ? crashSpin : (laneYFrac(lane) - shipYFrac) * 0.9 + Math.sin(t * 9) * 0.04;
         ctx.drawProp(g, 'starship', shipX, sy, 122 * shipScale, 82 * shipScale, tilt);
         ctx.drawPuppet(g, 'alpaca', hit ? 'shocked' : won ? 'hyped' : 'smug', shipX, sy - 24 * shipScale, 52 * shipScale, {
           sticker: true,
+          rot: hit ? -crashSpin * 0.7 : 0,
         });
 
         // Space Chickens & Asteroid Tomatoes + Right-Edge Danger Warnings!

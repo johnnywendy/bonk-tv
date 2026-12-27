@@ -37,6 +37,7 @@ export const laserLimbo = {
     let done = false;
     let won = false;
     let zapped = false;
+    let stanceAge = 0;
     let tapFlash = { zone: null, t: 0 };
     const camoSpring = ctx.spring(1, 320, 12);
 
@@ -47,6 +48,7 @@ export const laserLimbo = {
     function doStance(next) {
       if (done) return;
       stance = next;
+      stanceAge = 0;
       stanceTimer = pCfg.stanceDur;
       tapFlash = { zone: next, t: 0.22 };
       camoSpring.impulse(next === 'jump' ? 8 : -7);
@@ -64,6 +66,7 @@ export const laserLimbo = {
       },
       update(dt, _t, w) {
         camoSpring.step(dt);
+        stanceAge += dt;
         if (tapFlash.t > 0) tapFlash.t = Math.max(0, tapFlash.t - dt);
         if (stanceTimer > 0) {
           stanceTimer -= dt;
@@ -93,8 +96,10 @@ export const laserLimbo = {
               done = true;
               zapped = true;
               ctx.sound.bonk();
+              ctx.juice.hitstop(0.06);
               ctx.juice.mangaFlash(2, ctx.palette.magenta);
               ctx.juice.punch(-12, 8, 0.1, 18);
+              ctx.juice.burst(heroX, ctx.h * 0.58, { count: 22, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow, '#FFFFFF'], speed: 300, size: 12 });
               ctx.juice.popWord('ZAPPED!! ⚡', heroX, ctx.h * 0.5, ctx.palette.magenta, 38);
               ctx.complete(false, 0);
               return;
@@ -104,13 +109,15 @@ export const laserLimbo = {
           if (!lz.passed && lz.x < heroX - clearOff) {
             lz.passed = true;
             cleared++;
-            ctx.sound.combo(cleared * 2);
+            const clutch = stanceAge < 0.22;
+            ctx.sound.combo(cleared * 2 + (clutch ? 2 : 0));
+            ctx.juice.burst(heroX, ctx.h * 0.62, { count: clutch ? 14 : 8, shape: 'star', colors: [lz.type === 'low' ? '#1DE9E9' : '#FF2E88', ctx.palette.yellow], speed: 220, size: 10 });
             ctx.juice.popWord(
-              lz.type === 'low' ? 'HOP!!' : 'LIMBO!!',
+              clutch ? 'SPY CLUTCH!! ✨' : lz.type === 'low' ? 'HOP!!' : 'LIMBO!!',
               heroX,
               ctx.h * 0.42,
-              lz.type === 'low' ? '#1DE9E9' : '#FF2E88',
-              26
+              clutch ? ctx.palette.yellow : lz.type === 'low' ? '#1DE9E9' : '#FF2E88',
+              clutch ? 28 : 26
             );
             ctx.progress((cleared / goal) * 100);
             if (cleared >= goal) {
@@ -118,8 +125,9 @@ export const laserLimbo = {
               won = true;
               ctx.sound.airhorn();
               ctx.juice.mangaFlash(3, ctx.palette.mint);
-              ctx.juice.popWord('HEIST CLEAR!!', w * 0.5, ctx.h * 0.48, ctx.palette.mint, 38);
-              ctx.complete(true, 140);
+              ctx.juice.burst(w * 0.8, ctx.h * 0.6, { count: 26, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow, '#FFFFFF'], speed: 320, size: 13 });
+              ctx.juice.popWord('DIAMOND STOLEN!! 💎', w * 0.5, ctx.h * 0.48, ctx.palette.mint, 36);
+              ctx.complete(true, 150);
             }
           }
           if (lz.x < -70) lasers.splice(i, 1);
@@ -129,6 +137,14 @@ export const laserLimbo = {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawMuseumVault(g, w, h, t);
+
+        // Rotating red security siren flash on alarm trip!
+        if (zapped) {
+          g.save();
+          g.fillStyle = `rgba(255, 30, 86, ${(0.18 + Math.abs(Math.sin(t * 14)) * 0.22).toFixed(2)})`;
+          g.fillRect(0, 0, w, h);
+          g.restore();
+        }
 
         const divY = h * 0.54;
 
@@ -162,7 +178,7 @@ export const laserLimbo = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'DIAMOND SECURED!!' : zapped ? 'ALARM TRIPPED!!' : `DODGE LASERS: ${cleared} / ${goal}`,
+          won ? 'DIAMOND SECURED!! 💎' : zapped ? 'ALARM TRIPPED!! 🚨' : `DODGE LASERS: ${cleared} / ${goal}`,
           w * 0.5,
           30,
           won ? ctx.palette.mint : zapped ? ctx.palette.magenta : ctx.palette.yellow,
@@ -176,6 +192,29 @@ export const laserLimbo = {
         const cs = camoSpring.v;
         const sy = stance === 'duck' ? 0.58 : 1 - (cs - 1) * 0.08;
         const sx = stance === 'duck' ? 1.32 : 1 + (cs - 1) * 0.1;
+
+        // Vault Diamond Pedestal shining on the right edge as the heist goal!
+        const diaX = w * 0.88;
+        g.save();
+        g.fillStyle = '#3B2B5C';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(diaX - 22, floorY - 54, 44, 54, 8);
+        g.fill();
+        g.stroke();
+        if (!won) {
+          ctx.scenes.drawCelText(g, '💎', diaX, floorY - 72 + Math.sin(t * 7) * 5, 28, ctx.palette.cyan);
+        }
+        g.restore();
+
+        // Camo spy afterimage shimmer during jump/duck
+        if (stance !== 'run' && !zapped) {
+          g.save();
+          g.globalAlpha = 0.26;
+          ctx.drawPuppet(g, 'chameleon', 'smug', heroX - 18, heroY + 4, Math.min(120, w * 0.27), { sx, sy });
+          g.restore();
+        }
 
         ctx.drawPuppet(g, 'chameleon', zapped ? 'shocked' : won ? 'hyped' : 'smug', heroX, heroY, Math.min(126, w * 0.28), {
           sx,

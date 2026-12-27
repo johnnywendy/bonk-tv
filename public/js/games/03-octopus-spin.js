@@ -51,11 +51,28 @@ export const octopusSpin = {
     let activeTentacle = null;
     let freedCount = 0;
     let done = false;
+    let surgeTimer = 1.45;
+    let surgeActive = 0;
+    const flyingSocks = [];
     const washerSpring = ctx.spring(1, 300, 12);
 
     function getPullNeeded(w, h, r) {
       const raw = Math.max(r + 76, Math.min(w, h) * 0.38);
       return Math.min(raw, w * 0.40);
+    }
+
+    function spawnSock(x, y) {
+      const cols = [ctx.palette.yellow, ctx.palette.magenta, ctx.palette.cyan, ctx.palette.mint];
+      const ang = -Math.PI * 0.9 + Math.random() * Math.PI * 0.8;
+      const spd = 210 + Math.random() * 180;
+      flyingSocks.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 80,
+        rot: Math.random() * 6,
+        vrot: (Math.random() - 0.5) * 14,
+        color: cols[flyingSocks.length % cols.length],
+      });
     }
 
     function releaseTentacle(ten, w, h) {
@@ -64,15 +81,16 @@ export const octopusSpin = {
       ten.grabbed = false;
       activeTentacle = null;
       freedCount++;
-      washerSpring.impulse(7);
+      washerSpring.impulse(8.5);
+      spawnSock(ten.tipX, ten.tipY);
       ctx.sound.yank();
       ctx.juice.hitstop(0.055);
       ctx.juice.punch(Math.cos(ten.curAng) * 14, Math.sin(ten.curAng) * 14, 0.08, 12);
       ctx.juice.burst(ten.tipX, ten.tipY, {
-        count: 16,
+        count: 18,
         shape: 'bubble',
         colors: [ctx.palette.cyan, '#FFFFFF', ctx.palette.magenta],
-        speed: 260,
+        speed: 270,
         size: 12,
       });
       ctx.juice.popWord(ctx.words.yank[freedCount % ctx.words.yank.length], ten.tipX, ten.tipY - 12, ctx.palette.cyan, 30);
@@ -80,15 +98,17 @@ export const octopusSpin = {
 
       if (freedCount >= count && !done) {
         done = true;
+        for (let k = 0; k < 6; k++) spawnSock(w * 0.5, h * 0.52);
         ctx.sound.boing();
         ctx.juice.mangaFlash(3, ctx.palette.cyan);
-        ctx.juice.popWord('FREED!!', w * 0.5, h * 0.28, ctx.palette.mint, 40);
-        ctx.complete(true, 130);
+        ctx.juice.burst(w * 0.5, h * 0.45, { count: 26, shape: 'bubble', colors: [ctx.palette.cyan, '#FFFFFF', ctx.palette.yellow], speed: 320, size: 13 });
+        ctx.juice.popWord('FREED!! 🐙', w * 0.5, h * 0.28, ctx.palette.mint, 40);
+        ctx.complete(true, 135);
       }
     }
 
     return {
-      _debugState: () => ({ tentacles, freedCount, count, done }),
+      _debugState: () => ({ tentacles, freedCount, count, surgeActive, done }),
       onPointerDown(x, y) {
         if (done) return;
         let best = null;
@@ -137,8 +157,28 @@ export const octopusSpin = {
       },
       update(dt, _t, w, h) {
         washerSpring.step(dt);
+        for (const sk of flyingSocks) {
+          sk.vy += 680 * dt;
+          sk.x += sk.vx * dt;
+          sk.y += sk.vy * dt;
+          sk.rot += sk.vrot * dt;
+        }
+        if (!done) {
+          if (surgeActive > 0) {
+            surgeActive = Math.max(0, surgeActive - dt);
+          } else {
+            surgeTimer -= dt;
+            if (surgeTimer <= 0) {
+              surgeActive = 0.55;
+              surgeTimer = 1.65;
+              washerSpring.impulse(6);
+              ctx.sound.tick();
+            }
+          }
+        }
         const { cx, cy } = getWasherCenter(w || ctx.w, h || ctx.h);
         const drumCy = cy + 18;
+        const retractBoost = surgeActive > 0 ? 1.55 : 1.0;
         for (const ten of tentacles) {
           if (ten.freed) continue;
           if (ten.grabbed) {
@@ -148,7 +188,7 @@ export const octopusSpin = {
             while (diff < -Math.PI) diff += Math.PI * 2;
             ten.curAng += diff * Math.min(1, dt * 14);
           } else {
-            ten.pull = Math.max(0, ten.pull - dt * pCfg.retractRate);
+            ten.pull = Math.max(0, ten.pull - dt * pCfg.retractRate * retractBoost);
             let diff = ten.baseAng - ten.curAng;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
@@ -164,16 +204,17 @@ export const octopusSpin = {
         const { cx, cy, r } = getWasherCenter(w, h);
         const pullNeeded = getPullNeeded(w, h, r);
         const ws = washerSpring.v;
-        const vibX = done ? 0 : Math.sin(t * 48) * 3.5;
-        const vibY = done ? 0 : Math.cos(t * 42) * 2.5;
+        const surgeMul = surgeActive > 0 ? 2.2 : 1.0;
+        const vibX = done ? 0 : Math.sin(t * 48) * 3.5 * surgeMul;
+        const vibY = done ? 0 : Math.cos(t * 42) * 2.5 * surgeMul;
 
         // Top comic progress pill
         ctx.scenes.drawComicPill(
           g,
-          done ? 'TAKO IS FREE!!' : `YANK TENTACLES: ${freedCount}/${count}`,
+          done ? 'TAKO IS FREE!! 🐙' : surgeActive > 0 ? '🌀 TURBO SPIN SURGE!!' : `YANK TENTACLES: ${freedCount}/${count}`,
           w * 0.5,
           30,
-          done ? ctx.palette.mint : ctx.palette.yellow,
+          done ? ctx.palette.mint : surgeActive > 0 ? ctx.palette.cyan : ctx.palette.yellow,
           ctx.palette.ink,
           15
         );
@@ -312,7 +353,7 @@ export const octopusSpin = {
           g.quadraticCurveTo(midX, midY, tx, ty);
           g.stroke();
 
-          g.strokeStyle = '#FF5E6C';
+          g.strokeStyle = ten.pull > 0.7 ? ctx.palette.yellow : '#FF5E6C';
           g.lineWidth = 20 - ten.pull * 5;
           g.stroke();
 
@@ -362,6 +403,22 @@ export const octopusSpin = {
             g.stroke();
             g.restore();
           }
+          g.restore();
+        }
+
+        // Flying cartoon socks erupting out of the washer!
+        for (const sk of flyingSocks) {
+          g.save();
+          g.translate(sk.x, sk.y);
+          g.rotate(sk.rot);
+          g.fillStyle = sk.color;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.roundRect(-8, -15, 16, 24, 5);
+          g.roundRect(-8, 2, 24, 12, 5);
+          g.fill();
+          g.stroke();
           g.restore();
         }
 

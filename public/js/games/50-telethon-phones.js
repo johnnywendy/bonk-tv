@@ -36,15 +36,20 @@ export const telethonPhones = {
       spring: ctx.spring(1, 320, 12),
     }));
     let answered = 0;
+    let ringCount = 0;
+    let totalDollars = 0;
     let swapGraceT = 0;
     let done = false;
     let won = false;
+    const flyingBills = [];
 
     function assignRings() {
-      phones.forEach((ph) => { ph.state = 'idle'; ph.timer = 0; });
+      ringCount++;
+      phones.forEach((ph) => { ph.state = 'idle'; ph.timer = 0; ph.vip = false; });
       const idxs = [0, 1, 2, 3, 4, 5].sort(() => rng() - 0.5);
       const dur = p.twist >= 2 && answered >= 3 ? p.ringDur * 0.88 : p.ringDur;
       phones[idxs[0]].state = 'donor';
+      phones[idxs[0]].vip = ringCount % 3 === 0;
       phones[idxs[0]].timer = dur;
       phones[idxs[0]].maxTimer = dur;
       for (let k = 0; k < p.prankCount; k++) {
@@ -72,17 +77,30 @@ export const telethonPhones = {
       ph.spring.impulse(9);
       const pos = phonePos(idx, ctx.w, ctx.h);
       if (ph.state === 'donor') {
-        answered++;
-        ctx.sound.combo(answered * 2);
-        ctx.juice.burst(pos.x, pos.y, { count: 12, shape: 'star', colors: [ctx.palette.mint, ctx.palette.yellow], speed: 240, size: 11 });
-        ctx.juice.popWord('+$1,000!! 💵', pos.x, pos.y - 28, ctx.palette.mint, 26);
+        const isVipFast = ph.vip && ph.timer > ph.maxTimer * 0.42;
+        const gain = isVipFast ? 2 : 1;
+        answered = Math.min(p.goal, answered + gain);
+        totalDollars += isVipFast ? 5000 : 1000;
+        for (let b = 0; b < (isVipFast ? 4 : 2); b++) {
+          flyingBills.push({
+            x: pos.x + (Math.random() - 0.5) * 24,
+            y: pos.y - 12,
+            vx: (ctx.w * 0.5 - pos.x) * 1.4 + (Math.random() - 0.5) * 80,
+            vy: -190 - Math.random() * 90,
+            life: 0.45,
+          });
+        }
+        ctx.sound.combo(answered * 2 + (isVipFast ? 3 : 0));
+        ctx.juice.hitstop(isVipFast ? 0.045 : 0.025);
+        ctx.juice.burst(pos.x, pos.y, { count: isVipFast ? 20 : 12, shape: 'star', colors: [isVipFast ? ctx.palette.yellow : ctx.palette.mint, ctx.palette.yellow], speed: 260, size: 11 });
+        ctx.juice.popWord(isVipFast ? 'VIP +$5,000 ×2!! 🌟' : '+$1,000!! 💵', pos.x, pos.y - 28, isVipFast ? ctx.palette.yellow : ctx.palette.mint, isVipFast ? 28 : 25);
         ctx.progress((answered / p.goal) * 100);
         if (answered >= p.goal) {
           done = true;
           won = true;
           ctx.sound.trumpetFanfare();
           ctx.juice.mangaFlash(3, ctx.palette.yellow);
-          ctx.complete(true, 145);
+          ctx.complete(true, isVipFast ? 165 : 145);
         } else {
           assignRings();
         }
@@ -95,6 +113,7 @@ export const telethonPhones = {
         done = true;
         won = false;
         ctx.sound.wrongHorn();
+        ctx.juice.hitstop(0.06);
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
         ctx.juice.popWord('PRANK CALL!! 😈', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 34);
         ctx.complete(false, 0);
@@ -126,6 +145,14 @@ export const telethonPhones = {
       },
       update(dt) {
         for (const ph of phones) ph.spring.step(dt);
+        for (let i = flyingBills.length - 1; i >= 0; i--) {
+          const fb = flyingBills[i];
+          fb.x += fb.vx * dt;
+          fb.y += fb.vy * dt;
+          fb.vy += 420 * dt;
+          fb.life -= dt;
+          if (fb.life <= 0) flyingBills.splice(i, 1);
+        }
         if (swapGraceT > 0) swapGraceT = Math.max(0, swapGraceT - dt);
         if (done) return;
         let expired = false;
@@ -144,7 +171,7 @@ export const telethonPhones = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'TELETHON FUNDED!!' : done ? 'PRANKED ON LIVE TV!!' : `PLEDGES: ${answered}/${p.goal} (TAP $, SKIP 😈)`,
+          won ? 'TELETHON FUNDED!! 💵' : done ? 'PRANKED ON LIVE TV!! 😈' : `PLEDGES: ${answered}/${p.goal} (TAP $, SKIP 😈)`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -184,7 +211,7 @@ export const telethonPhones = {
         g.roundRect(w * 0.5 - ledW / 2, h * 0.555, ledW, 28, 8);
         g.fill();
         g.stroke();
-        ctx.scenes.drawCelText(g, `RAISED: $${(answered * 1000).toLocaleString()}`, w * 0.5, h * 0.555 + 14, 12, ctx.palette.mint);
+        ctx.scenes.drawCelText(g, `RAISED: $${totalDollars.toLocaleString()}`, w * 0.5, h * 0.555 + 14, 12, ctx.palette.mint);
         g.restore();
 
         const phoneW = Math.min(90, w * 0.21);
@@ -203,8 +230,9 @@ export const telethonPhones = {
           g.scale(1 + (sp - 1) * 0.12, 1 - (sp - 1) * 0.1);
 
           if (ph.state === 'donor') {
-            // Unmistakable bright emerald-green '$' pledge halo + radial countdown arc
-            g.fillStyle = 'rgba(46, 232, 158, 0.34)';
+            const vipNow = ph.vip && pct > 0.42;
+            // Unmistakable bright emerald-green (or VIP Gold!) '$' pledge halo + radial countdown arc
+            g.fillStyle = vipNow ? 'rgba(255, 224, 51, 0.44)' : 'rgba(46, 232, 158, 0.34)';
             g.beginPath();
             g.arc(0, 0, arcR + Math.sin(t * 16) * 4, 0, Math.PI * 2);
             g.fill();
@@ -215,7 +243,7 @@ export const telethonPhones = {
             g.arc(0, 0, arcR, 0, Math.PI * 2);
             g.stroke();
 
-            g.strokeStyle = pct < 0.3 ? ctx.palette.yellow : ctx.palette.mint;
+            g.strokeStyle = vipNow ? ctx.palette.yellow : pct < 0.3 ? ctx.palette.yellow : ctx.palette.mint;
             g.lineWidth = 6;
             g.lineCap = 'round';
             g.beginPath();
@@ -259,16 +287,17 @@ export const telethonPhones = {
           ctx.drawProp(g, 'retroPhone', 0, 0, phoneW, phoneH, ringShake * 0.02);
 
           if (ph.state === 'donor') {
-            // Giant crisp green '$' badge on receiver
-            g.fillStyle = ctx.palette.mint;
+            const vipNow = ph.vip && pct > 0.42;
+            // Giant crisp green (or VIP gold) '$' badge on receiver
+            g.fillStyle = vipNow ? ctx.palette.yellow : ctx.palette.mint;
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 3.5;
             g.beginPath();
             g.arc(0, -4, 17, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            ctx.scenes.drawCelText(g, '$', 0, -3, 20, ctx.palette.ink);
-            ctx.scenes.drawComicPill(g, '$ PLEDGE!', 0, -arcR - 10, ctx.palette.mint, ctx.palette.ink, 11, 0);
+            ctx.scenes.drawCelText(g, vipNow ? '★' : '$', 0, -3, 20, ctx.palette.ink);
+            ctx.scenes.drawComicPill(g, vipNow ? '🌟 VIP ×2!' : '$ PLEDGE!', 0, -arcR - 10, vipNow ? ctx.palette.yellow : ctx.palette.mint, ctx.palette.ink, 11, 0);
           } else if (ph.state === 'prank') {
             g.fillStyle = '#FF1E56';
             g.strokeStyle = ctx.palette.ink;
@@ -280,6 +309,14 @@ export const telethonPhones = {
             ctx.scenes.drawCelText(g, '😈', 0, -3, 17, ctx.palette.cream);
             ctx.scenes.drawComicPill(g, '😈 PRANK!', 0, -arcR - 10, ctx.palette.magenta, ctx.palette.cream, 11, 0);
           }
+          g.restore();
+        }
+
+        // Flying dollar bills leaping toward the pledge counter!
+        for (const fb of flyingBills) {
+          g.save();
+          g.globalAlpha = Math.max(0, Math.min(1, fb.life / 0.45));
+          ctx.scenes.drawCelText(g, '💵', fb.x, fb.y, 22, ctx.palette.mint);
           g.restore();
         }
       },

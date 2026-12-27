@@ -173,6 +173,19 @@ export const staticAntenna = {
           g.stroke();
         }
 
+        // Electric signal spark arc crackling between rabbit ears when near/locked!
+        if (bars >= 4 || won) {
+          g.strokeStyle = won ? ctx.palette.mint : ctx.palette.cyan;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(leftTipX, leftTipY);
+          const midX = (leftTipX + rightTipX) * 0.5;
+          const midY = (leftTipY + rightTipY) * 0.5 + Math.sin(t * 48) * 9;
+          g.lineTo(midX, midY);
+          g.lineTo(rightTipX, rightTipY);
+          g.stroke();
+        }
+
         // Pigeon perched on top-right of the retro TV (flapping at LVL 7-10 twist!)
         ctx.drawPuppet(
           g,
@@ -224,6 +237,28 @@ export const staticAntenna = {
         const jitterX = staticAmt > 0.06 ? Math.sin(t * 70) * staticAmt * 10 : 0;
         const rgbSplit = staticAmt * 12;
 
+        // Comedy channel surfing: wrong frequencies flash silly ghost TV shows!
+        const chTag = locked || won
+          ? 'CH 88 • BONK TV LIVE!!'
+          : dialPos < 0.25
+          ? 'CH 04 • SOCK SHOPPING'
+          : dialPos < 0.5
+          ? 'CH 22 • CAT YOGA'
+          : dialPos < 0.75
+          ? 'CH 57 • SOUP WEATHER'
+          : 'CH 99 • UFO TRAFFIC';
+        const showPuppet = locked || won ? 'alpaca' : dialPos < 0.25 ? 'octopus' : dialPos < 0.5 ? 'calico' : dialPos < 0.75 ? 'capybara' : 'raccoon';
+
+        // On crystal HD win, flash subtle SMPTE rainbow bar header inside CRT!
+        if (won) {
+          const smpte = ['#FFE033', '#1DE9E9', '#2EE89E', '#FF2E88', '#7B61FF', '#FFFFFF'];
+          const bw = scrW / smpte.length;
+          for (let ci = 0; ci < smpte.length; ci++) {
+            g.fillStyle = smpte[ci];
+            g.fillRect(scrX + ci * bw, scrY, bw + 1, 14);
+          }
+        }
+
         if (rgbSplit > 1.5) {
           // Cyan & Magenta RGB ghost silhouettes
           g.save();
@@ -235,10 +270,13 @@ export const staticAntenna = {
           g.restore();
         }
 
-        ctx.drawPuppet(g, 'alpaca', won || locked ? 'hyped' : 'shocked', scrCx + jitterX, scrCy, scrH * 0.78, {
+        ctx.drawPuppet(g, showPuppet, won || locked ? 'hyped' : 'shocked', scrCx + jitterX, scrCy + 4, scrH * 0.72, {
           sticker: true,
           rot: staticAmt > 0.25 ? Math.sin(t * 32) * staticAmt * 0.14 : 0,
         });
+
+        // Retro CRT green/yellow OSD channel ticker!
+        ctx.scenes.drawCelText(g, chTag, scrCx, scrY + (won ? 26 : 16), 11, won || locked ? ctx.palette.mint : ctx.palette.yellow);
 
         // Horizontal CRT scanlines + RGB glitch bars + static snow inside screen!
         g.fillStyle = 'rgba(18, 16, 26, 0.22)';

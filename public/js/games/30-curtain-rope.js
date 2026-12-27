@@ -182,9 +182,39 @@ export const curtainRope = {
         const kokoY = hoistedFail ? h * 0.22 : h * 0.67;
         ctx.drawPuppet(g, 'cockatoo', hoistedFail ? 'shocked' : won || inZone ? 'hyped' : 'happy', stageCX, kokoY, Math.min(142, w * 0.3), {
           armWave: t * 12,
-          rot: hoistedFail ? 0.5 : 0,
+          rot: hoistedFail ? Math.sin(t * 14) * 0.45 + 0.3 : 0,
           sticker: true,
+          speech: hoistedFail ? 'TOO HIGH!!' : won ? 'ENCORE!! 🌹' : undefined,
         });
+
+        // Comedy detail: Stage-Cat Mikan peeking out if the velvet curtain is still squashing the floor!
+        if (!done && height < 0.22) {
+          ctx.drawPuppet(g, 'calico', 'panic', stageX + stageW * 0.22, h * 0.80, Math.min(72, w * 0.16), {
+            bob: Math.sin(t * 14) * 3,
+            sticker: true,
+            speech: 'HEAVY!!',
+            speechSide: 'right',
+          });
+        }
+
+        // Rose-petal applause shower on win!
+        if (won) {
+          for (let rp = 0; rp < 12; rp++) {
+            const rxp = stageX + ((rp * 57 + Math.sin(t * 3 + rp) * 18) % stageW);
+            const ryp = ((t * 110 + rp * 43) % (h * 0.86));
+            g.save();
+            g.translate(rxp, ryp);
+            g.rotate(t * 4 + rp);
+            g.fillStyle = rp % 2 === 0 ? '#FF2E88' : '#FFE033';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 2;
+            g.beginPath();
+            g.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
+          }
+        }
         g.restore();
 
         // Stage Curtain bottom edge rises with `height`!
@@ -226,22 +256,50 @@ export const curtainRope = {
         g.fillRect(stageX, zTop, stageW, zBot - zTop);
         g.strokeRect(stageX, zTop, stageW, zBot - zTop);
         g.setLineDash([]);
-        ctx.scenes.drawCelText(g, 'ON-AIR ZONE', stageCX, (zTop + zBot) / 2, 15, inZone ? ctx.palette.mint : ctx.palette.yellow);
+        ctx.scenes.drawCelText(g, inZone ? '✨ LOCKING ON-AIR ✨' : 'ON-AIR ZONE', stageCX, (zTop + zBot) / 2, 15, inZone ? ctx.palette.mint : ctx.palette.yellow);
         g.restore();
 
-        // Right-side Backstage Rope & Brass Pulley Handle!
+        // Danger rafters warning line when close to hoisting Koko!
+        if (!done && height > 0.86) {
+          ctx.scenes.drawCelText(g, '⚠️ TOO HIGH! ⚠️', stageCX, Math.max(66, zTop - 16), 14, ctx.palette.magenta);
+        }
+
+        // Right-side Backstage Rope, Brass Pulley & Sandbag Counterweight!
         const rx = w * 0.85;
         const handleY = h * (0.22 + height * 0.56);
         g.save();
+        // Top brass pulley wheel
+        g.fillStyle = '#E6B86A';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(rx, 46, 16, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
         g.strokeStyle = '#E6B86A';
         g.lineWidth = 10;
         g.beginPath();
-        g.moveTo(rx, 0);
+        g.moveTo(rx, 46);
         g.lineTo(rx, h * 0.9);
         g.stroke();
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 3;
         g.stroke();
+
+        // Sandbag counterweight pulsing at LVL 8-10 to telegraph extra tug!
+        if (p.counterweightPulse) {
+          const bagPulse = Math.sin(t * 7.5);
+          const bagY = h * (0.72 - height * 0.44);
+          g.fillStyle = bagPulse > 0.35 ? ctx.palette.magenta : '#8D6E63';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.roundRect(rx + 18, bagY - 16, 26, 32, 8);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, '⚓', rx + 31, bagY + 1, 12, ctx.palette.yellow);
+        }
 
         // Glowing Rope Grip Tassel
         g.fillStyle = dragging ? ctx.palette.mint : ctx.palette.yellow;

@@ -31,6 +31,7 @@ export const flyingMeatballs = {
     const p = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
     let swatted = 0;
+    let spawnCount = 0;
     let spawnT = 0.12;
     let done = false;
     let won = false;
@@ -50,15 +51,18 @@ export const flyingMeatballs = {
       if (avoidX !== null && Math.abs(sx - avoidX) < w * 0.22) {
         sx = avoidX < w * 0.5 ? Math.min(w * 0.80, avoidX + w * 0.28) : Math.max(w * 0.20, avoidX - w * 0.28);
       }
+      if (!isBomb) spawnCount++;
+      const golden = !isBomb && spawnCount % 4 === 0;
       items.push({
         x: sx,
         y: h * 0.78,
         vx: (rng() - 0.5) * w * 0.42,
         vy: launchVy,
         isBomb,
+        golden,
         rot: 0,
       });
-      ctx.sound.pop(isBomb ? 0.7 : 1.2);
+      ctx.sound.pop(isBomb ? 0.7 : golden ? 1.45 : 1.2);
       return sx;
     }
 
@@ -82,18 +86,20 @@ export const flyingMeatballs = {
         if (it.isBomb) continue;
         if (Math.hypot(x - it.x, y - it.y) <= meatballHitR) {
           items.splice(i, 1);
-          swatted++;
+          swatted = Math.min(p.goal, swatted + (it.golden ? 2 : 1));
           ctx.sound.slap();
-          ctx.sound.combo(swatted);
-          ctx.juice.burst(it.x, it.y, { count: 12, shape: 'star', colors: ['#FF4757', ctx.palette.yellow, '#8C3B2B'], speed: 240, size: 11 });
-          ctx.juice.popWord('BORK!! 🍝', it.x, it.y - 16, ctx.palette.yellow, 28);
+          ctx.sound.combo(swatted + (it.golden ? 3 : 0));
+          ctx.juice.hitstop(it.golden ? 0.05 : 0.025);
+          ctx.juice.punch(0, it.golden ? 10 : 6, 0.05, 8);
+          ctx.juice.burst(it.x, it.y, { count: it.golden ? 22 : 12, shape: 'star', colors: [it.golden ? ctx.palette.yellow : '#FF4757', ctx.palette.yellow, '#FFFFFF'], speed: 260, size: 11 });
+          ctx.juice.popWord(it.golden ? 'GOLDEN BORK ×2!! 🌟' : 'BORK!! 🍝', it.x, it.y - 16, it.golden ? ctx.palette.mint : ctx.palette.yellow, it.golden ? 30 : 27);
           ctx.progress((swatted / p.goal) * 100);
           if (swatted >= p.goal) {
             done = true;
             won = true;
             ctx.sound.airhorn();
             ctx.juice.mangaFlash(3, ctx.palette.mint);
-            ctx.complete(true, 145);
+            ctx.complete(true, 150);
           }
           return;
         }
@@ -107,7 +113,9 @@ export const flyingMeatballs = {
           done = true;
           won = false;
           ctx.sound.cannon();
+          ctx.juice.hitstop(0.06);
           ctx.juice.mangaFlash(2, ctx.palette.magenta);
+          ctx.juice.burst(it.x, it.y, { count: 24, shape: 'circle', colors: [ctx.palette.magenta, '#FF6B35', ctx.palette.yellow], speed: 340, size: 13 });
           ctx.juice.popWord('SPICY BOOM!! 🌶️', it.x, it.y, ctx.palette.magenta, 34);
           ctx.complete(false, 0);
           return;
@@ -249,7 +257,17 @@ export const flyingMeatballs = {
         g.restore();
 
         for (const it of items) {
-          ctx.drawProp(g, it.isBomb ? 'spiceBomb' : 'meatball', it.x, it.y, 76, 76, it.rot);
+          if (it.golden) {
+            g.save();
+            g.strokeStyle = ctx.palette.yellow;
+            g.lineWidth = 5;
+            g.beginPath();
+            g.arc(it.x, it.y, 40 + Math.sin(t * 16) * 3, 0, Math.PI * 2);
+            g.stroke();
+            g.restore();
+          }
+          ctx.drawProp(g, it.isBomb ? 'spiceBomb' : 'meatball', it.x, it.y, it.golden ? 84 : 76, it.golden ? 84 : 76, it.rot);
+          if (it.golden) ctx.scenes.drawCelText(g, '×2🌟', it.x, it.y - 34, 15, ctx.palette.yellow);
         }
 
         // Glowing comic swipe slash trail!

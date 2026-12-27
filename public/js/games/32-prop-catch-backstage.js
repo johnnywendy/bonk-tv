@@ -41,19 +41,23 @@ export const propCatchBackstage = {
     let done = false;
     let won = false;
     let crashed = false;
+    let poseAge = 0;
     const hazards = [];
+    const scatteredProps = [];
     const HERO_X_FRAC = 0.26;
     const JUMP_GRAV = 3.8;
     const JUMP_VEL = -1.04;
 
     function setPose(next) {
       if (done) return;
+      poseAge = 0;
       if (next === 'jump') {
         pose = 'jump';
         duckTimer = 0;
         jumpVy = JUMP_VEL;
         if (jumpY > -0.02) jumpY = -0.02;
         ctx.sound.jump();
+        ctx.juice.burst(ctx.w * HERO_X_FRAC, ctx.h * 0.78, { count: 7, shape: 'bubble', colors: ['#FFFFFF', ctx.palette.cyan], speed: 140, size: 8 });
       } else if (next === 'duck') {
         pose = 'duck';
         duckTimer = 0.48;
@@ -84,6 +88,13 @@ export const propCatchBackstage = {
         else if (code === 'ArrowDown' || code === 'KeyS') setPose('duck');
       },
       update(dt, _t, w) {
+        poseAge += dt;
+        for (const sp of scatteredProps) {
+          sp.vy += 860 * dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.rot += sp.vrot * dt;
+        }
         // Parabolic jump arc physics
         if (pose === 'jump' || jumpY < 0) {
           jumpVy += JUMP_GRAV * dt;
@@ -129,9 +140,18 @@ export const propCatchBackstage = {
             if (!safe) {
               done = true;
               crashed = true;
+              const baseY = ctx.h * 0.62;
+              scatteredProps.push(
+                { kind: 'topHat', x: heroX, y: baseY - 40, vx: -160, vy: -360, rot: 0, vrot: -10 },
+                { kind: 'rubberChicken', x: heroX + 10, y: baseY - 80, vx: 190, vy: -420, rot: 0, vrot: 13 },
+                { kind: 'clapperboard', x: heroX - 10, y: baseY - 110, vx: 60, vy: -470, rot: 0, vrot: -15 }
+              );
               ctx.sound.bonk();
+              ctx.juice.hitstop(0.06);
+              ctx.juice.punch(14, 12, 0.1, 14);
               ctx.juice.mangaFlash(2, ctx.palette.magenta);
-              ctx.juice.popWord('PROP CRASH!! 💥', heroX, ctx.h * 0.48, ctx.palette.magenta, 34);
+              ctx.juice.burst(heroX, ctx.h * 0.54, { count: 18, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow], speed: 300, size: 12 });
+              ctx.juice.popWord('PROP CRASH!! 💥', heroX, ctx.h * 0.46, ctx.palette.magenta, 34);
               ctx.complete(false, 0);
               return;
             }
@@ -139,15 +159,24 @@ export const propCatchBackstage = {
           if (!hz.passed && hz.xFrac < HERO_X_FRAC - hitHalf) {
             hz.passed = true;
             cleared++;
-            ctx.sound.combo(cleared * 2);
-            ctx.juice.popWord(hz.kind === 'boom' ? 'WHOOSH!' : 'HOP!', heroX, ctx.h * 0.42, ctx.palette.cyan, 24);
+            const clutch = poseAge < 0.22;
+            ctx.sound.combo(cleared * 2 + (clutch ? 2 : 0));
+            ctx.juice.burst(heroX, ctx.h * 0.54, { count: clutch ? 14 : 8, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.cyan], speed: 220, size: 10 });
+            ctx.juice.popWord(
+              clutch ? 'CLUTCH!! ⚡' : hz.kind === 'boom' ? 'WHOOSH!' : 'HOP!',
+              heroX,
+              ctx.h * 0.40,
+              clutch ? ctx.palette.yellow : ctx.palette.cyan,
+              clutch ? 28 : 24
+            );
             ctx.progress((cleared / p.goal) * 100);
             if (cleared >= p.goal) {
               done = true;
               won = true;
               ctx.sound.trumpetFanfare();
               ctx.juice.mangaFlash(3, ctx.palette.mint);
-              ctx.complete(true, 145);
+              ctx.juice.popWord('SHOW SAVED!! 🎩', w * 0.5, ctx.h * 0.44, ctx.palette.mint, 36);
+              ctx.complete(true, 150);
             }
           }
           if (hz.xFrac < -0.14) hazards.splice(i, 1);
@@ -157,10 +186,11 @@ export const propCatchBackstage = {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawBackstageHall(g, w, h, t);
+        if (won) ctx.scenes.drawSpeedlines(g, w, h, 0.22, ctx.palette.mint);
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'PROPS DELIVERED!!' : crashed ? 'BACKSTAGE WRECK!!' : `DODGE: ${cleared} / ${p.goal}`,
+          won ? 'PROPS DELIVERED!! 🎩' : crashed ? 'BACKSTAGE WRECK!! 💥' : `DODGE: ${cleared} / ${p.goal}`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : crashed ? ctx.palette.magenta : ctx.palette.yellow,
@@ -191,8 +221,8 @@ export const propCatchBackstage = {
         });
 
         if (!crashed) {
-          // Wobbling prop stack carried on Mikan's head — tilts sharply forward under boom-mics!
-          const wobble = Math.sin(t * 10) * 0.12;
+          // Wobbling prop stack carried on Mikan's head — grows a 3rd prop as streak climbs!
+          const wobble = Math.sin(t * 10) * (0.12 + cleared * 0.025);
           const duckTilt = duckBlend * 0.72;
           const hatX = heroX + Math.sin(t * 9) * 4 + duckBlend * 18;
           const hatY = heroY - 54 + duckBlend * 22;
@@ -206,7 +236,15 @@ export const propCatchBackstage = {
           g.shadowOffsetY = 5;
           ctx.drawProp(g, 'topHat', hatX, hatY, 52, 46, wobble + duckTilt);
           ctx.drawProp(g, 'rubberChicken', chickX, chickY, 42, 54, -wobble + duckTilt * 1.15);
+          if (cleared >= 2) {
+            ctx.drawProp(g, 'crown', chickX + Math.sin(t * 11) * 5, chickY - 30 + duckBlend * 14, 34, 24, wobble * 1.4 + duckTilt);
+          }
           g.restore();
+        } else {
+          // Comedic flying prop explosion across the hallway!
+          for (const sp of scatteredProps) {
+            ctx.drawProp(g, sp.kind, sp.x, sp.y, 48, 46, sp.rot);
+          }
         }
 
         for (const hz of hazards) {

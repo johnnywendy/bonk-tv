@@ -35,6 +35,8 @@ export const capybaraSpa = {
     let clawOpen = 0; // 0 = gripping yuzu, 1 = wide open after drop
     let done = false;
     let won = false;
+    let zenStreak = 0;
+    const tumbled = [];
     const mochiSpring = ctx.spring(1, 300, 13);
 
     function getLayout(w, h) {
@@ -72,6 +74,12 @@ export const capybaraSpa = {
       update(dt, _t, w, h) {
         mochiSpring.step(dt);
         clawOpen += ((dropping ? 1 : 0) - clawOpen) * Math.min(1, dt * 16);
+        for (const tb of tumbled) {
+          tb.vy += 820 * dt;
+          tb.x += tb.vx * dt;
+          tb.y += tb.vy * dt;
+          tb.rot += tb.vrot * dt;
+        }
         if (done) return;
         swingPhase += swingSpeed * dt;
 
@@ -86,22 +94,30 @@ export const capybaraSpa = {
             const relOffset = dropping.x - prevX;
             const tolerance = Math.max(32, pCfg.toleranceBase - stacked.length * 4);
             if (Math.abs(relOffset) <= tolerance) {
+              const perfect = Math.abs(relOffset) <= 15;
+              if (perfect) zenStreak++;
               const prevDx = stacked.length > 0 ? stacked[stacked.length - 1].dx : 0;
               const newDx = prevDx + relOffset * 0.65;
-              stacked.push({ dx: newDx, rot: relOffset * 0.005 });
+              stacked.push({ dx: newDx, rot: relOffset * 0.005, perfect });
               dropping = null;
-              mochiSpring.impulse(7);
-              ctx.sound.combo(stacked.length * 2);
-              ctx.juice.hitstop(0.04);
-              ctx.juice.punch(0, 8, 0.05, 8);
+              mochiSpring.impulse(perfect ? 10 : 7);
+              ctx.sound.combo(stacked.length * 2 + (perfect ? 2 : 0));
+              ctx.juice.hitstop(perfect ? 0.055 : 0.04);
+              ctx.juice.punch(0, perfect ? 10 : 8, 0.05, 8);
               ctx.juice.burst(headX + newDx, stackTopY, {
-                count: 14,
+                count: perfect ? 20 : 14,
                 shape: 'star',
                 colors: [ctx.palette.yellow, ctx.palette.mint, '#FFFFFF'],
-                speed: 230,
+                speed: 250,
                 size: 11,
               });
-              ctx.juice.popWord(stacked.length === 1 ? 'ZEN!' : stacked.length === 2 ? 'CHILL!!' : 'NIRVANA!!', headX + newDx, stackTopY - 34, ctx.palette.yellow, 30);
+              ctx.juice.popWord(
+                perfect ? 'PURE ZEN!! ✨' : stacked.length === 1 ? 'ZEN!' : stacked.length === 2 ? 'CHILL!!' : 'NIRVANA!!',
+                headX + newDx,
+                stackTopY - 34,
+                perfect ? ctx.palette.mint : ctx.palette.yellow,
+                perfect ? 32 : 28
+              );
               ctx.progress((stacked.length / goal) * 100);
 
               if (stacked.length >= goal) {
@@ -109,21 +125,34 @@ export const capybaraSpa = {
                 won = true;
                 ctx.sound.airhorn();
                 ctx.juice.mangaFlash(3, ctx.palette.yellow);
-                ctx.complete(true, 135);
+                ctx.complete(true, zenStreak >= 2 ? 160 : 135);
               }
             } else if (dropping.y >= splashY) {
               done = true;
               won = false;
+              // Tumble existing stack comically into the hot spring!
+              for (let i = 0; i < stacked.length; i++) {
+                tumbled.push({
+                  x: headX + stacked[i].dx,
+                  y: baseStackY - i * stackStep,
+                  vx: (i % 2 === 0 ? -1 : 1) * (110 + i * 35),
+                  vy: -240 - i * 40,
+                  rot: 0,
+                  vrot: (i % 2 === 0 ? -9 : 9),
+                });
+              }
+              stacked.length = 0;
               ctx.sound.bonk();
-              ctx.juice.punch(0, 12, 0.08, 14);
+              ctx.juice.hitstop(0.05);
+              ctx.juice.punch(0, 14, 0.08, 14);
               ctx.juice.burst(dropping.x, splashY, {
-                count: 20,
+                count: 24,
                 shape: 'bubble',
                 colors: [ctx.palette.cyan, '#FFFFFF', ctx.palette.yellow],
-                speed: 280,
-                size: 12,
+                speed: 300,
+                size: 13,
               });
-              ctx.juice.popWord('SPLASH!!', dropping.x, splashY - 40, ctx.palette.cyan, 34);
+              ctx.juice.popWord('SPLASH!! 💦', dropping.x, splashY - 40, ctx.palette.cyan, 34);
               ctx.complete(false, 0);
             }
           }
@@ -136,7 +165,7 @@ export const capybaraSpa = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'ULTIMATE ZEN!!' : done ? 'SOAKED!!' : `STACK YUZU: ${stacked.length} / ${goal}`,
+          won ? 'ULTIMATE ZEN!! ✨' : done ? 'SOAKED!! 💦' : `STACK YUZU: ${stacked.length} / ${goal}`,
           w * 0.5,
           30,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -149,11 +178,33 @@ export const capybaraSpa = {
         const { headX, mochiSize, mochiY, yuzuSize, stackStep, baseStackY } = getLayout(w, h);
         const bob = Math.sin(t * 2.8) * 3;
         const expr = won ? 'hyped' : done ? 'shocked' : 'idle';
+
+        // Radiant golden Zen Lotus Halo behind Mochi when winning or streaking!
+        if (won || zenStreak > 0) {
+          g.save();
+          g.translate(headX, mochiY - mochiSize * 0.25);
+          g.rotate(t * 0.8);
+          g.strokeStyle = won ? ctx.palette.yellow : 'rgba(255, 224, 51, 0.45)';
+          g.lineWidth = 4;
+          for (let rIdx = 0; rIdx < 8; rIdx++) {
+            g.rotate(Math.PI / 4);
+            g.beginPath();
+            g.moveTo(mochiSize * 0.42, 0);
+            g.lineTo(mochiSize * 0.62, 0);
+            g.stroke();
+          }
+          g.restore();
+        }
+
         ctx.drawPuppet(g, 'capybara', expr, headX, mochiY, mochiSize, {
           sx: 1 + (ms - 1) * 0.14,
           sy: 1 - (ms - 1) * 0.12,
           bob,
+          speech: won ? 'OMMMM~ 🍊' : done ? 'COLD!!' : undefined,
         });
+
+        // Floating rubber ducky cheering in the corner of the onsen!
+        ctx.scenes.drawCelText(g, '🐥', w * 0.14, h * 0.82 + Math.sin(t * 4.5) * 4, 24, ctx.palette.yellow);
 
         // Water shimmer ripple ring around Mochi's shoulders
         g.save();
@@ -164,11 +215,16 @@ export const capybaraSpa = {
         g.stroke();
         g.restore();
 
-        // Stacked gleaming golden yuzu fruits anchored directly to Mochi's head top!
+        // Stacked gleaming golden yuzu fruits with gentle live tower sway!
         for (let i = 0; i < stacked.length; i++) {
           const st = stacked[i];
+          const swayX = Math.sin(t * 4.2 + i * 0.4) * i * 1.8;
           const sy = baseStackY - i * stackStep + bob;
-          ctx.drawProp(g, 'yuzu', headX + st.dx, sy, yuzuSize, yuzuSize, st.rot);
+          ctx.drawProp(g, 'yuzu', headX + st.dx + swayX, sy, yuzuSize, yuzuSize, st.rot + swayX * 0.012);
+        }
+        // Tumbling yuzus splashing out on fail!
+        for (const tb of tumbled) {
+          ctx.drawProp(g, 'yuzu', tb.x, tb.y, yuzuSize, yuzuSize, tb.rot);
         }
 
         // Articulated Bamboo Crane Claw (opens wide on drop!)

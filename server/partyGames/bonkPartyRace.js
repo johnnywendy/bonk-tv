@@ -1183,9 +1183,10 @@ function createSpotlightTagLava(ctx) {
               crown.vz = 1.55;
               crown.stealCd = 0.35;
               victim.stun = 0.52;
+              victim.holdStreak = 0;
               thief.steals += 1;
-              thief.score += 55;
-              ctx.addPoints(thief.id, 55, '👑 CROWN KNOCK!!');
+              thief.score += 35;
+              ctx.addPoints(thief.id, 35, '👑 CROWN KNOCK!!');
               ctx.recordStat(thief.id, 'kos', 1);
               ctx.emitEvent({ kind: 'slap', x: victim.x, y: victim.y, word: '👑 LOOSE CROWN!!' });
             } else {
@@ -1195,16 +1196,24 @@ function createSpotlightTagLava(ctx) {
         }
       }
 
-      // Award points while wearing the Golden Crown!
+      // Award points + escalating Royal Keep-Away Streak while wearing the Golden Crown!
       scoreAcc += dt;
       if (crown.holderId) {
         const king = players.find((x) => x.id === crown.holderId);
         if (king) {
           crown.x = king.x;
           crown.y = king.y;
+          king.holdStreak = (king.holdStreak || 0) + dt;
+          if (king.holdStreak >= 2.2) {
+            king.holdStreak = 0;
+            const bonus = fever ? 60 : 35;
+            king.score += bonus;
+            ctx.addPoints(king.id, bonus, '👑 ROYAL KEEP-AWAY!!');
+            ctx.emitEvent({ kind: 'reveal', x: king.x, y: king.y, word: `👑 STREAK +${bonus}!!` });
+          }
           if (scoreAcc >= 0.4) {
             scoreAcc = 0;
-            const pts = fever ? 22 : 12;
+            const pts = fever ? 24 : 14;
             king.score += pts;
             ctx.addPoints(king.id, pts);
           }

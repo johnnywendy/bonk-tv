@@ -68,30 +68,38 @@ export const pinataWhack = {
       const targetY = pivotY + ropeLen;
 
       if (Math.abs(ang) <= hitTol && !hitUsedThisPass) {
-        hits++;
+        const isCrit = Math.abs(ang) <= hitTol * 0.36;
+        const gain = isCrit && goal >= 3 ? 2 : 1;
+        hits = Math.min(goal, hits + gain);
         hitUsedThisPass = true;
-        pinataSpring.impulse(12);
+        pinataSpring.impulse(isCrit ? 16 : 12);
         ctx.sound.slap();
-        ctx.sound.combo(hits * 2);
-        ctx.juice.hitstop(0.055);
-        ctx.juice.punch(14, -8, 0.09, 14);
-        spawnCandyBurst(ctx.w * 0.5, targetY, hits >= goal ? 24 : 10);
+        ctx.sound.combo(hits * 2 + (isCrit ? 3 : 0));
+        ctx.juice.hitstop(isCrit ? 0.08 : 0.055);
+        ctx.juice.punch(isCrit ? 18 : 14, -8, 0.09, isCrit ? 18 : 14);
+        spawnCandyBurst(ctx.w * 0.5, targetY, hits >= goal ? 30 : isCrit ? 18 : 10);
         ctx.juice.burst(ctx.w * 0.5, targetY, {
-          count: 18,
+          count: isCrit ? 26 : 18,
           shape: 'confetti',
           colors: [ctx.palette.magenta, ctx.palette.yellow, ctx.palette.cyan, ctx.palette.mint],
-          speed: 330,
+          speed: isCrit ? 380 : 330,
           size: 13,
         });
-        ctx.juice.popWord(hits >= goal ? 'CANDY BOOM!!' : 'WHACK!!', ctx.w * 0.5, targetY - 64, ctx.palette.yellow, 34);
+        ctx.juice.popWord(
+          hits >= goal ? 'CANDY JACKPOT!! 🍬' : isCrit ? 'CRIT SMASH ×2!! 💥' : 'WHACK!!',
+          ctx.w * 0.5,
+          targetY - 64,
+          isCrit ? ctx.palette.mint : ctx.palette.yellow,
+          isCrit ? 38 : 34
+        );
         ctx.progress((hits / goal) * 100);
 
         if (hits >= goal) {
           done = true;
           won = true;
           ctx.sound.airhorn();
-          ctx.juice.mangaFlash(3, ctx.palette.yellow);
-          ctx.complete(true, 140);
+          ctx.juice.mangaFlash(4, ctx.palette.yellow);
+          ctx.complete(true, isCrit ? 165 : 140);
         }
       } else {
         whiffLockout = 0.28;
@@ -147,10 +155,11 @@ export const pinataWhack = {
         const ang = Math.sin(swingPhase) * 0.9;
         const locked = whiffLockout > 0;
         const inZone = !done && !hitUsedThisPass && !locked && Math.abs(ang) <= hitTol;
+        const inCrit = inZone && Math.abs(ang) <= hitTol * 0.36;
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'FIESTA JACKPOT!!' : `BASH PIÑATA: ${hits} / ${goal}`,
+          won ? 'FIESTA JACKPOT!! 🍬' : inCrit ? '⚡ DEAD-CENTER ×2!! ⚡' : `BASH PIÑATA: ${hits} / ${goal}`,
           w * 0.5,
           30,
           won ? ctx.palette.mint : inZone ? ctx.palette.mint : ctx.palette.yellow,
@@ -158,7 +167,7 @@ export const pinataWhack = {
           15
         );
 
-        // Glowing center strike reticle — radius tied directly to hitTol!
+        // Glowing center strike reticle — outer hitTol + inner golden CRIT bullseye!
         const pivotX = w * 0.5;
         const pivotY = 54;
         const ropeLen = Math.min(220, h * 0.44);
@@ -173,6 +182,12 @@ export const pinataWhack = {
         g.arc(pivotX, targetY, reticleR, 0, Math.PI * 2);
         g.stroke();
         g.setLineDash([]);
+        // Inner golden sweet-spot bullseye ring
+        g.strokeStyle = inCrit ? ctx.palette.yellow : 'rgba(255, 224, 51, 0.45)';
+        g.lineWidth = inCrit ? 5 : 2.5;
+        g.beginPath();
+        g.arc(pivotX, targetY, reticleR * 0.38, 0, Math.PI * 2);
+        g.stroke();
         g.restore();
 
         // Swinging Rope + Fiesta Llama Piñata with progressive cracks!

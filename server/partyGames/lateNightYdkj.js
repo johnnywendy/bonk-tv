@@ -85,11 +85,12 @@ function createYdkBonk(ctx) {
     p.pick = optIdx;
     const q = qs[qIdx];
     const correct = optIdx === q.ans;
-    const pot = Math.max(100, Math.round(100 + (timer / 13) * 300));
+    const mult = qIdx === qs.length - 1 ? 2 : 1;
+    const pot = Math.max(100, Math.round(100 + (timer / 13) * 300)) * mult;
     if (correct) {
       p.correctCount++;
       p.roundPts += pot;
-      ctx.addPoints(p.id, pot, `+${pot} RIGHT!`);
+      ctx.addPoints(p.id, pot, mult === 2 ? `+${pot} 2× JACKPOT!!` : `+${pot} RIGHT!`);
       ctx.emitEvent({ kind: 'buzzer', playerId: p.id });
       if (p.screwedBy) {
         const atk = players.find((x) => x.id === p.screwedBy);
@@ -102,8 +103,8 @@ function createYdkBonk(ctx) {
         }
       }
     } else {
-      p.roundPts -= 100;
-      ctx.addPoints(p.id, -100, '-100 WRONG');
+      p.roundPts -= 100 * mult;
+      ctx.addPoints(p.id, -100 * mult, `-${100 * mult} WRONG`);
       ctx.recordStat(p.id, 'disasters', 1);
       ctx.emitEvent({ kind: 'wrong', playerId: p.id });
       if (p.screwedBy) {
@@ -125,6 +126,9 @@ function createYdkBonk(ctx) {
       p.screwedBy = null;
       p.screwTimer = 0;
       p.botAt = 2.0 + Math.random() * 4.8;
+    }
+    if (qIdx === qs.length - 1) {
+      ctx.emitEvent({ kind: 'drumroll', word: '🔥 FINAL QUESTION — 2× DOUBLE JACKPOT!!' });
     }
   }
 
@@ -149,7 +153,7 @@ function createYdkBonk(ctx) {
           if (p.screwedBy && p.pick < 0) {
             p.screwTimer -= dt;
             if (p.screwTimer <= 0) {
-              resolveAnswer(p, (q.ans + 1) % 4); // Screw timeout = miss!
+              resolveAnswer(p, (q.ans + 1) % 4);
             }
           }
           if (p.isBot && p.pick < 0) {
@@ -157,7 +161,6 @@ function createYdkBonk(ctx) {
             if (p.botAt <= 0 || (p.screwedBy && p.screwTimer < 2.2)) {
               const hit = Math.random() < (p.screwedBy ? 0.42 : 0.62);
               resolveAnswer(p, hit ? q.ans : (q.ans + 1 + Math.floor(Math.random() * 3)) % 4);
-              // Bot occasionally fires a Screw!
               if (p.ref.screwsLeft > 0 && Math.random() < 0.22) {
                 const open = players.filter((o) => o.id !== p.id && o.pick < 0 && !o.screwedBy);
                 if (open.length) fireScrew(p, pickOne(open));
@@ -185,11 +188,13 @@ function createYdkBonk(ctx) {
     getSnapshot(forPlayerId) {
       const q = qs[qIdx];
       const me = players.find((p) => p.id === forPlayerId);
-      const pot = Math.max(100, Math.round(100 + (Math.max(0, timer) / 13) * 300));
+      const isDouble = qIdx === qs.length - 1;
+      const pot = Math.max(100, Math.round(100 + (Math.max(0, timer) / 13) * 300)) * (isDouble ? 2 : 1);
       return {
         kind: 'ydk-bonk',
         qIdx,
         totalQ: qs.length,
+        isDouble,
         subPhase,
         timer: +Math.max(0, timer).toFixed(1),
         pot,
@@ -549,13 +554,14 @@ function createAuctionDoom(ctx) {
 
   function resolveDare(optIdx) {
     const cr = crates[cIdx];
+    const isFinal = cIdx === crates.length - 1;
     darePick = optIdx;
     darePassed = optIdx === cr.ans;
     if (highBidder) {
       if (darePassed) {
-        const gain = cr.reward + highBid;
+        const gain = Math.round((cr.reward + highBid) * (isFinal ? 1.5 : 1));
         highBidder.roundPts += gain;
-        ctx.addPoints(highBidder.id, gain, `+${gain} DARE WON!!`);
+        ctx.addPoints(highBidder.id, gain, isFinal ? `+${gain} 1.5× FINAL CRATE!!` : `+${gain} DARE WON!!`);
         ctx.emitEvent({ kind: 'buzzer', word: `${highBidder.name.toUpperCase()} NAILED IT!!` });
       } else {
         highBidder.roundPts -= highBid;
@@ -660,6 +666,7 @@ function createAuctionDoom(ctx) {
         kind: 'auction-doom',
         crateIdx: cIdx,
         totalCrates: crates.length,
+        isFinal: cIdx === crates.length - 1,
         subPhase,
         timer: +Math.max(0, timer).toFixed(1),
         hint: cr.hint,
@@ -684,7 +691,7 @@ function createAuctionDoom(ctx) {
   };
 }
 
-// 10. BONK ATTACK!! (GRAND FINALE — High-voltage Jack Attack slam buzzer!)
+// 10. BONK ATTACK!! (GRAND FINALE — Accelerating Jack Attack slam buzzer + 2× Lightning Finale!)
 function createBonkAttack(ctx) {
   const deck = pickOne(BANK.BONK_ATTACK_DECKS);
   const queue = [
@@ -697,8 +704,12 @@ function createBonkAttack(ctx) {
     pts: 0, lockedUntilPair: -1, hits: 0, misses: 0,
   }));
 
+  function pairDurFor(idx) {
+    return Math.max(1.38, 2.05 - idx * 0.045);
+  }
+
   let pairIdx = 0;
-  let pairTimer = 1.95;
+  let pairTimer = pairDurFor(0);
   let pairClaimedBy = null;
   let lastBanner = 'SLAM ON TRUE MATCHES!!';
 
@@ -706,25 +717,28 @@ function createBonkAttack(ctx) {
     if (pairIdx >= queue.length) return;
     if (pl.lockedUntilPair >= pairIdx) return;
     const cur = queue[pairIdx];
+    const isLightning = pairIdx >= queue.length - 3;
+    const mult = isLightning ? 2 : 1;
     if (cur.isMatch) {
       if (pairClaimedBy) return;
       pairClaimedBy = pl.id;
-      const pts = 350 + Math.min(150, Math.round(pairTimer * 80));
+      const pts = (350 + Math.min(150, Math.round(pairTimer * 80))) * mult;
       pl.pts += pts;
       pl.hits++;
-      ctx.addPoints(pl.id, pts, `+${pts} BONK ATTACK!!`);
+      ctx.addPoints(pl.id, pts, isLightning ? `+${pts} ⚡ 2× LIGHTNING!!` : `+${pts} BONK ATTACK!!`);
       ctx.recordStat(pl.id, 'comebackPts', pts);
       lastBanner = `⚡ ${pl.name.toUpperCase()} +${pts}!!`;
       ctx.emitEvent({ kind: 'buzzer', playerId: pl.id, word: `+${pts} MATCH!!` });
       pairTimer = Math.min(pairTimer, 0.45);
     } else {
-      pl.pts -= 150;
+      const pen = 150 * mult;
+      pl.pts -= pen;
       pl.misses++;
       pl.lockedUntilPair = pairIdx + 1;
-      ctx.addPoints(pl.id, -150, '-150 MALLET!!');
+      ctx.addPoints(pl.id, -pen, `-${pen} MALLET!!`);
       ctx.recordStat(pl.id, 'disasters', 1);
-      lastBanner = `🔨 ${pl.name.toUpperCase()} GOT MALLETED! -150`;
-      ctx.emitEvent({ kind: 'mallet', playerId: pl.id, word: 'DECOY BONK!! -150' });
+      lastBanner = `🔨 ${pl.name.toUpperCase()} GOT MALLETED! -${pen}`;
+      ctx.emitEvent({ kind: 'mallet', playerId: pl.id, word: `DECOY BONK!! -${pen}` });
     }
   }
 
@@ -750,7 +764,10 @@ function createBonkAttack(ctx) {
           return;
         }
         pairClaimedBy = null;
-        pairTimer = 1.95;
+        pairTimer = pairDurFor(pairIdx);
+        if (pairIdx === queue.length - 3) {
+          ctx.emitEvent({ kind: 'drumroll', word: '🔥 FINAL 3 PAIRS — 2× LIGHTNING!!' });
+        }
       }
     },
     getSnapshot(forPlayerId) {
@@ -761,6 +778,7 @@ function createBonkAttack(ctx) {
         theme: deck.theme,
         pairIdx,
         totalPairs: queue.length,
+        isLightning: pairIdx >= queue.length - 3,
         left: cur.left,
         right: cur.right,
         claimedBy: pairClaimedBy,

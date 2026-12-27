@@ -499,4 +499,55 @@ check('Fun Overhaul: Dis or Dat shared-stage Screw, Snowball Yeti pins, Tanks cr
   assert.notEqual(tz._debugState().sparkY, y0, '40-tesla-zap update(dt) must move the Red Overload Spark');
 });
 
+check('Fun Overhaul Wave 2: Late Night finales, Bomb anti-ping-pong, Crown hold streak, & Micro-Blitz upgrades', () => {
+  const players = [
+    { id: 'p1', name: 'Alice', castId: 'frog', isBot: false, score: 100, screwsLeft: 1 },
+    { id: 'p2', name: 'Bob', castId: 'alpaca', isBot: true, score: 100, screwsLeft: 1 },
+    { id: 'p3', name: 'Cara', castId: 'raccoon', isBot: true, score: 100, screwsLeft: 1 },
+  ];
+
+  // Impostor Star hides allPrompts during clue (no spoiler) and exposes both Wave 1 & Wave 2 prompts during accuse
+  const imp = ALL_PARTY_FACTORIES['impostor-star'](makePartyCtx(players));
+  assert.equal(imp.getSnapshot('p1').allPrompts.length, 0, 'impostor-star must hide allPrompts during clue phase');
+  imp.onAction('p1', { kind: 'text', value: 'Clue 1' });
+  for (let i = 0; i < 600 && imp.getSnapshot('p1').subPhase !== 'vote'; i++) {
+    if (imp.getSnapshot('p1').subPhase === 'clue' && !imp.getSnapshot('p1').myClue) {
+      imp.onAction('p1', { kind: 'text', value: 'Clue 2' });
+    }
+    imp.tick(0.1, i * 0.1);
+  }
+  const impSnap = imp.getSnapshot('p1');
+  assert.equal(impSnap.subPhase, 'vote');
+  assert.ok(Array.isArray(impSnap.allPrompts) && impSnap.allPrompts.length === 2, 'impostor-star must expose both Wave 1 & Wave 2 prompts during vote');
+
+  // Bomb Roulette sets anti-ping-pong noReturnT & lastPasserId on pass when 3+ alive
+  const br = ALL_PARTY_FACTORIES['bomb-roulette'](makePartyCtx(players));
+  const brSnap0 = br.getSnapshot('p1');
+  const origHolder = brSnap0.holderId;
+  for (let i = 0; i < 120 && br.getSnapshot('p1').holderId === origHolder; i++) {
+    const s = br.getSnapshot('p1');
+    const target = s.players.find((x) => x.id !== origHolder && x.alive);
+    if (target) br.onAction(origHolder, { kind: 'tap', x: target.x, y: target.y });
+    br.tick(0.05, i * 0.05);
+  }
+  const brSnap1 = br.getSnapshot('p1');
+  assert.ok(brSnap1.lastPasserId, 'bomb-roulette must record lastPasserId after a hot pass');
+  assert.ok(brSnap1.noReturnT > 0, 'bomb-roulette must activate noReturnT immunity window after a pass');
+
+  // Late Night client renderer includes Undo & Stamp controls in Pitch Tank + Lightning Finale & 2x Jackpot tags
+  const lnSrc = fs.readFileSync(new URL('../public/js/party/lateNightRenderers.js', import.meta.url), 'utf8');
+  assert.ok(lnSrc.includes('id="pitch-undo"'), 'pitch-tank must render Undo stroke button');
+  assert.ok(lnSrc.includes('class="btn btn-small btn-cyan pitch-stamp"'), 'pitch-tank must render stamp buttons');
+  assert.ok(lnSrc.includes('2× FINAL JACKPOT'), 'ydk-bonk must render Q3 2× Jackpot banner');
+  assert.ok(lnSrc.includes('1.5× FINAL CRATE'), 'auction-doom must render Crate #3 1.5× Final Crate banner');
+  assert.ok(lnSrc.includes('2× LIGHTNING FINALE'), 'bonk-attack must render 2× Lightning Finale banner');
+
+  // Wave 2 Micro-Blitz checks: 18-boss-sneeze-zilla exposes peppers array & 03-octopus-spin exposes surgeActive
+  const sz = GAME_REGISTRY['boss-sneeze-zilla'].create(makeMockMicroCtx({ difficulty: 6 }));
+  assert.ok(Array.isArray(sz._debugState().peppers), '18-boss-sneeze-zilla must expose peppers array');
+  const os = GAME_REGISTRY['octopus-spin'].create(makeMockMicroCtx({ difficulty: 5 }));
+  assert.equal(typeof os._debugState().surgeActive, 'number', '03-octopus-spin must expose surgeActive timer');
+});
+
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);
+

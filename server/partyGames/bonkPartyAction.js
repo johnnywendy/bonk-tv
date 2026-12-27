@@ -390,6 +390,8 @@ function createBombRoulette(ctx) {
   let maxFuse = 7.5;
   let boomTimer = 0;
   let holderId = null;
+  let lastPasserId = null;
+  let noReturnT = 0;
   let passImmunity = 0;
   let passCount = 0;
 
@@ -425,6 +427,8 @@ function createBombRoulette(ctx) {
     maxFuse = Math.max(5.5, 8.2 - (roundNum - 1) * 0.9);
     fuse = maxFuse;
     passImmunity = 0.6;
+    lastPasserId = null;
+    noReturnT = 0;
     passCount = 0;
     alive.forEach((p, idx) => {
       p.x = spawns[idx % spawns.length].x;
@@ -441,16 +445,20 @@ function createBombRoulette(ctx) {
 
   function passBombTo(from, to) {
     if (!from || !to || !to.alive || passImmunity > 0 || holderId !== from.id) return;
+    // Prevent instant 1-frame ping-pong back to previous passer when 3+ players are alive!
+    const aliveCount = players.filter((x) => x.alive).length;
+    if (aliveCount >= 3 && noReturnT > 0 && to.id === lastPasserId) return;
+    lastPasserId = from.id;
+    noReturnT = 0.95;
     holderId = to.id;
     passImmunity = 0.55;
     passCount += 1;
-    // Slight knockback & speed-up fuse excitement!
     const ang = Math.atan2(to.y - from.y, to.x - from.x);
     to.vx += Math.cos(ang) * 0.35;
     to.vy += Math.sin(ang) * 0.35;
     to.stun = 0.22;
-    from.score += 30;
-    ctx.addPoints(from.id, 30, 'Hot Pass!');
+    from.score += 35;
+    ctx.addPoints(from.id, 35, 'Hot Pass!');
     ctx.recordStat(from.id, 'fastHits', 1);
     ctx.emitEvent({ kind: 'slap', x: to.x, y: to.y, word: '💣 HOT POTATO!!' });
   }
@@ -464,7 +472,6 @@ function createBombRoulette(ctx) {
       if (a.kind === 'tap') {
         const tx = clamp(Number(a.x) || 0.5, 0.08, 0.92);
         const ty = clamp(Number(a.y) || 0.5, 0.08, 0.92);
-        // If holding bomb & tapping directly on a nearby rival -> lunge-pass!
         if (holderId === p.id && passImmunity <= 0) {
           const rival = players.find((o) => o.alive && o.id !== p.id && dist(o.x, o.y, tx, ty) < 0.12 && dist(p.x, p.y, o.x, o.y) < 0.25);
           if (rival) {
@@ -504,6 +511,7 @@ function createBombRoulette(ctx) {
       }
 
       passImmunity = Math.max(0, passImmunity - dt);
+      noReturnT = Math.max(0, noReturnT - dt);
       fuse -= dt * (1 + Math.min(0.45, passCount * 0.05));
 
       const holder = players.find((x) => x.id === holderId && x.alive);
@@ -603,6 +611,8 @@ function createBombRoulette(ctx) {
         fuse: Math.max(0, fuse),
         maxFuse,
         holderId,
+        lastPasserId,
+        noReturnT: +Math.max(0, noReturnT).toFixed(2),
         bumpers: BUMPERS,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId, color: p.color,

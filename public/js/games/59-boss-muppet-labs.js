@@ -64,6 +64,7 @@ export const bossMuppetLabs = {
       y: ctx.h * (0.28 + rng() * 0.38),
       vxFrac: (rng() > 0.5 ? 1 : -1) * (vxBase * (0.85 + rng() * 0.3)),
       vyFrac: (rng() > 0.5 ? 1 : -1) * (vyBase * (0.85 + rng() * 0.3)),
+      golden: i === Math.floor(p.blobGoal / 2),
       zapped: false,
     }));
     let blobsZapped = 0;
@@ -114,7 +115,10 @@ export const bossMuppetLabs = {
           coilsFixed++;
           ctx.sound.zap();
           ctx.sound.combo(coilsFixed * 2);
-          ctx.juice.burst(bestTarget.nx * ctx.w, bestTarget.ny * ctx.h, { count: 14, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow], speed: 240, size: 11 });
+          ctx.juice.hitstop(0.035);
+          ctx.juice.punch(0, 8, 0.05, 8);
+          ctx.juice.burst(bestTarget.nx * ctx.w, bestTarget.ny * ctx.h, { count: 16, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow], speed: 260, size: 11 });
+          ctx.juice.popWord(`COIL ${coilsFixed}/${p.coilCount} ⚡`, bestTarget.nx * ctx.w, bestTarget.ny * ctx.h - 22, ctx.palette.cyan, 22);
           ctx.progress(overallPct());
           if (coilsFixed >= p.coilCount) {
             phase = 2;
@@ -138,10 +142,19 @@ export const bossMuppetLabs = {
         if (bestBl) {
           bestBl.zapped = true;
           blobsZapped++;
+          if (bestBl.golden) {
+            const extra = blobs.find((o) => !o.zapped);
+            if (extra) {
+              extra.zapped = true;
+              blobsZapped++;
+              ctx.juice.burst(extra.x, extra.y, { count: 14, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.lime], speed: 240, size: 11 });
+            }
+          }
           ctx.sound.slap();
           ctx.sound.combo(blobsZapped * 2);
-          ctx.juice.burst(bestBl.x, bestBl.y, { count: 14, shape: 'bubble', colors: [ctx.palette.lime, ctx.palette.cyan], speed: 250, size: 12 });
-          ctx.juice.popWord('SQUISH!! 🧪', bestBl.x, bestBl.y - 20, ctx.palette.lime, 26);
+          ctx.juice.hitstop(bestBl.golden ? 0.055 : 0.035);
+          ctx.juice.burst(bestBl.x, bestBl.y, { count: bestBl.golden ? 22 : 14, shape: 'bubble', colors: [bestBl.golden ? ctx.palette.yellow : ctx.palette.lime, ctx.palette.cyan], speed: 260, size: 12 });
+          ctx.juice.popWord(bestBl.golden ? 'MEGA ZAP ×2!! 🌟' : 'SQUISH!! 🧪', bestBl.x, bestBl.y - 20, bestBl.golden ? ctx.palette.yellow : ctx.palette.lime, bestBl.golden ? 28 : 25);
           ctx.progress(overallPct());
           if (blobsZapped >= p.blobGoal) {
             phase = 3;
@@ -152,15 +165,18 @@ export const bossMuppetLabs = {
         }
       } else if (phase === 3) {
         if (p3LockoutT > 0) return;
-        if (Math.abs(dialVal - 0.5) <= p.dialTol) {
+        const err = Math.abs(dialVal - 0.5);
+        if (err <= p.dialTol) {
+          const bullseye = err <= p.dialTol * 0.45;
           done = true;
           won = true;
           leverPulled = 1;
           ctx.sound.trumpetFanfare();
-          ctx.juice.mangaFlash(4, ctx.palette.mint);
-          ctx.juice.popWord('LAB SAVED!! 🧪★', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.mint, 38);
+          ctx.juice.mangaFlash(4, bullseye ? ctx.palette.yellow : ctx.palette.mint);
+          ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.46, { count: 32, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.cyan, ctx.palette.mint, ctx.palette.magenta], speed: 350, size: 13 });
+          ctx.juice.popWord(bullseye ? 'OVERCLOCK SAVE!! 🌟' : 'LAB SAVED!! 🧪★', ctx.w * 0.5, ctx.h * 0.46, bullseye ? ctx.palette.yellow : ctx.palette.mint, 38);
           ctx.progress(100);
-          ctx.complete(true, 260);
+          ctx.complete(true, bullseye ? 290 : 260);
         } else {
           // 0.28s wrong-tap lockout closes spam exploit!
           p3LockoutT = 0.28;
@@ -389,9 +405,19 @@ export const bossMuppetLabs = {
         } else if (phase === 2) {
           for (const bl of blobs) {
             if (bl.zapped) continue;
-            ctx.drawProp(g, 'mutantBlob', bl.x, bl.y, 84, 78, Math.sin(t * 10 + bl.id) * 0.16);
+            if (bl.golden) {
+              g.save();
+              g.strokeStyle = ctx.palette.yellow;
+              g.lineWidth = 5;
+              g.beginPath();
+              g.arc(bl.x, bl.y, 44 + Math.sin(t * 16) * 4, 0, Math.PI * 2);
+              g.stroke();
+              g.restore();
+            }
+            ctx.drawProp(g, 'mutantBlob', bl.x, bl.y, bl.golden ? 92 : 84, bl.golden ? 86 : 78, Math.sin(t * 10 + bl.id) * 0.16);
+            if (bl.golden) ctx.scenes.drawCelText(g, '×2⚡', bl.x, bl.y - 34, 15, ctx.palette.yellow);
           }
-          ctx.scenes.drawCelText(g, `PHASE 2: ZAP MUTANT BLOBS! (${blobsZapped}/${p.blobGoal})`, w * 0.5, h * 0.93, 15, ctx.palette.lime);
+          ctx.scenes.drawCelText(g, `PHASE 2: ZAP MUTANT BLOBS! GOLD = ×2! (${blobsZapped}/${p.blobGoal})`, w * 0.5, h * 0.93, 14, ctx.palette.lime);
         } else {
           const hot = Math.abs(dialVal - 0.5) <= p.dialTol && p3LockoutT <= 0;
           const bw = Math.min(340, w - 44);

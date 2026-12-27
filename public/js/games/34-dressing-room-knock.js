@@ -60,20 +60,29 @@ export const dressingRoomKnock = {
         }
       }
       if (bestIdx >= 0) {
+        const perfect = bestErr <= p.windowSec * 0.42;
         beatStates[bestIdx] = 'hit';
         hits++;
         ctx.sound.slap();
-        ctx.sound.combo(hits * 2);
-        ctx.juice.hitstop(0.03);
-        ctx.juice.punch(0, 8, 0.06, 9);
-        ctx.juice.popWord(hits >= p.knocks ? 'WAKE UP!!' : 'KNOCK!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 32);
+        ctx.sound.combo(hits * 2 + (perfect ? 2 : 0));
+        ctx.juice.hitstop(perfect ? 0.045 : 0.03);
+        ctx.juice.punch(0, perfect ? 10 : 8, 0.06, 9);
+        ctx.juice.ring(ctx.w * 0.5, ctx.h * 0.47, perfect ? ctx.palette.mint : ctx.palette.yellow, perfect ? 135 : 95);
+        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.47, { count: perfect ? 16 : 9, shape: 'star', colors: [perfect ? ctx.palette.mint : ctx.palette.yellow, '#FFFFFF'], speed: 240, size: 11 });
+        ctx.juice.popWord(
+          hits >= p.knocks ? 'WAKE UP!! ⏰' : perfect ? 'PERFECT KNOCK!! ⚡' : 'KNOCK!!',
+          ctx.w * 0.5,
+          ctx.h * 0.44,
+          perfect ? ctx.palette.mint : ctx.palette.yellow,
+          perfect ? 34 : 30
+        );
         ctx.progress((hits / p.knocks) * 100);
         if (hits >= p.knocks) {
           done = true;
           won = true;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.complete(true, 145);
+          ctx.complete(true, perfect ? 165 : 145);
         }
       } else {
         strikes++;

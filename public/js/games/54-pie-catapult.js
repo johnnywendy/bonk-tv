@@ -36,15 +36,20 @@ export const pieCatapult = {
       popAnim: 0,
     }));
     let pied = 0;
+    let waveCount = 0;
     let swapGraceT = 0;
     let done = false;
     let won = false;
+    let lensSplat = false;
+    const catSpring = ctx.spring(1, 360, 11);
     const pies = []; // Parabolic flying pies + splats
 
     function refreshPopups() {
-      slots.forEach((s) => { s.kind = 'none'; s.timer = 0; s.popAnim = 0; });
+      waveCount++;
+      slots.forEach((s) => { s.kind = 'none'; s.timer = 0; s.popAnim = 0; s.vip = false; });
       const idxs = [0, 1, 2, 3].sort(() => rng() - 0.5);
       slots[idxs[0]].kind = 'heckler';
+      slots[idxs[0]].vip = waveCount % 3 === 0;
       slots[idxs[0]].timer = p.popDur;
       if (rng() < p.crewChance) {
         slots[idxs[1]].kind = 'crew';
@@ -64,6 +69,7 @@ export const pieCatapult = {
       const sl = slots[slotIdx];
       const tx = sl.nx * ctx.w;
       const ty = ctx.h * 0.50;
+      catSpring.impulse(12);
       pies.push({
         sx: ctx.w * 0.5,
         sy: ctx.h * 0.87,
@@ -76,18 +82,20 @@ export const pieCatapult = {
       });
 
       if (sl.kind === 'heckler') {
-        pied++;
+        const isVip = sl.vip && sl.timer > p.popDur * 0.35;
+        pied = Math.min(p.goal, pied + (isVip ? 2 : 1));
         ctx.sound.pieSplat();
-        ctx.sound.combo(pied * 2);
-        ctx.juice.burst(tx, ty, { count: 16, shape: 'circle', colors: ['#FFFFFF', ctx.palette.cream, ctx.palette.yellow], speed: 260, size: 12 });
-        ctx.juice.popWord('SPLAT!! 🥧', tx, ty - 38, ctx.palette.yellow, 30);
+        ctx.sound.combo(pied * 2 + (isVip ? 3 : 0));
+        ctx.juice.hitstop(isVip ? 0.05 : 0.025);
+        ctx.juice.burst(tx, ty, { count: isVip ? 24 : 16, shape: 'circle', colors: ['#FFFFFF', ctx.palette.cream, ctx.palette.yellow, ctx.palette.magenta], speed: 270, size: 12 });
+        ctx.juice.popWord(isVip ? 'MEGA CREAM ×2!! 👑🥧' : 'SPLAT!! 🥧', tx, ty - 38, isVip ? ctx.palette.mint : ctx.palette.yellow, isVip ? 32 : 28);
         ctx.progress((pied / p.goal) * 100);
         if (pied >= p.goal) {
           done = true;
           won = true;
           ctx.sound.rimshot();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.complete(true, 145);
+          ctx.complete(true, isVip ? 165 : 145);
         } else {
           refreshPopups();
         }
@@ -99,10 +107,12 @@ export const pieCatapult = {
         }
         done = true;
         won = false;
+        lensSplat = true;
         ctx.sound.pieSplat();
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.06);
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
-        ctx.juice.popWord('PIED THE CREW!! 🎥', tx, ty - 28, ctx.palette.magenta, 30);
+        ctx.juice.popWord('LENS CREAMED!! 🎥🥧', tx, ty - 28, ctx.palette.magenta, 30);
         ctx.complete(false, 0);
       } else {
         ctx.sound.pop(0.75);
@@ -166,6 +176,7 @@ export const pieCatapult = {
         if (code in map) slingAt(map[code]);
       },
       update(dt) {
+        catSpring.step(dt);
         if (swapGraceT > 0) swapGraceT = Math.max(0, swapGraceT - dt);
         for (const sl of slots) {
           if (sl.kind !== 'none') sl.popAnim = Math.min(1, sl.popAnim + dt * 9);
@@ -190,7 +201,7 @@ export const pieCatapult = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'SLAPSTICK GOLD!!' : done ? 'CAMERA COVERED IN CREAM!!' : `PIE HECKLERS: ${pied}/${p.goal} (SKIP CREW!)`,
+          won ? 'SLAPSTICK GOLD!! 🥧' : done ? 'CAMERA COVERED IN CREAM!! 🎥' : `PIE HECKLERS: ${pied}/${p.goal} (SKIP CREW!)`,
           w * 0.5,
           28,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -240,14 +251,15 @@ export const pieCatapult = {
             drawStudioCamera(g, sx + boothW * 0.18, sy + 24, Math.min(0.95, w / 520), t);
           }
 
-          // 3. Paint '🥧 PIE ME!' / '🚫 CREW!' badges AFTER the booth & ABOVE character heads!
+          // 3. Paint '🥧 PIE ME!' / '👑 ×2!' / '🚫 CREW!' badges AFTER the booth & ABOVE character heads!
           if (sl.kind === 'heckler') {
+            const vipHot = sl.vip && sl.timer > p.popDur * 0.35;
             ctx.scenes.drawComicPill(
               g,
-              '🥧 PIE ME!',
+              vipHot ? '👑 PIE ×2!' : '🥧 PIE ME!',
               sx,
               sy - pupSize * 0.68 - 10 + Math.sin(t * 14) * 3,
-              ctx.palette.yellow,
+              vipHot ? ctx.palette.mint : ctx.palette.yellow,
               ctx.palette.ink,
               w < 420 ? 11 : 13,
               -0.04
@@ -301,8 +313,32 @@ export const pieCatapult = {
           }
         }
 
-        // Catapult ready pie at bottom center
-        ctx.drawProp(g, 'creamPie', w * 0.5, h * 0.87, 84, 66, Math.sin(t * 6) * 0.08);
+        // Spring-loaded wooden catapult spoon + ready pie at bottom center!
+        const cs = catSpring.v;
+        g.save();
+        g.translate(w * 0.5, h * 0.90);
+        g.scale(1 + (cs - 1) * 0.18, 1 - (cs - 1) * 0.18);
+        g.fillStyle = '#B8743B';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(-52, -10, 104, 24, 10);
+        g.fill();
+        g.stroke();
+        ctx.drawProp(g, 'creamPie', 0, -14, 84, 66, Math.sin(t * 6) * 0.08);
+        g.restore();
+
+        // Comedic camera-lens whipped cream splat when you pie the studio crew!
+        if (lensSplat) {
+          g.save();
+          g.fillStyle = 'rgba(255, 253, 245, 0.88)';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          for (const [cx, cy, cr] of [[w * 0.22, h * 0.26, 46], [w * 0.78, h * 0.32, 54], [w * 0.5, h * 0.72, 62]]) {
+            g.beginPath(); g.arc(cx, cy, cr, 0, Math.PI * 2); g.fill(); g.stroke();
+          }
+          g.restore();
+        }
       },
       onTimeout() {
         if (!done) {

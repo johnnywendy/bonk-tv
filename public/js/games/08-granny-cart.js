@@ -33,6 +33,7 @@ export const grannyCart = {
     let done = false;
     let crashed = false;
     let elapsed = 0;
+    let driftStreak = 0;
     let spawnTimer = 0.25;
     const hazards = [];
     const cartSpring = ctx.spring(1, 320, 14);
@@ -54,7 +55,7 @@ export const grannyCart = {
     }
 
     return {
-      _debugState: () => ({ lane, hazards, elapsed, goalSec, done, crashed }),
+      _debugState: () => ({ lane, hazards, driftStreak, elapsed, goalSec, done, crashed }),
       onPointerDown(x) { setLaneFromX(x, ctx.w); },
       onPointerMove(x, _y, _dx, _dy, down) { if (down) setLaneFromX(x, ctx.w); },
       onKeyDown(code) {
@@ -103,23 +104,26 @@ export const grannyCart = {
             done = true;
             crashed = true;
             ctx.sound.bonk();
+            ctx.juice.hitstop(0.06);
             ctx.juice.mangaFlash(2, ctx.palette.magenta);
             ctx.juice.punch(0, 16, 0.12, 20);
             ctx.juice.burst(cartX, ctx.h * 0.76, {
-              count: 24,
+              count: 28,
               shape: 'star',
               colors: ['#24B558', ctx.palette.yellow, ctx.palette.magenta],
-              speed: 350,
+              speed: 360,
               size: 13,
             });
-            ctx.juice.popWord('CLEANUP AISLE 8!', w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 30);
+            ctx.juice.popWord('CLEANUP AISLE 8! 🍉', w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 30);
             ctx.complete(false, 0);
             return;
           }
           if (!hz.dodged && hz.depth > 0.90) {
             hz.dodged = true;
-            ctx.sound.combo(2);
-            ctx.juice.popWord('SWERVE!!', cartX, ctx.h * 0.62, ctx.palette.cyan, 22);
+            driftStreak++;
+            ctx.sound.combo(Math.min(10, driftStreak * 2));
+            ctx.juice.burst(cartX, ctx.h * 0.78, { count: 8, shape: 'star', colors: [ctx.palette.cyan, ctx.palette.yellow], speed: 190, size: 9 });
+            ctx.juice.popWord(driftStreak >= 3 ? `TURBO DRIFT ×${driftStreak}!! 🔥` : 'SWERVE!!', cartX, ctx.h * 0.62, driftStreak >= 3 ? ctx.palette.yellow : ctx.palette.cyan, driftStreak >= 3 ? 25 : 22);
           }
           if (hz.depth > 1.3) hazards.splice(i, 1);
         }
@@ -127,25 +131,44 @@ export const grannyCart = {
         if (elapsed >= goalSec) {
           done = true;
           ctx.sound.airhorn();
-          ctx.juice.mangaFlash(2, ctx.palette.mint);
-          ctx.juice.popWord('CHECKOUT!!', w * 0.5, ctx.h * 0.48, ctx.palette.mint, 38);
-          ctx.complete(true, 130);
+          ctx.juice.mangaFlash(3, ctx.palette.mint);
+          ctx.juice.burst(cartX, ctx.h * 0.68, { count: 24, shape: 'star', colors: [ctx.palette.mint, ctx.palette.yellow, '#FFFFFF'], speed: 320, size: 12 });
+          ctx.juice.popWord('TURBO CHECKOUT!! 🏁', w * 0.5, ctx.h * 0.48, ctx.palette.mint, 36);
+          ctx.complete(true, driftStreak >= 3 ? 150 : 130);
         }
       },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawSupermarketAisle(g, w, h, t);
+        if (driftStreak >= 3 && !crashed) {
+          ctx.scenes.drawSpeedlines(g, w, h, 0.18, ctx.palette.cyan);
+        }
 
         ctx.scenes.drawComicPill(
           g,
-          crashed ? 'AISLE WIPEOUT!!' : done ? 'TURBO CHECKOUT!!' : 'TAP L / C / R LANE TO DODGE!',
+          crashed ? 'AISLE WIPEOUT!! 🍉' : done ? 'TURBO CHECKOUT!! 🏁' : driftStreak >= 3 ? `🔥 DRIFT STREAK ×${driftStreak}!` : 'TAP L / C / R LANE TO DODGE!',
           w * 0.5,
           30,
-          crashed ? ctx.palette.magenta : done ? ctx.palette.mint : ctx.palette.yellow,
+          crashed ? ctx.palette.magenta : done ? ctx.palette.mint : driftStreak >= 3 ? ctx.palette.cyan : ctx.palette.yellow,
           crashed ? ctx.palette.cream : ctx.palette.ink,
           14
         );
+
+        // Rushing Checkered Checkout Finish Tape in the final 0.85s!
+        if (!crashed && elapsed > goalSec - 0.85) {
+          const finT = Math.min(1, (elapsed - (goalSec - 0.85)) / 0.85);
+          const finY = h * (0.38 + finT * finT * 0.42);
+          const finHalf = w * (0.20 + finT * 0.28);
+          g.save();
+          g.fillStyle = ctx.palette.yellow;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.fillRect(w * 0.5 - finHalf, finY - 10, finHalf * 2, 20);
+          g.strokeRect(w * 0.5 - finHalf, finY - 10, finHalf * 2, 20);
+          ctx.scenes.drawCelText(g, '🏁 EXPRESS CHECKOUT 🏁', w * 0.5, finY + 1, 12 + finT * 4, ctx.palette.ink);
+          g.restore();
+        }
 
         // Floor danger lane warning stripes for lanes with active incoming hazards!
         const dangerLanes = [false, false, false];

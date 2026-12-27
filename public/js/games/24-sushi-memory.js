@@ -50,6 +50,8 @@ export const sushiMemory = {
     let done = false;
     let won = false;
     let flashTimers = [0, 0, 0, 0];
+    let sinceLastTap = 1;
+    const flyingItems = []; // { prop, sx, sy, ex, ey, t, dur }
     const tileSprings = [0, 1, 2, 3].map(() => ctx.spring(1, 380, 11));
     const slotSprings = Array.from({ length: seqLen }, () => ctx.spring(1, 380, 11));
 
@@ -76,11 +78,32 @@ export const sushiMemory = {
       flashTimers[idx] = 0.28;
       tileSprings[idx].impulse(11);
       if (idx === seq[inputIdx]) {
+        const fast = inputIdx > 0 && sinceLastTap < 0.42;
+        sinceLastTap = 0;
         slotSprings[inputIdx].impulse(12);
+        // Launch mini sushi prop flying up from tapped tile into its Order Rail slot!
+        const rects = getTileRects(ctx.w, ctx.h);
+        const src = rects[idx];
+        const railW = Math.min(480, ctx.w - 28);
+        const railX = (ctx.w - railW) / 2;
+        const stepW = railW / seqLen;
+        if (src) {
+          flyingItems.push({
+            prop: items[idx].prop,
+            sx: src.x + src.w * 0.5,
+            sy: src.y + src.h * 0.45,
+            ex: railX + stepW * (inputIdx + 0.5),
+            ey: ctx.h * 0.31 + 46,
+            t: 0,
+            dur: 0.22,
+          });
+        }
         inputIdx++;
-        ctx.sound.combo(inputIdx * 2);
+        ctx.sound.combo(inputIdx * 2 + (fast ? 2 : 0));
+        ctx.juice.hitstop(0.025);
         ctx.juice.punch(0, -6, 0.04, 6);
-        ctx.juice.popWord(items[idx].label + '!', ctx.w * 0.5, ctx.h * 0.46, items[idx].color, 26);
+        ctx.juice.burst(src ? src.x + src.w * 0.5 : ctx.w * 0.5, src ? src.y + src.h * 0.4 : ctx.h * 0.65, { count: 10, shape: 'star', colors: [items[idx].color, '#FFFFFF'], speed: 210, size: 10 });
+        ctx.juice.popWord(fast ? `SPEED CHEF ×${inputIdx}!! ⚡` : items[idx].label + '!', ctx.w * 0.5, ctx.h * 0.46, fast ? ctx.palette.yellow : items[idx].color, 26);
         ctx.progress(35 + (inputIdx / seqLen) * 65);
         if (inputIdx >= seqLen) {
           done = true;
@@ -88,16 +111,20 @@ export const sushiMemory = {
           phase = 'done';
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.juice.popWord('5-STAR CHEF!!', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.mint, 38);
-          ctx.complete(true, 150);
+          ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.22, { count: 26, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.mint, '#FFFFFF'], speed: 300, size: 13 });
+          ctx.juice.popWord('5-STAR CHEF!! ⭐⭐⭐⭐⭐', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.mint, 32);
+          ctx.complete(true, 155);
         }
       } else {
         done = true;
         won = false;
         phase = 'done';
         ctx.sound.bonk();
+        ctx.sound.sneeze();
+        ctx.juice.hitstop(0.06);
         ctx.juice.punch(10, 8, 0.08, 14);
-        ctx.juice.popWord('WRONG ORDER!!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 34);
+        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.22, { count: 20, shape: 'bubble', colors: ['#7BF1A8', ctx.palette.magenta, '#FFFFFF'], speed: 260, size: 12 });
+        ctx.juice.popWord('WASABI BURN!! 🤢', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 34);
         ctx.complete(false, 0);
       }
     }
@@ -118,6 +145,11 @@ export const sushiMemory = {
         if (code in map) tapTile(map[code]);
       },
       update(dt) {
+        sinceLastTap += dt;
+        for (let i = flyingItems.length - 1; i >= 0; i--) {
+          flyingItems[i].t += dt;
+          if (flyingItems[i].t >= flyingItems[i].dur) flyingItems.splice(i, 1);
+        }
         for (let i = 0; i < 4; i++) {
           if (flashTimers[i] > 0) flashTimers[i] = Math.max(0, flashTimers[i] - dt);
           tileSprings[i].step(dt);
@@ -141,6 +173,7 @@ export const sushiMemory = {
             } else {
               litIdx = -1;
               phase = 'input';
+              sinceLastTap = 0;
               ctx.sound.pop(1.4);
               ctx.juice.popWord('YOUR TURN!!', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.yellow, 32);
             }
@@ -286,6 +319,15 @@ export const sushiMemory = {
           ctx.drawProp(g, r.it.prop, 0, barH * 0.35 - 4, tileIcon, tileIcon * 0.88, lit ? 0.14 : 0);
           ctx.scenes.drawCelText(g, r.it.label, 0, r.h / 2 - 14, 13, lit ? ctx.palette.ink : ctx.palette.cream);
           g.restore();
+        }
+
+        // Flying sushi icons arcing smoothly into the Order Preview Rail!
+        for (const fi of flyingItems) {
+          const u = Math.min(1, fi.t / fi.dur);
+          const ease = 1 - (1 - u) * (1 - u);
+          const x = fi.sx + (fi.ex - fi.sx) * ease;
+          const y = fi.sy + (fi.ey - fi.sy) * ease - Math.sin(u * Math.PI) * 52;
+          ctx.drawProp(g, fi.prop, x, y, 42 * (1 - u * 0.2), 38 * (1 - u * 0.2), u * 0.4);
         }
       },
       onTimeout() {

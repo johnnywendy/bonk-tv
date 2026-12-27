@@ -34,6 +34,7 @@ export const shrinkRay = {
     let done = false;
     let won = false;
     let resultKind = ''; // ant | giant | perfect
+    let exactBullseye = false;
 
     function fireRay() {
       if (done) return;
@@ -42,16 +43,27 @@ export const shrinkRay = {
       if (err <= p.zoneHalfWidth) {
         won = true;
         resultKind = 'perfect';
+        exactBullseye = err <= p.zoneHalfWidth * 0.36;
         ctx.sound.zap();
         ctx.sound.airhorn();
-        ctx.juice.mangaFlash(3, ctx.palette.mint);
-        ctx.juice.popWord('100% ALFONSO!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.mint, 36);
+        ctx.juice.hitstop(exactBullseye ? 0.075 : 0.045);
+        ctx.juice.mangaFlash(exactBullseye ? 4 : 3, exactBullseye ? ctx.palette.yellow : ctx.palette.mint);
+        ctx.juice.burst(ctx.w * 0.65, ctx.h * 0.53, {
+          count: exactBullseye ? 30 : 20,
+          shape: 'star',
+          colors: [ctx.palette.mint, ctx.palette.yellow, ctx.palette.cyan],
+          speed: 320,
+          size: 13,
+        });
+        ctx.juice.popWord(exactBullseye ? 'EXACT 100.0%!! 🌟' : '100% ALFONSO!!', ctx.w * 0.5, ctx.h * 0.44, exactBullseye ? ctx.palette.yellow : ctx.palette.mint, 36);
         ctx.progress(100);
-        ctx.complete(true, Math.round((1 - err / p.zoneHalfWidth) * 150));
+        ctx.complete(true, Math.round((1 - err / p.zoneHalfWidth) * 150) + (exactBullseye ? 35 : 0));
       } else {
         won = false;
         resultKind = dial < 0.5 ? 'ant' : 'giant';
         ctx.sound.bonk();
+        ctx.juice.hitstop(0.06);
+        ctx.juice.punch(0, resultKind === 'giant' ? 18 : 8, 0.1, resultKind === 'giant' ? 20 : 10);
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
         ctx.juice.popWord(resultKind === 'ant' ? 'TOO TINY!! 🐜' : 'GODZILLA ALPACA!! 🦖', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.magenta, 32);
         ctx.complete(false, 0);
@@ -59,7 +71,7 @@ export const shrinkRay = {
     }
 
     return {
-      _debugState: () => ({ dial, target: 0.5, halfW: p.zoneHalfWidth, inZone: !done && Math.abs(dial - 0.5) <= p.zoneHalfWidth, done, won }),
+      _debugState: () => ({ dial, target: 0.5, halfW: p.zoneHalfWidth, inZone: !done && Math.abs(dial - 0.5) <= p.zoneHalfWidth, done, won, exactBullseye }),
       onPointerDown() { fireRay(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') fireRay(); },
       update(dt, t) {
@@ -78,7 +90,7 @@ export const shrinkRay = {
         const pctSize = Math.round(dial * 200);
         ctx.scenes.drawComicPill(
           g,
-          won ? 'NORMAL SIZE RESTORED!!' : done ? (resultKind === 'ant' ? 'MICRO-ALFONSO!!' : 'MEGA-ALFONSO!!') : inZone ? '⚡ TAP NOW! 100%! ⚡' : `SIZE DIAL: ${pctSize}%`,
+          won ? (exactBullseye ? 'EXACT 100.0% LAB GENIUS!! 🌟' : 'NORMAL SIZE RESTORED!!') : done ? (resultKind === 'ant' ? 'MICRO-ALFONSO!! 🐜' : 'MEGA-ALFONSO!! 🦖') : inZone ? '⚡ TAP NOW! 100%! ⚡' : `SIZE DIAL: ${pctSize}%`,
           w * 0.5,
           28,
           won || inZone ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
@@ -143,7 +155,31 @@ export const shrinkRay = {
         ctx.drawPuppet(g, 'alpaca', won ? 'happy' : done ? 'shocked' : 'panic', alfonsoX, beamY, alSize, {
           armWave: t * 14,
           sticker: true,
+          speech: won ? 'FITS GREAT!!' : resultKind === 'ant' ? 'squeak...' : resultKind === 'giant' ? 'ROAAAR!!' : undefined,
         });
+
+        // Comedic magnifying glass around tiny ant-Alfonso OR floor crack lines under Godzilla-Alfonso!
+        if (resultKind === 'ant') {
+          g.save();
+          g.strokeStyle = '#DCE6F2';
+          g.lineWidth = 6;
+          g.beginPath(); g.arc(alfonsoX, beamY, 44, 0, Math.PI * 2); g.stroke();
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 10;
+          g.beginPath(); g.moveTo(alfonsoX + 32, beamY + 32); g.lineTo(alfonsoX + 68, beamY + 68); g.stroke();
+          g.restore();
+        } else if (resultKind === 'giant') {
+          g.save();
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          for (let k = -2; k <= 2; k++) {
+            g.beginPath();
+            g.moveTo(alfonsoX + k * 24, beamY + alSize * 0.42);
+            g.lineTo(alfonsoX + k * 42, beamY + alSize * 0.56);
+            g.stroke();
+          }
+          g.restore();
+        }
 
         // Horizontal Size Dial Bar at bottom!
         const bw = Math.min(340, w - 44);

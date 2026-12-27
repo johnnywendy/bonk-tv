@@ -40,6 +40,9 @@ export const unicycleWire = {
     let done = false;
     let won = false;
     let fell = false;
+    let fallY = 0;
+    let fallVy = 0;
+    let zenTime = 0;
     const keys = { l: false, r: false };
 
     function applyTapImpulse(dir) {
@@ -49,7 +52,7 @@ export const unicycleWire = {
     }
 
     return {
-      _debugState: () => ({ tilt, tiltVel, maxTilt: p.maxTilt, survived, goalSec, done, won }),
+      _debugState: () => ({ tilt, tiltVel, maxTilt: p.maxTilt, survived, goalSec, zenTime, done, won }),
       onPointerDown(x) {
         const dir = x < ctx.w * 0.5 ? -1 : 1;
         holdDir = dir;
@@ -74,6 +77,12 @@ export const unicycleWire = {
         if (code === 'ArrowRight' || code === 'KeyD') keys.r = false;
       },
       update(dt, t) {
+        if (fell) {
+          fallVy += 920 * dt;
+          fallY += fallVy * dt;
+          tilt += (tilt >= 0 ? 1 : -1) * 7.5 * dt;
+          return;
+        }
         if (done) return;
         const input = keys.l ? -1 : keys.r ? 1 : holdDir;
         const sway = biasDir * 0.55 + Math.sin(t * (2.6 + ctx.difficulty * 0.28) + ctx.seed) * p.swayForce;
@@ -82,6 +91,10 @@ export const unicycleWire = {
         tiltVel *= Math.exp(-2.1 * dt);
         tilt += tiltVel * dt;
 
+        if (Math.abs(tilt) <= p.maxTilt * 0.35) {
+          zenTime += dt;
+        }
+
         survived += dt;
         progressX = Math.min(1, survived / goalSec);
         ctx.progress(Math.min(98, progressX * 100));
@@ -89,8 +102,11 @@ export const unicycleWire = {
         if (Math.abs(tilt) > p.maxTilt) {
           done = true;
           fell = true;
+          fallVy = -180;
           ctx.sound.bonk();
+          ctx.juice.hitstop(0.055);
           ctx.juice.mangaFlash(2, ctx.palette.magenta);
+          ctx.juice.burst(ctx.w * (0.2 + progressX * 0.6), ctx.h * 0.65, { count: 18, shape: 'star', colors: [ctx.palette.magenta, ctx.palette.yellow], speed: 260, size: 11 });
           ctx.juice.popWord('WHOAAA!! 🐐', ctx.w * 0.5, ctx.h * 0.52, ctx.palette.magenta, 36);
           ctx.complete(false, 0);
           return;
@@ -100,8 +116,9 @@ export const unicycleWire = {
           won = true;
           ctx.sound.trumpetFanfare();
           ctx.juice.mangaFlash(3, ctx.palette.mint);
-          ctx.juice.popWord('HIGH-WIRE HERO!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 36);
-          ctx.complete(true, 145);
+          ctx.juice.burst(ctx.w * 0.8, ctx.h * 0.62, { count: 26, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.mint, ctx.palette.cyan], speed: 320, size: 13 });
+          ctx.juice.popWord(zenTime > goalSec * 0.5 ? 'FLAWLESS BALANCE!! 🌟' : 'HIGH-WIRE HERO!! 🐐', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 34);
+          ctx.complete(true, zenTime > goalSec * 0.5 ? 165 : 145);
         }
       },
       render(g, w, h, t) {
@@ -110,13 +127,14 @@ export const unicycleWire = {
         ctx.scenes.drawStuntArena(g, w, h, t);
 
         const activeDir = keys.l ? -1 : keys.r ? 1 : holdDir;
-        const hint = tilt > 0.2 ? '◀ HOLD / TAP LEFT!' : tilt < -0.2 ? 'HOLD / TAP RIGHT! ▶' : 'HOLD OR TAP L / R TO BALANCE!';
+        const inZen = !done && Math.abs(tilt) <= p.maxTilt * 0.35;
+        const hint = tilt > 0.2 ? '◀ HOLD / TAP LEFT!' : tilt < -0.2 ? 'HOLD / TAP RIGHT! ▶' : inZen ? '✨ STEADY ZEN BALANCE! ✨' : 'HOLD OR TAP L / R TO BALANCE!';
         ctx.scenes.drawComicPill(
           g,
-          fell ? 'SAFETY NET!!' : won ? 'CIRCUS LEGEND!!' : hint,
+          fell ? 'SAFETY NET!! 🐐' : won ? 'CIRCUS LEGEND!! 🌟' : hint,
           w * 0.5,
           28,
-          fell ? ctx.palette.magenta : won ? ctx.palette.mint : ctx.palette.yellow,
+          fell ? ctx.palette.magenta : won || inZen ? ctx.palette.mint : ctx.palette.yellow,
           fell ? ctx.palette.cream : ctx.palette.ink,
           14
         );
@@ -140,7 +158,7 @@ export const unicycleWire = {
         }
         g.restore();
 
-        // High-wire steel cable stretching across arena!
+        // High-wire steel cable stretching across arena + Right Finish Platform!
         const wy = h * 0.72;
         g.save();
         g.strokeStyle = ctx.palette.ink;
@@ -152,12 +170,21 @@ export const unicycleWire = {
         g.strokeStyle = '#DCE6F2';
         g.lineWidth = 5;
         g.stroke();
+        // Right-side checkered circus finish perch
+        g.fillStyle = ctx.palette.yellow;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(w * 0.80, wy - 6, w * 0.18, 22, 8);
+        g.fill();
+        g.stroke();
+        ctx.scenes.drawCelText(g, '🏁', w * 0.89, wy - 20, 18, ctx.palette.yellow);
         g.restore();
 
         // Rocco on a bright spoked unicycle + flaming balance pole!
         const rx = w * (0.2 + progressX * 0.6);
         const sag = Math.sin(progressX * Math.PI) * 9;
-        const ry = wy + sag - 2;
+        const ry = wy + sag - 2 + fallY;
 
         // Visual ±maxTilt danger arc gauge floating above Rocco!
         g.save();
