@@ -1,15 +1,39 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 21: RED CARPET FLASH! ("POSE NOW!") — Feint & Shutter Reaction
  * Paparazzi countdown! Hit POSE the instant the GOLDEN SHUTTER flashes!
  * At LVL 2+, watch out for hilarious "WAIT—NOT YET!" fake-out feints!
  */
+const scalingSpec = {
+  id: 'photo-bomb',
+  control: 'feint-pose',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      hasFeint: l >= 2,
+      waitSec: DS.lerpLvl(l, 0.92, 0.44),
+      feintSec: DS.lerpLvl(l, 0.62, 0.34),
+      flashWindow: DS.lerpLvl(l, 1.15, 0.36),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.waitSec + (p.hasFeint ? p.feintSec : 0) + 0.15;
+  },
+};
+
 export const photoBomb = {
   id: 'photo-bomb',
+  scalingSpec,
   create(ctx) {
-    const hasFeint = ctx.difficulty >= 2;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+    const hasFeint = pCfg.hasFeint;
     let phase = 'wait'; // wait | feint | flash | done
-    let timer = 0.9 + ((ctx.seed % 5) * 0.18);
-    const flashWindow = Math.max(0.52, 1.15 - (ctx.difficulty - 1) * 0.14);
+    let timer = pCfg.waitSec * (0.85 + rng() * 0.3);
+    const flashWindow = pCfg.flashWindow;
     let done = false;
     let won = false;
     let posedEarly = false;
@@ -46,6 +70,7 @@ export const photoBomb = {
     }
 
     return {
+      _debugState: () => ({ phase, timer, done, won }),
       onPointerDown() { hitPose(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') hitPose(); },
       update(dt) {
@@ -53,9 +78,9 @@ export const photoBomb = {
         if (done) return;
         timer -= dt;
         if (phase === 'wait' && timer <= 0) {
-          if (hasFeint && Math.random() < 0.78) {
+          if (hasFeint && rng() < 0.78) {
             phase = 'feint';
-            timer = 0.65;
+            timer = pCfg.feintSec;
             ctx.sound.tick(false);
             ctx.juice.popWord('WAIT—NOT YET!', ctx.w * 0.5, ctx.h * 0.42, ctx.palette.cyan, 30);
           } else {

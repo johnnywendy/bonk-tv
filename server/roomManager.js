@@ -22,6 +22,127 @@ class RoomManager {
     return crypto.randomBytes(2).toString('hex').toUpperCase();
   }
 
+  _sanitizeName(raw, fallback = 'Star') {
+    const clean = String(raw || '')
+      .replace(/[\r\n\t\x00-\x1F]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 14);
+    return clean || fallback;
+  }
+
+  ensureUniqueName(room, desiredName, excludePlayerId = null) {
+    const base = this._sanitizeName(desiredName, 'Star');
+    const existing = new Set(
+      room.players
+        .filter((p) => p.id !== excludePlayerId)
+        .map((p) => p.name.toLowerCase())
+    );
+    if (!existing.has(base.toLowerCase())) return base;
+    for (let n = 2; n <= 99; n++) {
+      const suffix = `#${n}`;
+      const candidate = `${base.slice(0, 14 - suffix.length).trim()}${suffix}`;
+      if (!existing.has(candidate.toLowerCase())) return candidate;
+    }
+    return base;
+  }
+
+  findFreeCastId(room, excludePlayerId = null) {
+    const used = new Set(
+      room.players
+        .filter((p) => p.id !== excludePlayerId)
+        .map((p) => p.castId)
+    );
+    return CONFIG.CAST_IDS.find((c) => !used.has(c)) || CONFIG.CAST_IDS[0];
+  }
+
+  _reassignBotToFreeCast(room, bot, avoidCastId) {
+    const used = new Set(
+      room.players
+        .filter((p) => p.id !== bot.id)
+        .map((p) => p.castId)
+    );
+    if (avoidCastId) used.add(avoidCastId);
+    const nextCast = CONFIG.CAST_IDS.find((c) => !used.has(c));
+    if (!nextCast) return false;
+    bot.castId = nextCast;
+    const idx = CONFIG.CAST_IDS.indexOf(nextCast);
+    if (idx >= 0 && CONFIG.BOT_NAMES[idx]) {
+      bot.name = this.ensureUniqueName(room, CONFIG.BOT_NAMES[idx], bot.id);
+    }
+    return true;
+  }
+
+  /**
+   * Resolves a cast selection strictly without duplicates:
+   * - If held by a BOT: bumps the bot to an unclaimed cast star so the human gets their pick.
+   * - If held by another HUMAN:
+   *   - allowAutoFallback=true (on join): assigns first unclaimed star + returns notice info.
+   *   - allowAutoFallback=false (on update_profile): rejects with locked info.
+   */
+  resolveCastAssignment(room, requestedCastId, { forPlayerId = null, isBot = false, allowAutoFallback = true } = {}) {
+    const validReq = CONFIG.CAST_IDS.includes(requestedCastId) ? requestedCastId : null;
+    if (!validReq) {
+      return { ok: true, castId: this.findFreeCastId(room, forPlayerId), notice: null };
+    }
+
+    const holder = room.players.find((p) => p.castId === validReq && p.id !== forPlayerId);
+    if (!holder) {
+      return { ok: true, castId: validReq, notice: null };
+    }
+
+    if (holder.isBot && !isBot) {
+      const prevBotName = holder.name;
+      this._reassignBotToFreeCast(room, holder, validReq);
+      return {
+        ok: true,
+        castId: validReq,
+        bumpedBot: prevBotName,
+        notice: null,
+      };
+    }
+
+    if (!allowAutoFallback) {
+      return {
+        ok: false,
+        lockedBy: holder.name,
+        castId: validReq,
+      };
+    }
+
+    const fallback = this.findFreeCastId(room, forPlayerId);
+    return {
+      ok: true,
+      castId: fallback,
+      reassigned: true,
+      requestedCastId: validReq,
+      lockedBy: holder.name,
+      notice: `${this._castDisplayName(validReq)} was already claimed by ${holder.name} — assigned you ${this._castDisplayName(fallback)}! Pick any open star below.`,
+    };
+  }
+
+  _castDisplayName(castId) {
+    const map = {
+      alpaca: 'Alfonso',
+      capybara: 'Mochi',
+      shiba: 'Banzai',
+      frog: 'Croak',
+      cockatoo: 'Koko',
+      bear: 'Olga',
+      raccoon: 'Houdini',
+      hamster: 'Nibbles',
+      octopus: 'Tako',
+      pigeon: 'Pidge',
+      chameleon: 'Camo',
+      calico: 'Mikan',
+      owl: 'Grump & Hoot',
+      goat: 'Rocco',
+      mouse: 'Dr. Squeaks',
+      hippo: 'Maestra Bella',
+    };
+    return map[castId] || castId;
+  }
+
   createRoom({ hostName, castId, isTvHost = false, ws }) {
     const code = this.generateRoomCode();
     const room = {
@@ -31,6 +152,8 @@ class RoomManager {
       phase: 'lobby',
       mode: 'vs',
       ramp: 'classic', // chill | classic | chaos
+      partyPreset: 'quick', // quick | grand | marathon | full | custom
+      customGameIds: [],
       roundLimit: CONFIG.DEFAULT_ROUNDS,
       roundIndex: 0,
       speedTier: 1,
@@ -42,7 +165,10 @@ class RoomManager {
       players: [],
       bombHolderId: null,
       currentRound: null,
+      partyState: null,
+      isArcadeParty: false,
       timers: [],
+      intervals: [],
       cancelBots: null,
       leaderId: null,
     };
@@ -52,14 +178,20 @@ class RoomManager {
       room.hostId = tvId;
       room.tvClients.add({ id: tvId, ws });
       this.rooms.set(code, room);
-      return { room, player: null, tvId };
+      return { room, player: null, tvId, notice: null };
     }
 
-    const player = this._makePlayer(room, { name: hostName || 'Host', castId, ws, isBot: false });
+    const assign = this.resolveCastAssignment(room, castId, { isBot: false, allowAutoFallback: true });
+    const player = this._makePlayer(room, {
+      name: hostName || 'Host',
+      castId: assign.castId,
+      ws,
+      isBot: false,
+    });
     room.hostId = player.id;
     room.players.push(player);
     this.rooms.set(code, room);
-    return { room, player, tvId: null };
+    return { room, player, tvId: null, notice: assign.notice };
   }
 
   getRoom(code) {
@@ -75,7 +207,7 @@ class RoomManager {
     if (isTvHost) {
       const tvId = `tv_${crypto.randomBytes(4).toString('hex')}`;
       room.tvClients.add({ id: tvId, ws });
-      return { room, player: null, tvId };
+      return { room, player: null, tvId, notice: null };
     }
 
     if (room.players.length >= CONFIG.MAX_PLAYERS) {
@@ -85,16 +217,53 @@ class RoomManager {
       return { error: 'Show is already LIVE! Wait for the next broadcast or open TV View.' };
     }
 
-    const player = this._makePlayer(room, { name: name || `Star ${room.players.length + 1}`, castId, ws, isBot: false });
+    const assign = this.resolveCastAssignment(room, castId, { isBot: false, allowAutoFallback: true });
+    const player = this._makePlayer(room, {
+      name: name || `Star ${room.players.length + 1}`,
+      castId: assign.castId,
+      ws,
+      isBot: false,
+    });
     room.players.push(player);
     if (!room.hostId) room.hostId = player.id;
-    return { room, player, tvId: null };
+    return { room, player, tvId: null, notice: assign.notice };
+  }
+
+  updateProfile(room, playerId, { name, castId }) {
+    const p = room.players.find((pl) => pl.id === playerId);
+    if (!p) return { ok: false, error: 'Player not found.' };
+
+    let castLocked = null;
+    if (castId !== undefined && castId !== p.castId) {
+      const assign = this.resolveCastAssignment(room, castId, {
+        forPlayerId: p.id,
+        isBot: p.isBot,
+        allowAutoFallback: false,
+      });
+      if (!assign.ok) {
+        castLocked = { castId: assign.castId, lockedBy: assign.lockedBy };
+      } else {
+        p.castId = assign.castId;
+      }
+    }
+
+    if (name !== undefined && String(name).trim().length > 0) {
+      p.name = this.ensureUniqueName(room, name, p.id);
+    }
+
+    return { ok: !castLocked, player: p, castLocked };
+  }
+
+  toggleReady(room, playerId) {
+    const p = room.players.find((pl) => pl.id === playerId);
+    if (!p || p.isBot) return null;
+    p.ready = !p.ready;
+    return p;
   }
 
   addBot(room) {
     if (room.players.length >= CONFIG.MAX_PLAYERS) return null;
-    const usedCast = new Set(room.players.map((p) => p.castId));
-    const freeCast = CONFIG.CAST_IDS.find((c) => !usedCast.has(c)) || CONFIG.CAST_IDS[room.players.length % CONFIG.CAST_IDS.length];
+    const freeCast = this.findFreeCastId(room);
     const idx = CONFIG.CAST_IDS.indexOf(freeCast);
     const bot = this._makePlayer(room, {
       name: CONFIG.BOT_NAMES[idx] || `Studio Bot ${room.players.length + 1}`,
@@ -150,25 +319,28 @@ class RoomManager {
 
   clearTimers(room) {
     if (room.cancelBots) {
-      room.cancelBots();
+      try { room.cancelBots(); } catch { /* ignore */ }
       room.cancelBots = null;
     }
     for (const t of room.timers) clearTimeout(t);
     room.timers = [];
+    if (room.intervals) {
+      for (const iv of room.intervals) clearInterval(iv);
+      room.intervals = [];
+    }
   }
 
   _makePlayer(room, { name, castId, ws, isBot }) {
-    const usedCast = new Set(room.players.map((p) => p.castId));
-    const chosenCast = CONFIG.CAST_IDS.includes(castId)
-      ? castId
-      : CONFIG.CAST_IDS.find((c) => !usedCast.has(c)) || CONFIG.CAST_IDS[0];
+    const uniqueName = this.ensureUniqueName(room, name || 'Player');
+    const chosenCast = CONFIG.CAST_IDS.includes(castId) ? castId : this.findFreeCastId(room);
     return {
       id: `p_${crypto.randomBytes(4).toString('hex')}`,
-      name: String(name || 'Player').trim().slice(0, 14) || 'Player',
+      name: uniqueName,
       castId: chosenCast,
       ws,
       isBot: Boolean(isBot),
       connected: true,
+      ready: Boolean(isBot),
       score: 0,
       streak: 0,
       bestStreak: 0,
@@ -181,6 +353,18 @@ class RoomManager {
       eliminated: false,
       roundStatus: 'ready',
       roundProgress: 0,
+      // Party stats (Super BONK Party + Late Night BONK)
+      screwsLeft: 2,
+      partyStats: {
+        kos: 0,
+        survivals: 0,
+        fastHits: 0,
+        fooledCount: 0,
+        screwsLanded: 0,
+        comedyVotes: 0,
+        comebackPts: 0,
+        disasters: 0,
+      },
     };
   }
 
@@ -190,6 +374,8 @@ class RoomManager {
       phase: room.phase,
       mode: room.mode,
       ramp: room.ramp,
+      partyPreset: room.partyPreset,
+      customGameIds: room.customGameIds || [],
       roundLimit: room.roundLimit,
       roundIndex: room.roundIndex,
       speedTier: room.speedTier,
@@ -198,12 +384,14 @@ class RoomManager {
       hostId: room.hostId,
       bombHolderId: room.bombHolderId,
       hasTvScreen: room.tvClients.size > 0,
+      isArcadeParty: Boolean(room.isArcadeParty),
       players: room.players.map((p) => ({
         id: p.id,
         name: p.name,
         castId: p.castId,
         isBot: p.isBot,
         connected: p.connected,
+        ready: p.ready,
         score: p.score,
         streak: p.streak,
         bestStreak: p.bestStreak,
@@ -213,8 +401,41 @@ class RoomManager {
         eliminated: p.eliminated,
         roundStatus: p.roundStatus,
         roundProgress: p.roundProgress,
+        screwsLeft: p.screwsLeft,
       })),
     };
+  }
+
+  serializeRoomPeek(room) {
+    const modeCfg = CONFIG.MODES[room.mode] || CONFIG.MODES.vs;
+    return {
+      ok: true,
+      code: room.code,
+      phase: room.phase,
+      mode: room.mode,
+      modeName: modeCfg.name,
+      modeIcon: modeCfg.icon,
+      modeBadge: modeCfg.badge,
+      playerCount: room.players.length,
+      maxPlayers: CONFIG.MAX_PLAYERS,
+      hasTvScreen: room.tvClients.size > 0,
+      takenCastIds: room.players.filter((p) => !p.isBot).map((p) => p.castId),
+      botCastIds: room.players.filter((p) => p.isBot).map((p) => p.castId),
+      players: room.players.map((p) => ({
+        name: p.name,
+        castId: p.castId,
+        isBot: p.isBot,
+        isHost: p.id === room.hostId,
+        ready: p.ready,
+      })),
+    };
+  }
+
+  sendToPlayer(room, playerId, payload) {
+    const p = room.players.find((pl) => pl.id === playerId);
+    if (p && p.ws && p.ws.readyState === 1) {
+      try { p.ws.send(JSON.stringify(payload)); } catch { /* ignore */ }
+    }
   }
 
   broadcast(room, payload) {

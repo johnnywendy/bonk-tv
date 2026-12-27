@@ -1,23 +1,47 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * BOSS 03 (STAGE 19): RATINGS EXPLOSION! ("BOSS: FINALE!")
  * Channel 88 Grand Finale Showdown!
- *   Phase 1: Slap 5 mischievous TV Gremlins chewing the studio cables!
+ *   Phase 1: Slap mischievous TV Gremlins chewing the studio cables!
  *   Phase 2: Mash with the entire cast cheering on stage to hit 1000% RATINGS!!
  */
+const scalingSpec = {
+  id: 'boss-ratings-finale',
+  control: 'boss',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      gremlinCount: DS.stepLvl(l, [4, 5, 5, 6, 6, 7, 7, 8, 8, 9]),
+      ratingsGain: Math.round(DS.lerpLvl(l, 58, 32)),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.gremlinCount * 0.22 + (500 / p.ratingsGain) * 0.14;
+  },
+};
+
 export const bossRatingsFinale = {
   id: 'boss-ratings-finale',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     let phase = 1; // 1 | 2
     let done = false;
     let won = false;
 
-    const gremlins = [
-      { nx: 0.22, ny: 0.36, alive: true, phase: 0 },
-      { nx: 0.78, ny: 0.36, alive: true, phase: 1.5 },
-      { nx: 0.5, ny: 0.44, alive: true, phase: 3.1 },
-      { nx: 0.28, ny: 0.68, alive: true, phase: 4.4 },
-      { nx: 0.72, ny: 0.68, alive: true, phase: 5.5 },
+    const presets = [
+      [0.22, 0.34], [0.78, 0.34], [0.5, 0.42], [0.26, 0.64], [0.74, 0.64],
+      [0.36, 0.28], [0.64, 0.28], [0.18, 0.52], [0.82, 0.52],
     ];
+    const gremlins = presets.slice(0, pCfg.gremlinCount).map(([nx, ny], i) => ({
+      nx,
+      ny,
+      alive: true,
+      phase: i * 1.15,
+    }));
     let gremlinsLeft = gremlins.length;
 
     let ratings = 500; // Phase 2: 500% -> 1000%!
@@ -64,7 +88,7 @@ export const bossRatingsFinale = {
 
     function pumpRatings() {
       if (phase !== 2 || done) return;
-      const gain = Math.max(26, 56 - (ctx.difficulty - 1) * 7);
+      const gain = pCfg.ratingsGain;
       ratings = Math.min(1000, ratings + gain);
       finaleSpring.impulse(8);
       ctx.sound.combo(Math.min(12, Math.floor((ratings - 500) / 42)));
@@ -98,6 +122,7 @@ export const bossRatingsFinale = {
     }
 
     return {
+      _debugState: () => ({ phase, gremlins, ratings, done, won }),
       onPointerDown(x, y) {
         if (phase === 1) slapGremlin(x, y);
         else pumpRatings();

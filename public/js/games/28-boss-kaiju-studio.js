@@ -1,3 +1,5 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * BOSS 04 (STAGE 28): KAIJU DIRECTOR!! ("BOSS: CALM MIKAN!")
  * 3-Phase Illustrated Channel 88 Kaiju Showdown!
@@ -5,30 +7,51 @@
  *   Phase 2: Tap incoming spinning Clapperboards to deflect them back!
  *   Phase 3: Mash the giant GOLDEN TROPHY button to calm Kaiju Mikan into happy tears!
  */
+const scalingSpec = {
+  id: 'boss-kaiju-studio',
+  control: 'boss',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      dodgeGoal: DS.stepLvl(l, [3, 3, 4, 4, 4, 4, 5, 5, 5, 5]),
+      micSpeedFrac: DS.lerpLvl(l, 0.72, 1.35),
+      micInterval: DS.lerpLvl(l, 0.88, 0.42),
+      clapGoal: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
+      clapInterval: DS.lerpLvl(l, 0.72, 0.34),
+      trophyGoal: DS.stepLvl(l, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.dodgeGoal * p.micInterval + 0.8 + p.clapGoal * p.clapInterval + p.trophyGoal * 0.14;
+  },
+};
+
 export const bossKaijuStudio = {
   id: 'boss-kaiju-studio',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     let phase = 1; // 1 | 2 | 3
     let done = false;
     let won = false;
 
-    // Phase 1: Dodge falling boom-mics across 3 lanes
     let lane = 1;
     let heroX = ctx.w * 0.5;
     let dodged = 0;
-    const dodgeGoal = Math.min(5, 2 + ctx.difficulty);
-    let micTimer = 0.25;
+    const dodgeGoal = pCfg.dodgeGoal;
+    let micTimer = 0.22;
     const mics = [];
 
-    // Phase 2: Deflect flying clapperboards
-    const clapGoal = Math.min(5, 2 + ctx.difficulty);
+    const clapGoal = pCfg.clapGoal;
     let clapped = 0;
     const clappers = [];
-    let clapSpawn = 0.15;
+    let clapSpawn = 0.14;
 
-    // Phase 3: Present Golden Trophy mash!
     let trophyMashes = 0;
-    const trophyGoal = 4 + ctx.difficulty * 2;
+    const trophyGoal = pCfg.trophyGoal;
     const kaijuSpring = ctx.spring(1, 300, 11);
 
     function overallPct() {
@@ -95,6 +118,7 @@ export const bossKaijuStudio = {
     }
 
     return {
+      _debugState: () => ({ phase, lane, mics, clappers, dodged, dodgeGoal, clapped, clapGoal, trophyMashes, trophyGoal, done, won }),
       onPointerDown(x, y) {
         if (done) return;
         if (phase === 1) {
@@ -125,9 +149,9 @@ export const bossKaijuStudio = {
           heroX += (laneX(lane, w) - heroX) * Math.min(1, dt * 18);
           micTimer -= dt;
           if (micTimer <= 0 && dodged + mics.length < dodgeGoal) {
-            const targetLane = Math.random() < 0.65 ? lane : Math.floor(Math.random() * 3);
-            mics.push({ lane: targetLane, y: h * 0.2, vy: 310 + ctx.difficulty * 55 });
-            micTimer = Math.max(0.5, 0.95 - (ctx.difficulty - 1) * 0.1);
+            const targetLane = rng() < 0.65 ? lane : Math.floor(rng() * 3);
+            mics.push({ lane: targetLane, y: h * 0.2, vy: h * pCfg.micSpeedFrac });
+            micTimer = pCfg.micInterval;
           }
           for (let i = mics.length - 1; i >= 0; i--) {
             const m = mics[i];
@@ -157,13 +181,13 @@ export const bossKaijuStudio = {
           clapSpawn -= dt;
           if (clapSpawn <= 0 && clapped + clappers.length < clapGoal) {
             clappers.push({
-              x: w * (0.2 + Math.random() * 0.6),
+              x: w * (0.2 + rng() * 0.6),
               y: h * 0.32,
-              vx: (Math.random() - 0.5) * 140,
-              vy: 140 + ctx.difficulty * 30,
+              vx: (rng() - 0.5) * 140,
+              vy: h * 0.38,
               rot: 0,
             });
-            clapSpawn = Math.max(0.42, 0.8 - (ctx.difficulty - 1) * 0.08);
+            clapSpawn = pCfg.clapInterval;
           }
           for (let i = clappers.length - 1; i >= 0; i--) {
             const cl = clappers[i];

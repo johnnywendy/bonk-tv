@@ -1,11 +1,12 @@
 {
   "name": "bonk-tv",
-  "version": "1.0.0",
-  "description": "BONK TV!! — Zany Odd-Taxi-meets-WarioWare illustrated 8-player family micro-game party show",
+  "version": "4.0.0",
+  "description": "BONK TV!! v4 — MICRO-BLITZ 60: The Muppet-Chaos Variety Expansion & 10-Level Mastery Overhaul (95 illustrated games, 16 cast stars)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check server/config.js && node --check server/microgameCatalog.js && node --check server/roomManager.js && node --check server/gameEngine.js && node --check server/botController.js"
+    "check": "node scripts/check-all.mjs",
+    "test": "node tests/microblitz-scaling.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

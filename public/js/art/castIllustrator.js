@@ -1,11 +1,11 @@
 import { PALETTE } from './palette.js';
-import { getCastMember } from './castData.js';
+import { CAST_ROSTER, getCastMember } from './castData.js';
 
 const INK = PALETTE.ink;
 
 /**
  * Generates high-craft Odd-Taxi × Studio-Trigger cel-shaded anime SVG illustrations
- * for all 12 cast characters across 6 expressive states:
+ * for all 16 cast characters across 6 expressive states:
  *   'idle' | 'happy' | 'hyped' | 'shocked' | 'smug' | 'panic'
  */
 export function renderCastSVG(id, expr = 'idle', { badge = true, transparent = false, svgSize = '100%' } = {}) {
@@ -434,6 +434,108 @@ function buildCharacterLayers(c, expr) {
         ${buildMouth(expr, 100, 120, 1.15)}
       `;
 
+    case 'owl':
+      return `
+        <!-- Velvet tuxedo jacket & gold bow tie -->
+        <path d="M 24 202 C 28 150 60 138 100 138 C 140 138 172 150 176 202 Z" fill="${c.outfit}" stroke="${INK}" stroke-width="5.5"/>
+        <path d="M 76 142 L 100 182 L 124 142 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="4"/>
+        <polygon points="100,158 82,147 82,169" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="3.6"/>
+        <polygon points="100,158 118,147 118,169" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="3.6"/>
+        <circle cx="100" cy="158" r="5.5" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="3"/>
+        <!-- Dramatic tufted owl ear-horns -->
+        <path d="M 56 64 L 26 24 L 82 48 Z" fill="${c.furShade}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M 144 64 L 174 24 L 118 48 Z" fill="${c.furShade}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+        <!-- Plump feathered owl head -->
+        <path d="M 44 96 C 44 50 70 40 100 40 C 130 40 156 50 156 96 C 156 134 134 148 100 148 C 66 148 44 134 44 96 Z" fill="${c.fur}" stroke="${INK}" stroke-width="5.5"/>
+        <!-- Cream facial heart-disc -->
+        <path d="M 52 94 C 52 62 76 58 100 72 C 124 58 148 62 148 94 C 148 124 128 138 100 138 C 72 138 52 124 52 94 Z" fill="#F5E6D3" stroke="${INK}" stroke-width="3.6"/>
+        <!-- Bushy grumpy theater eyebrows -->
+        <path d="M 52 68 L 92 78 M 148 68 L 108 78" stroke="#E8E3DA" stroke-width="9" stroke-linecap="round"/>
+        <path d="M 52 68 L 92 78 M 148 68 L 108 78" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+        ${buildEyes(expr, 75, 125, 92, { scale: 1.0, eyeColor: '#D97706' })}
+        <!-- Gleaming gold critic monocle + dangling chain -->
+        <circle cx="125" cy="92" r="20" fill="rgba(255,224,51,0.18)" stroke="${PALETTE.yellow}" stroke-width="4.5"/>
+        <path d="M 145 96 Q 154 126 140 158" fill="none" stroke="${PALETTE.yellow}" stroke-width="3" stroke-dasharray="4 3"/>
+        <!-- Hooked owl beak -->
+        <path d="M 90 106 L 100 98 L 110 106 L 100 126 Z" fill="#F59E0B" stroke="${INK}" stroke-width="4.2" stroke-linejoin="round"/>
+      `;
+
+    case 'goat':
+      return `
+        <!-- Red daredevil cape + blue star stunt suit -->
+        <path d="M 16 202 L 36 134 L 164 134 L 184 202 Z" fill="${c.tie}" stroke="${INK}" stroke-width="5.5"/>
+        <path d="M 38 202 C 42 152 68 140 100 140 C 132 140 158 152 162 202 Z" fill="${c.outfit}" stroke="${INK}" stroke-width="5.5"/>
+        ${starPath(100, 174, 18, 8, PALETTE.yellow)}
+        <!-- Swept curved mountain-goat horns poking through helmet! -->
+        <path d="M 62 44 C 34 14 20 34 36 58 C 46 50 56 48 66 52 Z" fill="#C4A47C" stroke="${INK}" stroke-width="4.8" stroke-linejoin="round"/>
+        <path d="M 138 44 C 166 14 180 34 164 58 C 154 50 144 48 134 52 Z" fill="#C4A47C" stroke="${INK}" stroke-width="4.8" stroke-linejoin="round"/>
+        <!-- Floppy goat ears -->
+        <ellipse cx="42" cy="88" rx="16" ry="9" fill="${c.fur}" stroke="${INK}" stroke-width="4.5" transform="rotate(-24 42 88)"/>
+        <ellipse cx="158" cy="88" rx="16" ry="9" fill="${c.fur}" stroke="${INK}" stroke-width="4.5" transform="rotate(24 158 88)"/>
+        <!-- Angular stunt goat head -->
+        <path d="M 52 94 C 50 56 72 44 100 44 C 128 44 150 56 148 94 C 146 130 124 146 100 146 C 76 146 54 130 52 94 Z" fill="${c.fur}" stroke="${INK}" stroke-width="5.5"/>
+        <!-- Chrome stunt cannonball helmet with lightning racing stripe! -->
+        <path d="M 46 82 C 46 28 154 28 154 82 Q 100 66 46 82 Z" fill="#DCE6F2" stroke="${INK}" stroke-width="5.2"/>
+        <path d="M 90 34 L 110 34 L 106 72 L 94 72 Z" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="3.2"/>
+        <path d="M 54 78 L 62 128 M 146 78 L 138 128" stroke="${INK}" stroke-width="4.5"/>
+        <!-- Scruffy daredevil goatee -->
+        <path d="M 86 142 L 100 162 L 114 142 Z" fill="${c.furShade}" stroke="${INK}" stroke-width="4.2" stroke-linejoin="round"/>
+        ${buildEyes(expr, 76, 124, 92, { scale: 0.96, eyeColor: '#FF5A26' })}
+        <path d="M 92 108 L 108 108 L 100 116 Z" fill="#E89A9A" stroke="${INK}" stroke-width="3"/>
+        ${buildMouth(expr, 100, 122, 0.9)}
+      `;
+
+    case 'mouse':
+      return `
+        <!-- Singed white lab coat + neon green tie -->
+        <path d="M 24 202 C 28 152 60 140 100 140 C 140 140 172 152 176 202 Z" fill="${c.outfit}" stroke="${INK}" stroke-width="5.5"/>
+        <path d="M 76 142 L 100 184 L 124 142" fill="#1E293B" stroke="${INK}" stroke-width="4"/>
+        <path d="M 94 148 L 106 148 L 108 190 L 100 198 L 92 190 Z" fill="${c.tie}" stroke="${INK}" stroke-width="3.5"/>
+        <!-- Giant round lab-mouse ears with crackling Tesla sparks! -->
+        <circle cx="48" cy="54" r="30" fill="${c.fur}" stroke="${INK}" stroke-width="5.2"/>
+        <circle cx="48" cy="54" r="18" fill="#FFB8C6"/>
+        <circle cx="152" cy="54" r="30" fill="${c.fur}" stroke="${INK}" stroke-width="5.2"/>
+        <circle cx="152" cy="54" r="18" fill="#FFB8C6"/>
+        <path d="M 28 24 L 38 14 L 34 28 L 44 20 M 172 24 L 162 14 L 166 28 L 156 20" fill="none" stroke="${PALETTE.cyan}" stroke-width="4" stroke-linecap="round"/>
+        <!-- Wild mad-scientist tuft + triangular mouse face -->
+        <path d="M 80 46 L 88 20 L 100 40 L 114 18 L 120 46 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M 48 96 C 48 56 72 46 100 46 C 128 46 152 56 152 96 C 152 128 126 146 100 146 C 74 146 48 128 48 96 Z" fill="${c.fur}" stroke="${INK}" stroke-width="5.5"/>
+        <!-- Oversized glowing cyan lab goggles! -->
+        <rect x="46" y="76" width="108" height="14" fill="${INK}"/>
+        <circle cx="75" cy="86" r="22" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4.8"/>
+        <circle cx="125" cy="86" r="22" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4.8"/>
+        ${buildEyes(expr, 75, 125, 86, { scale: 0.92 })}
+        <!-- Cute twitching pink nose & whiskers -->
+        <path d="M 38 112 L 66 114 M 38 124 L 66 120 M 162 112 L 134 114 M 162 124 L 134 120" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+        <ellipse cx="100" cy="112" rx="9" ry="7" fill="#FF6B9D" stroke="${INK}" stroke-width="3.5"/>
+        ${buildMouth(expr, 100, 124, 0.85)}
+      `;
+
+    case 'hippo':
+      return `
+        <!-- Velvet diva evening gown & pearl necklace -->
+        <path d="M 18 202 C 22 150 56 138 100 138 C 144 138 178 150 182 202 Z" fill="${c.outfit}" stroke="${INK}" stroke-width="5.5"/>
+        <path d="M 56 152 Q 100 174 144 152" fill="none" stroke="#FFFDF8" stroke-width="9" stroke-dasharray="2 12" stroke-linecap="round"/>
+        <!-- Towering diva bun updo + golden treble crown! -->
+        <circle cx="100" cy="30" r="22" fill="#3B1D5E" stroke="${INK}" stroke-width="4.8"/>
+        <path d="M 76 44 L 84 28 L 100 38 L 116 28 L 124 44 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>
+        <!-- Cute tiny rounded hippo ears -->
+        <circle cx="54" cy="56" r="14" fill="${c.fur}" stroke="${INK}" stroke-width="4.8"/>
+        <circle cx="54" cy="56" r="7" fill="#FFB5D8"/>
+        <circle cx="146" cy="56" r="14" fill="${c.fur}" stroke="${INK}" stroke-width="4.8"/>
+        <circle cx="146" cy="56" r="7" fill="#FFB5D8"/>
+        <!-- Expressive round hippo upper head + wide velvety snout -->
+        <path d="M 42 94 C 42 52 68 42 100 42 C 132 42 158 52 158 94 C 166 124 144 150 100 150 C 56 150 34 124 42 94 Z" fill="${c.fur}" stroke="${INK}" stroke-width="5.5"/>
+        <ellipse cx="100" cy="118" rx="46" ry="26" fill="#B592E6" stroke="${INK}" stroke-width="4.5"/>
+        <ellipse cx="82" cy="108" rx="6" ry="4" fill="${INK}"/>
+        <ellipse cx="118" cy="108" rx="6" ry="4" fill="${INK}"/>
+        <!-- Glowing conductor baton peeking at side -->
+        <line x1="158" y1="168" x2="188" y2="112" stroke="${PALETTE.yellow}" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="188" cy="112" r="6" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="2.5"/>
+        ${buildEyes(expr, 74, 126, 78, { scale: 0.94 })}
+        ${buildMouth(expr, 100, 126, 1.0)}
+      `;
+
     case 'calico':
     default:
       return `
@@ -465,13 +567,18 @@ function buildCharacterLayers(c, expr) {
 }
 
 /**
- * Offscreen cached Canvas bitmap loader for instant 60fps rendering of all 12 characters × 6 expressions.
+ * Offscreen cached Canvas bitmap loader for instant 60fps rendering of all 16 characters × 6 expressions.
  */
 const bitmapCache = new Map();
 
 export function getCastBitmap(id, expr = 'idle', transparent = true) {
   const key = `${id}:${expr}:${transparent ? 't' : 'b'}`;
   if (bitmapCache.has(key)) return bitmapCache.get(key);
+  if (typeof Image === 'undefined') {
+    const stub = { img: null, ready: false };
+    bitmapCache.set(key, stub);
+    return stub;
+  }
   const svg = renderCastSVG(id, expr, { badge: !transparent, transparent, svgSize: 200 });
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -484,12 +591,12 @@ export function getCastBitmap(id, expr = 'idle', transparent = true) {
 }
 
 export function prewarmCastBitmaps() {
+  if (typeof Image === 'undefined') return;
   const exprs = ['idle', 'happy', 'hyped', 'shocked', 'smug', 'panic'];
-  const ids = ['alpaca', 'capybara', 'shiba', 'frog', 'cockatoo', 'bear', 'raccoon', 'hamster', 'octopus', 'pigeon', 'chameleon', 'calico'];
-  for (const id of ids) {
+  for (const c of CAST_ROSTER) {
     for (const e of exprs) {
-      getCastBitmap(id, e, true);
-      getCastBitmap(id, e, false);
+      getCastBitmap(c.id, e, true);
+      getCastBitmap(c.id, e, false);
     }
   }
 }
@@ -600,7 +707,7 @@ export function drawComicSpeech(g, text, x, y, side = 'right') {
   const padX = 11;
   const tw = g.measureText(text).width + padX * 2;
   const bh = 28;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
   const canvasW = (g.canvas?.width || 800) / dpr;
   let bx = side === 'left' ? x - tw : side === 'center' ? x - tw / 2 : x;
   bx = Math.max(10, Math.min(canvasW - tw - 10, bx));

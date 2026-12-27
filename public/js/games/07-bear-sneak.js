@@ -1,21 +1,54 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 07: COOKIE HEIST! ("HOLD & FREEZE!")
  * Hold screen (or Space) to sneak cookies while Grandma Olga snores!
- * RELEASE immediately when "!" flashes and her eyes snap open!
+ * RELEASE when "!" flashes and her eyes snap open!
+ * Rebalanced v4: Guaranteed ample safe sleep windows, fair human-reaction awake grace
+ * (180ms LVL 1 -> 75ms LVL 10), and Kaizo fake-out twitches at LVL 8-10!
  */
+const scalingSpec = {
+  id: 'bear-sneak',
+  control: 'hold-freeze',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      fillRate: Math.round(DS.lerpLvl(l, 56, 78)), // %/sec (LVL 1: ~1.79s hold, LVL 10: ~1.28s hold)
+      sleepDur: DS.lerpLvl(l, 1.42, 0.64),
+      warnDur: DS.lerpLvl(l, 0.72, 0.28),
+      awakeDur: DS.lerpLvl(l, 0.68, 0.44),
+      graceSec: DS.lerpLvl(l, 0.18, 0.075),
+      fakeTwitchChance: l >= 8 ? DS.lerpLvl(l, 0, 0.42) : 0,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 100 / p.fillRate;
+  },
+};
+
 export const bearSneak = {
   id: 'bear-sneak',
+  scalingSpec,
   create(ctx) {
+    const p = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+
     let holding = false;
     let progress = 0; // 0..100
     let done = false;
     let busted = false;
     let bearState = 'sleep'; // sleep | warn | awake
-    let stateTimer = 1.1 + (ctx.seed % 5) * 0.12;
+    let stateTimer = p.sleepDur;
+    let awakeElapsed = 0;
+    let fakeTwitchTimer = 0;
+    let nextFakeAt = p.fakeTwitchChance > 0 ? p.sleepDur * 0.45 : 99;
     let lastCookieMilestone = 0;
     const thiefSpring = ctx.spring(1, 300, 14);
 
     return {
+      _debugState: () => ({ bearState, awakeElapsed, graceSec: p.graceSec, progress, done, busted, holding }),
       onPointerDown() { holding = true; },
       onPointerUp() { holding = false; },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') holding = true; },
@@ -24,34 +57,58 @@ export const bearSneak = {
         thiefSpring.step(dt);
         if (done) return;
 
+        if (fakeTwitchTimer > 0) fakeTwitchTimer = Math.max(0, fakeTwitchTimer - dt);
+
         stateTimer -= dt;
+        if (bearState === 'sleep' && nextFakeAt > 0) {
+          nextFakeAt -= dt;
+          if (nextFakeAt <= 0) {
+            nextFakeAt = 99;
+            if (rng() < p.fakeTwitchChance) {
+              fakeTwitchTimer = 0.24;
+              ctx.sound.pop(0.75);
+            }
+          }
+        }
+
         if (stateTimer <= 0) {
           if (bearState === 'sleep') {
             bearState = 'warn';
-            stateTimer = Math.max(0.32, 0.66 - (ctx.difficulty - 1) * 0.085);
+            stateTimer = p.warnDur;
             ctx.sound.tick(true);
           } else if (bearState === 'warn') {
             bearState = 'awake';
-            stateTimer = Math.max(0.55, 0.9 - (ctx.difficulty - 1) * 0.07) + Math.random() * 0.25;
+            awakeElapsed = 0;
+            stateTimer = p.awakeDur * (0.92 + rng() * 0.16);
             ctx.sound.bark('bear', true);
           } else {
             bearState = 'sleep';
-            stateTimer = Math.max(0.55, 1.15 - (ctx.difficulty - 1) * 0.14) + Math.random() * 0.35;
+            stateTimer = p.sleepDur * (0.94 + rng() * 0.14);
+            nextFakeAt = p.fakeTwitchChance > 0 ? stateTimer * 0.42 : 99;
           }
+        }
+
+        if (bearState === 'awake') {
+          awakeElapsed += dt;
         }
 
         if (holding) {
           if (bearState === 'awake') {
-            done = true;
-            busted = true;
-            ctx.sound.bonk();
-            ctx.juice.mangaFlash(2, ctx.palette.magenta);
-            ctx.juice.punch(0, 14, 0.12, 18);
-            ctx.juice.popWord('BUSTED!!', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 40);
-            ctx.complete(false, 0);
+            // Fair human-reaction grace window after eyes snap open!
+            if (awakeElapsed >= p.graceSec) {
+              done = true;
+              busted = true;
+              ctx.sound.bonk();
+              ctx.juice.mangaFlash(2, ctx.palette.magenta);
+              ctx.juice.punch(0, 14, 0.12, 18);
+              ctx.juice.popWord('BUSTED!!', ctx.w * 0.5, ctx.h * 0.5, ctx.palette.magenta, 40);
+              ctx.complete(false, 0);
+              return;
+            }
             return;
           }
-          progress = Math.min(100, progress + (34 + ctx.difficulty * 3) * dt);
+
+          progress = Math.min(100, progress + p.fillRate * dt);
           ctx.progress(progress);
 
           const milestone = Math.floor(progress / 33);
@@ -83,11 +140,13 @@ export const bearSneak = {
         ctx.h = h;
         ctx.scenes.drawCozyKitchen(g, w, h, t, bearState === 'awake' ? 0.9 : bearState === 'warn' ? 0.35 : 0);
 
-        // Status banner
+        const inGrace = bearState === 'awake' && awakeElapsed < p.graceSec && holding;
         const pillText = busted
           ? 'CAUGHT RED-PAWED!!'
           : done
           ? 'SNACK VICTORY!!'
+          : inGrace
+          ? '⚡ RELEASE NOW!!'
           : bearState === 'awake'
           ? '👀 FREEZE!! DON’T MOVE!!'
           : bearState === 'warn'
@@ -103,13 +162,17 @@ export const bearSneak = {
           14
         );
 
-        // Grandma Olga sleeping / peeking / glaring at top center!
         const bearX = w * 0.5;
         const bearY = h * 0.36;
         const bearSize = Math.min(185, w * 0.42, h * 0.42);
-        const bearExpr = busted ? 'shocked' : bearState === 'awake' ? 'shocked' : bearState === 'warn' ? 'smug' : 'happy';
+        const bearExpr = busted
+          ? 'shocked'
+          : bearState === 'awake'
+          ? 'shocked'
+          : bearState === 'warn'
+          ? 'smug'
+          : 'happy';
 
-        // Red glare spotlights when Olga is awake!
         if (bearState === 'awake') {
           g.save();
           g.fillStyle = 'rgba(255, 46, 136, 0.25)';
@@ -125,21 +188,26 @@ export const bearSneak = {
 
         ctx.drawPuppet(g, 'bear', bearExpr, bearX, bearY, bearSize, {
           bob: bearState === 'sleep' ? Math.sin(t * 2.5) * 4 : 0,
-          rot: bearState === 'warn' ? Math.sin(t * 36) * 0.08 : 0,
+          rot: bearState === 'warn' ? Math.sin(t * 36) * 0.08 : fakeTwitchTimer > 0 ? Math.sin(t * 50) * 0.05 : 0,
           armWave: bearState === 'awake' ? t * 18 : 0,
         });
 
-        // Floating Zzz / "!" / "WHO'S THERE?!" cue above Olga
         if (bearState === 'sleep') {
           const zBob = Math.sin(t * 4) * 6;
-          ctx.scenes.drawCelText(g, 'Zzz...', bearX + bearSize * 0.44, bearY - bearSize * 0.26 + zBob, 24, ctx.palette.cyan);
+          ctx.scenes.drawCelText(
+            g,
+            fakeTwitchTimer > 0 ? 'hmm..?' : 'Zzz...',
+            bearX + bearSize * 0.44,
+            bearY - bearSize * 0.26 + zBob,
+            24,
+            fakeTwitchTimer > 0 ? ctx.palette.yellow : ctx.palette.cyan
+          );
         } else if (bearState === 'warn') {
           ctx.scenes.drawCelText(g, '❗', bearX + bearSize * 0.42, bearY - bearSize * 0.26, 36, ctx.palette.yellow);
         } else {
           ctx.drawSpeech(g, 'HANDS OFF!!', bearX + bearSize * 0.44, bearY - bearSize * 0.18, 'right');
         }
 
-        // Sparkling Cookie Jar on the counter!
         const jarX = w * 0.72;
         const jarY = h * 0.72;
         g.save();
@@ -150,13 +218,11 @@ export const bearSneak = {
         g.roundRect(jarX - 46, jarY - 56, 92, 92, 22);
         g.fill();
         g.stroke();
-        // Illustrated cookies inside jar!
         if (progress < 95) ctx.drawProp(g, 'cookie', jarX - 14, jarY + 8, 44, 44, -0.2);
         if (progress < 66) ctx.drawProp(g, 'cookie', jarX + 14, jarY + 4, 44, 44, 0.3);
         if (progress < 33) ctx.drawProp(g, 'cookie', jarX, jarY - 22, 46, 46, 0.1);
         g.restore();
 
-        // Your own sneaking character creeping toward the jar!
         const sneakX = w * 0.22 + (progress / 100) * (jarX - w * 0.22 - 74);
         const sneakY = h * 0.74;
         const ts = thiefSpring.v;
@@ -167,7 +233,6 @@ export const bearSneak = {
           rot: holding ? 0.12 : 0,
         });
 
-        // Bottom heist progress bar
         const bw = Math.min(300, w - 40);
         const bx = (w - bw) / 2;
         const by = h - 30;

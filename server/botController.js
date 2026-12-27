@@ -12,7 +12,8 @@ function scheduleBotActions(room, roundInfo, onProgress, onComplete) {
   const { durationMs, difficulty, isBoss } = roundInfo;
 
   for (const bot of bots) {
-    const skill = Math.max(0.45, 0.88 - difficulty * 0.08 + (Math.random() * 0.16 - 0.08));
+    const lvlNorm = Math.max(0, Math.min(1, ((Number(difficulty) || 1) - 1) / 9));
+    const skill = Math.max(0.42, 0.88 - lvlNorm * 0.40 + (Math.random() * 0.16 - 0.08));
     const willWin = Math.random() < skill;
     const finishRatio = isBoss
       ? 0.58 + Math.random() * 0.34

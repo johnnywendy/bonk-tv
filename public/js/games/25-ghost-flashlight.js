@@ -1,21 +1,43 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 25: BASEMENT ZAP! ("SHINE & ZAP!") — Darkness Flashlight Spotlight Hunt
  * Power went out in Studio 88! Drag Inspector Croak's bright flashlight beam
  * through the pitch-black basement to find & zap hiding cartoon Studio Ghosts!
- * Scales from 2 chill ghosts (LVL 1) up to 4 darting ghosts (LVL 4-5).
  */
+const scalingSpec = {
+  id: 'ghost-flashlight',
+  control: 'spotlight',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      count: DS.stepLvl(l, [2, 2, 3, 3, 3, 4, 4, 4, 5, 5]),
+      ghostSpeed: DS.lerpLvl(l, 0.04, 0.20),
+      beamRRef: DS.lerpLvl(l, 120, 74),
+      chargeRate: DS.lerpLvl(l, 3.2, 4.8),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.count * (1 / p.chargeRate + 0.14);
+  },
+};
+
 export const ghostFlashlight = {
   id: 'ghost-flashlight',
+  scalingSpec,
   create(ctx) {
-    const count = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const count = pCfg.count;
     const ghosts = Array.from({ length: count }, (_, i) => {
       const ang = (i / count) * Math.PI * 2 + (ctx.seed % 7);
       return {
         id: i,
         nx: 0.2 + ((i * 0.29 + (ctx.seed % 11) * 0.06) % 0.62),
         ny: 0.25 + ((i * 0.23 + 0.14) % 0.5),
-        vx: (Math.cos(ang) * (0.04 + (ctx.difficulty - 1) * 0.032)),
-        vy: (Math.sin(ang) * (0.04 + (ctx.difficulty - 1) * 0.028)),
+        vx: Math.cos(ang) * pCfg.ghostSpeed,
+        vy: Math.sin(ang) * pCfg.ghostSpeed,
         charge: 0,
         zapped: false,
       };
@@ -29,6 +51,7 @@ export const ghostFlashlight = {
     const keys = { l: false, r: false, u: false, d: false };
 
     return {
+      _debugState: () => ({ ghosts, zappedCount, count, done, won }),
       onPointerDown(x, y) { beamX = x; beamY = y; },
       onPointerMove(x, y) { beamX = x; beamY = y; },
       onKeyDown(code) {
@@ -51,7 +74,7 @@ export const ghostFlashlight = {
         if (keys.u) beamY = Math.max(40, beamY - kSpeed * dt);
         if (keys.d) beamY = Math.min(h - 40, beamY + kSpeed * dt);
 
-        const beamR = Math.max(82, 118 - (ctx.difficulty - 1) * 7);
+        const beamR = pCfg.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
         for (const gh of ghosts) {
           if (gh.zapped) continue;
           gh.nx += gh.vx * dt;
@@ -65,7 +88,7 @@ export const ghostFlashlight = {
           const gy = gh.ny * h;
           const dist = Math.hypot(beamX - gx, beamY - gy);
           if (dist < beamR) {
-            gh.charge += dt * 3.1;
+            gh.charge += dt * pCfg.chargeRate;
             if (gh.charge >= 1) {
               gh.zapped = true;
               zappedCount++;
@@ -102,7 +125,7 @@ export const ghostFlashlight = {
         // Haunted Studio Basement Wallpaper underneath darkness
         ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: won });
 
-        const beamR = Math.max(82, 118 - (ctx.difficulty - 1) * 7);
+        const beamR = pCfg.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
 
         // Draw Ghosts on stage (only brightly visible when illuminated or won!)
         for (const gh of ghosts) {

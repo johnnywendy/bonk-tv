@@ -1,13 +1,36 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 22: LASER HEIST! ("JUMP OR DUCK!") — Split-Zone Reflex Dodge
  * Spy Chameleon Camo dashes through a laser vault!
- * Tap TOP (or ▲ JUMP / Up) to jump over LOW lasers; tap BOTTOM (or ▼ DUCK / Down) to duck under HIGH lasers!
- * Scales from 3 lasers (LVL 1) up to 6 fast alternating lasers (LVL 5).
+ * Tap TOP to jump over LOW lasers; tap BOTTOM to duck under HIGH lasers!
  */
+const scalingSpec = {
+  id: 'laser-limbo',
+  control: 'duck-jump',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
+      speedFrac: DS.lerpLvl(l, 0.50, 1.14), // canvas widths/sec
+      spawnInterval: DS.lerpLvl(l, 1.00, 0.34),
+      stanceDur: DS.lerpLvl(l, 0.56, 0.36),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.20 + (p.goal - 1) * p.spawnInterval + 0.78 / p.speedFrac;
+  },
+};
+
 export const laserLimbo = {
   id: 'laser-limbo',
+  scalingSpec,
   create(ctx) {
-    const goal = Math.min(6, 2 + ctx.difficulty); // LVL 1: 3 -> LVL 5: 6!
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+    const goal = pCfg.goal;
     let cleared = 0;
     let stance = 'run'; // run | jump | duck
     let stanceTimer = 0;
@@ -17,19 +40,19 @@ export const laserLimbo = {
     const camoSpring = ctx.spring(1, 320, 12);
 
     const lasers = [];
-    let nextSpawn = 0.25;
+    let nextSpawn = 0.20;
     let spawned = 0;
-    const speed = 340 + ctx.difficulty * 85;
 
     function doStance(next) {
       if (done) return;
       stance = next;
-      stanceTimer = 0.52;
+      stanceTimer = pCfg.stanceDur;
       camoSpring.impulse(next === 'jump' ? 8 : -7);
       ctx.sound.pop(next === 'jump' ? 1.4 : 0.8);
     }
 
     return {
+      _debugState: () => ({ lasers, stance, heroX: ctx.w * 0.28, cleared, goal, done, won, zapped }),
       onPointerDown(_x, y) {
         doStance(y < ctx.h * 0.54 ? 'jump' : 'duck');
       },
@@ -48,12 +71,13 @@ export const laserLimbo = {
         nextSpawn -= dt;
         if (nextSpawn <= 0 && spawned < goal) {
           spawned++;
-          const type = ((ctx.seed + spawned) % 2 === 0) ? 'low' : 'high';
-          lasers.push({ x: w + 40, type, passed: false });
-          nextSpawn = Math.max(0.52, 1.15 - (ctx.difficulty - 1) * 0.14);
+          const type = rng() > 0.5 ? 'low' : 'high';
+          lasers.push({ x: w + 36, type, passed: false });
+          nextSpawn = pCfg.spawnInterval;
         }
 
         const heroX = w * 0.28;
+        const speed = w * pCfg.speedFrac;
         for (let i = lasers.length - 1; i >= 0; i--) {
           const lz = lasers[i];
           lz.x -= speed * dt;

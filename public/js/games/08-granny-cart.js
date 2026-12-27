@@ -1,11 +1,33 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 08: TURBO CART! ("DODGE!")
  * Grandma Olga tears down Aisle 88 in a rocket-boosted shopping cart!
  * Tap Left / Right (or drag) across 3 lanes to dodge flying watermelons & banana peels!
  */
+const scalingSpec = {
+  id: 'granny-cart',
+  control: 'dodge',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      hazardSpeed: DS.lerpLvl(l, 0.92, 2.05),
+      spawnInterval: DS.lerpLvl(l, 1.05, 0.44),
+      hazardsPerWave: l >= 3 ? 2 : 1,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return Math.max(2.1, DS.computeDurationSec(6000, lvl) - 0.35);
+  },
+};
+
 export const grannyCart = {
   id: 'granny-cart',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     let lane = 1; // 0, 1, 2
     let cartX = ctx.w * 0.5;
     let done = false;
@@ -14,7 +36,7 @@ export const grannyCart = {
     let spawnTimer = 0.25;
     const hazards = [];
     const cartSpring = ctx.spring(1, 320, 14);
-    const goalSec = Math.max(2.3, (ctx.durationSec || 5.5) - 0.4);
+    const goalSec = Math.max(2.1, (ctx.durationSec || 5.5) - 0.35);
 
     function laneX(l, w, depth = 1) {
       const spread = (w * 0.28) * (0.35 + depth * 0.65);
@@ -32,6 +54,7 @@ export const grannyCart = {
     }
 
     return {
+      _debugState: () => ({ lane, hazards, elapsed, goalSec, done, crashed }),
       onPointerDown(x) { setLaneFromX(x, ctx.w); },
       onPointerMove(x, _y, _dx, _dy, down) { if (down) setLaneFromX(x, ctx.w); },
       onKeyDown(code) {
@@ -56,9 +79,9 @@ export const grannyCart = {
         cartX += (targetX - cartX) * Math.min(1, dt * 18);
 
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && elapsed < goalSec - 0.65) {
-          const openLane = Math.floor(Math.random() * 3);
-          const count = ctx.difficulty >= 2 ? 2 : 1;
+        if (spawnTimer <= 0 && elapsed < goalSec - 0.5) {
+          const openLane = Math.floor(rng() * 3);
+          const count = pCfg.hazardsPerWave;
           const lanes = [0, 1, 2].filter((l) => l !== openLane);
           for (let i = 0; i < count; i++) {
             const hl = lanes[i % lanes.length];
@@ -69,10 +92,10 @@ export const grannyCart = {
               dodged: false,
             });
           }
-          spawnTimer = Math.max(0.45, 1.04 - (ctx.difficulty - 1) * 0.14);
+          spawnTimer = pCfg.spawnInterval;
         }
 
-        const speed = 0.8 + ctx.difficulty * 0.24;
+        const speed = pCfg.hazardSpeed;
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
           hz.depth += speed * dt;

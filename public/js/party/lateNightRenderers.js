@@ -1,0 +1,569 @@
+import { PALETTE } from '../art/palette.js';
+import { SCENES } from '../art/sceneBackdrops.js';
+import { drawCastPuppet } from '../art/castIllustrator.js';
+import { renderCastSVG } from '../art/castIllustrator.js';
+import { soundEngine } from '../audio/soundEngine.js';
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/**
+ * Renders the animated Channel 88 Late Night backdrop (plus bespoke Caption Chaos illustrated comic panel!)
+ * onto the background stage canvas while the rich Late Night DOM broadcast theater sits crisply above it.
+ */
+export function renderLateNightBackdrop(g, w, h, t, snap, meta) {
+  if (snap?.kind === 'caption-chaos' && snap.panel) {
+    const p = snap.panel;
+    switch (p.scene) {
+      case 'newsroom': SCENES.drawNewsroom(g, w, h, t); break;
+      case 'sushi': SCENES.drawSushiKitchen(g, w, h, t); break;
+      case 'kitchen': SCENES.drawCozyKitchen(g, w, h, t); break;
+      case 'redcarpet': SCENES.drawRedCarpet(g, w, h, t); break;
+      case 'popstage': SCENES.drawPopStage(g, w, h, t); break;
+      case 'onsen': SCENES.drawOnsen(g, w, h, t); break;
+      case 'rooftop': SCENES.drawNeonRooftop(g, w, h, t); break;
+      case 'parlor': SCENES.drawIceCreamParlor(g, w, h, t); break;
+      case 'laundromat': SCENES.drawLaundromat(g, w, h, t); break;
+      case 'museum': SCENES.drawMuseumVault(g, w, h, t); break;
+      case 'crosswalk': SCENES.drawCrosswalk(g, w, h, t); break;
+      case 'arcade': SCENES.drawArcadeClaw(g, w, h, t); break;
+      default: SCENES.drawVarietyStudio(g, w, h, t, { fever: false }); break;
+    }
+    const sz = Math.min(w * 0.28, h * 0.42, 180);
+    drawCastPuppet(g, p.castA, p.exprA || 'panic', w * 0.28, h * 0.36, sz, { sticker: true, armWave: t * 8, rot: -0.06 });
+    drawCastPuppet(g, p.castB, p.exprB || 'shocked', w * 0.72, h * 0.36, sz, { sticker: true, flipX: true, armWave: t * 6, rot: 0.06 });
+    return;
+  }
+
+  if (snap?.kind === 'bonk-attack') {
+    SCENES.drawVarietyStudio(g, w, h, t, { fever: true });
+    return;
+  }
+
+  if (meta?.backdrop === 'newsroom') SCENES.drawNewsroom(g, w, h, t);
+  else if (meta?.backdrop === 'popstage') SCENES.drawPopStage(g, w, h, t);
+  else SCENES.drawVarietyStudio(g, w, h, t, { fever: false });
+}
+
+/**
+ * Renders a mini SVG preview of a Pitch Tank doodle strokes array!
+ */
+function renderDoodleSVG(strokes = []) {
+  const paths = (strokes || []).map((st) => {
+    if (!st.pts || st.pts.length < 2) return '';
+    const d = st.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${(pt[0] * 160).toFixed(1)} ${(pt[1] * 110).toFixed(1)}`).join(' ');
+    return `<path d="${d}" fill="none" stroke="${esc(st.color || '#FFE033')}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 160 110" class="pitch-doodle-svg"><rect width="160" height="110" rx="10" fill="#161026" stroke="#12101A" stroke-width="4"/>${paths}</svg>`;
+}
+
+/**
+ * Renders & wires the interactive Late Night BONK!! Broadcast UI inside `container`
+ * for BOTH Big-Screen TV Host Mode (`isTvHost = true`) and Player Devices (`isTvHost = false`).
+ * Uses a smart render-key so inputs/drawing canvases never lose focus during 20Hz ticks!
+ */
+export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendAction, uiState }) {
+  if (!snap || !container) return;
+
+  // Dynamic timer/status update without wiping active text inputs or doodle canvas!
+  const timerEl = container.querySelector('[data-ln-timer]');
+  if (timerEl && snap.timer !== undefined) timerEl.textContent = `${snap.timer}s`;
+  const potEl = container.querySelector('[data-ln-pot]');
+  if (potEl && snap.pot !== undefined) potEl.textContent = `★ ${snap.pot}`;
+
+  // Handle BONK SCREW hazard overlay dynamically!
+  const screwEl = container.querySelector('.screw-hazard-overlay');
+  if (snap.myScrewed && !isTvHost) {
+    if (!screwEl) {
+      const ov = document.createElement('div');
+      ov.className = 'screw-hazard-overlay';
+      ov.innerHTML = `<div class="screw-tape">🔩 YOU GOT BONK-SCREWED!! ANSWER FAST!! <span data-screw-t>${snap.myScrewTimer || ''}s</span> 🔩</div>`;
+      container.appendChild(ov);
+    } else {
+      const st = screwEl.querySelector('[data-screw-t]');
+      if (st && snap.myScrewTimer) st.textContent = `${snap.myScrewTimer}s`;
+    }
+  } else if (screwEl) {
+    screwEl.remove();
+  }
+
+  // Build structural state key so we only re-render DOM when phase/options/question/pair changes!
+  const key = buildRenderKey(snap, myPlayerId, isTvHost);
+  if (uiState.lastKey === key) return;
+  uiState.lastKey = key;
+
+  const kind = snap.kind;
+
+  // 1. FAKE NEWS AT 11!!
+  if (kind === 'fake-news') {
+    const doneCount = (snap.players || []).filter((p) => (snap.subPhase === 'submit' ? p.submitted : p.voted)).length;
+    if (snap.subPhase === 'submit') {
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">📰 BREAKING NEWS • <span data-ln-timer>${snap.timer}s</span> • ${doneCount}/${snap.players.length} READY</div>
+          <div class="ln-headline">${esc(snap.headline)}</div>
+          ${isTvHost ? `<div class="ln-tv-hint">📱 Stars are secretly typing convincing lies on their devices…</div>` : snap.myLie ? `
+            <div class="ln-locked-box">✅ YOUR LIE IS LOCKED: <strong>“${esc(snap.myLie)}”</strong></div>
+          ` : `
+            <div class="ln-input-row">
+              <input id="ln-lie-input" type="text" maxlength="44" placeholder="Type a believable lie…" autocomplete="off" />
+              <button id="ln-lie-send" class="btn btn-primary btn-small">SUBMIT LIE</button>
+              <button id="ln-lie-help" class="btn btn-yellow btn-small">🎲 ALFONSO HELP!</button>
+            </div>
+          `}
+          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+        </div>`;
+      const inp = container.querySelector('#ln-lie-input');
+      const submit = () => {
+        const v = inp?.value.trim();
+        if (v) sendAction({ kind: 'text', value: v });
+      };
+      container.querySelector('#ln-lie-send')?.addEventListener('click', submit);
+      inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+      container.querySelector('#ln-lie-help')?.addEventListener('click', () => sendAction({ kind: 'help' }));
+    } else {
+      const reveal = snap.subPhase === 'reveal';
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">${reveal ? '📣 TRUTH REVEALED!!' : `🗳️ PICK THE REAL TRUTH • <span data-ln-timer>${snap.timer}s</span>`}</div>
+          <div class="ln-headline">${esc(snap.headline)}</div>
+          <div class="ln-choice-grid">
+            ${(snap.options || []).map((o) => `
+              <button class="ln-choice-btn ${reveal && o.isTruth ? 'truth' : reveal && o.voters?.length ? 'fooled' : ''} ${snap.myVote === o.idx ? 'picked' : ''}" data-idx="${o.idx}" ${isTvHost || reveal || o.isMine || snap.myVote >= 0 ? 'disabled' : ''}>
+                <div class="ln-choice-txt">${esc(o.text)} ${o.isMine && !reveal ? '(YOUR LIE)' : ''}</div>
+                ${reveal ? `<div class="ln-choice-meta">${o.isTruth ? '✅ THE TRUTH!!' : `🎭 LIE BY ${esc((o.authors || ['ALFONSO']).join(', '))}`}${o.voters?.length ? ` • FOOLED: ${esc(o.voters.join(', '))}` : ''}</div>` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => {
+        b.addEventListener('click', () => sendAction({ kind: 'vote', value: Number(b.dataset.idx) }));
+      });
+    }
+    return;
+  }
+
+  // 2. CAPTION CHAOS!!
+  if (kind === 'caption-chaos') {
+    const reveal = snap.subPhase === 'reveal';
+    if (snap.subPhase === 'submit') {
+      container.innerHTML = `
+        <div class="ln-stage-card ln-bottom-dock">
+          <div class="ln-kicker">💬 CAPTION THIS PANEL! • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-sub-headline">${esc(snap.panel?.setup || '')}</div>
+          ${isTvHost ? `<div class="ln-tv-hint">✍️ Stars are crafting punchlines for this freeze-frame…</div>` : snap.myCaption ? `
+            <div class="ln-locked-box">✅ LOCKED: “${esc(snap.myCaption)}”</div>
+          ` : `
+            <div class="ln-input-row">
+              <input id="ln-cap-input" type="text" maxlength="64" placeholder="Write the funniest speech bubble…" autocomplete="off" />
+              <button id="ln-cap-send" class="btn btn-primary btn-small">SEND!</button>
+              <button id="ln-cap-help" class="btn btn-yellow btn-small">🎲 QUIP ME!</button>
+            </div>
+          `}
+          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+        </div>`;
+      const inp = container.querySelector('#ln-cap-input');
+      const submit = () => { if (inp?.value.trim()) sendAction({ kind: 'text', value: inp.value.trim() }); };
+      container.querySelector('#ln-cap-send')?.addEventListener('click', submit);
+      inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+      container.querySelector('#ln-cap-help')?.addEventListener('click', () => sendAction({ kind: 'help' }));
+    } else {
+      container.innerHTML = `
+        <div class="ln-stage-card ln-bottom-dock">
+          <div class="ln-kicker">${reveal ? '🎤 APPLAUSE METER RESULTS!!' : `👏 VOTE THE FUNNIEST CAPTION! • <span data-ln-timer>${snap.timer}s</span>`}</div>
+          <div class="ln-choice-grid">
+            ${(snap.entries || []).map((e) => `
+              <button class="ln-choice-btn ${snap.myVote === e.id ? 'picked' : ''} ${reveal && e.votes > 0 ? 'truth' : ''}" data-pid="${e.id}" ${isTvHost || reveal || e.isMine || snap.myVote ? 'disabled' : ''}>
+                <div class="ln-choice-txt">“${esc(e.caption)}”</div>
+                ${reveal ? `<div class="ln-choice-meta">— ${esc(e.author)} • 👏 ${e.votes} vote${e.votes === 1 ? '' : 's'}</div>` : e.isMine ? `<div class="ln-choice-meta">(YOUR CAPTION)</div>` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => {
+        b.addEventListener('click', () => sendAction({ kind: 'vote', value: b.dataset.pid }));
+      });
+    }
+    return;
+  }
+
+  // 3. SPOT THE CHAMELEON!!
+  if (kind === 'impostor-star') {
+    if (snap.subPhase === 'clue') {
+      const promptText = isTvHost ? snap.publicPrompt : (snap.myPrompt || snap.publicPrompt);
+      let inputHtml = '';
+      if (isTvHost) {
+        inputHtml = `<div class="ln-tv-hint">🤫 Everyone is secretly submitting Clue #${snap.waveIdx + 1}…</div>`;
+      } else if (snap.myClue) {
+        inputHtml = `<div class="ln-locked-box">✅ CLUE LOCKED: <strong>${esc(snap.myClue)}</strong></div>`;
+      } else if (snap.clueType === 'dial') {
+        inputHtml = `<div class="ln-dial-grid">${Array.from({ length: 10 }, (_, i) => `<button class="btn btn-small btn-cyan ln-clue-btn" data-val="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+      } else if (snap.clueType === 'point') {
+        inputHtml = `<div class="ln-choice-grid">${snap.players.map((p) => `<button class="btn btn-small btn-yellow ln-clue-btn" data-val="${esc(p.name)}">👉 ${esc(p.name)}</button>`).join('')}</div>`;
+      } else {
+        inputHtml = `<div class="ln-input-row"><input id="ln-word-in" type="text" maxlength="18" placeholder="Type ONE word…" /><button id="ln-word-send" class="btn btn-small btn-primary">SEND</button></div>`;
+      }
+      container.innerHTML = `
+        <div class="ln-stage-card ${snap.amImpostor ? 'impostor-alert' : ''}">
+          <div class="ln-kicker">🦎 CLUE WAVE ${snap.waveIdx + 1}/2 • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${esc(promptText)}</div>
+          ${inputHtml}
+          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+        </div>`;
+      container.querySelectorAll('.ln-clue-btn').forEach((b) => {
+        b.addEventListener('click', () => sendAction({ kind: 'clue', value: b.dataset.val }));
+      });
+      const wi = container.querySelector('#ln-word-in');
+      const sendW = () => { if (wi?.value.trim()) sendAction({ kind: 'clue', value: wi.value.trim().split(' ')[0] }); };
+      container.querySelector('#ln-word-send')?.addEventListener('click', sendW);
+      wi?.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendW(); });
+    } else {
+      const voting = snap.subPhase === 'vote';
+      const reveal = snap.subPhase === 'reveal';
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">${reveal ? (snap.caught ? '🚨 CHAMELEON EXPOSED!!' : '🦎 CHAMELEON ESCAPED!!') : voting ? `🔍 VOTE OUT THE CHAMELEON! • <span data-ln-timer>${snap.timer}s</span>` : `👀 COMPARE CLUES! • <span data-ln-timer>${snap.timer}s</span>`}</div>
+          <div class="ln-sub-headline">REAL PROMPT: “${esc(snap.publicPrompt)}”</div>
+          <div class="ln-choice-grid">
+            ${snap.players.map((p) => `
+              <button class="ln-choice-btn ${reveal && p.id === snap.impostorId ? 'fooled' : ''} ${snap.myAccuse === p.id ? 'picked' : ''}" data-pid="${p.id}" ${!voting || isTvHost || p.id === myPlayerId || snap.myAccuse ? 'disabled' : ''}>
+                <div class="ln-choice-txt">${esc(p.name)} ${reveal && p.id === snap.impostorId ? '🦎 IMPOSTOR!!' : ''}</div>
+                <div class="ln-choice-meta">CLUES: ${esc((p.clues || []).join('  |  '))}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => {
+        b.addEventListener('click', () => sendAction({ kind: 'vote', value: b.dataset.pid }));
+      });
+    }
+    return;
+  }
+
+  // 4. STUDIO PITCH TANK!!
+  if (kind === 'pitch-tank') {
+    if (snap.subPhase === 'create') {
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">💡 STUDIO PITCH TANK • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-sub-headline">CRISIS: ${esc(snap.crisis?.crisis || '')}</div>
+          ${isTvHost ? `<div class="ln-tv-hint">🎨 Stars are doodling questionable inventions on their devices…</div>` : snap.mySubmitted ? `
+            <div class="ln-locked-box">✅ INVENTION PITCH SUBMITTED! Waiting for investors…</div>
+          ` : `
+            <div class="pitch-editor">
+              <div class="pitch-pad-wrap">
+                <canvas id="pitch-draw-canvas" width="260" height="170"></canvas>
+                <div class="pitch-tools">
+                  <button class="pcol active" data-col="#FF5A26" style="background:#FF5A26"></button>
+                  <button class="pcol" data-col="#FFE033" style="background:#FFE033"></button>
+                  <button class="pcol" data-col="#1DE9E9" style="background:#1DE9E9"></button>
+                  <button class="pcol" data-col="#FF2E88" style="background:#FF2E88"></button>
+                  <button id="pitch-clear" class="btn btn-small btn-dark">🗑️ CLEAR</button>
+                </div>
+              </div>
+              <div class="pitch-fields">
+                <input id="pitch-name" type="text" maxlength="28" placeholder="Invention Name (e.g. BONK-O-MATIC)" />
+                <input id="pitch-slogan" type="text" maxlength="56" placeholder="1-Line Infomercial Slogan!" />
+                <button id="pitch-submit" class="btn btn-primary">🚀 LAUNCH PITCH!</button>
+              </div>
+            </div>
+          `}
+          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+        </div>`;
+
+      const cv = container.querySelector('#pitch-draw-canvas');
+      if (cv) {
+        const ctx2 = cv.getContext('2d');
+        const strokes = [];
+        let color = '#FF5A26';
+        let drawing = false;
+        let cur = null;
+        const redraw = () => {
+          ctx2.fillStyle = '#161026';
+          ctx2.fillRect(0, 0, cv.width, cv.height);
+          for (const st of strokes) {
+            ctx2.strokeStyle = st.color;
+            ctx2.lineWidth = 5;
+            ctx2.lineCap = 'round';
+            ctx2.lineJoin = 'round';
+            ctx2.beginPath();
+            st.pts.forEach((pt, i) => (i === 0 ? ctx2.moveTo(pt[0] * cv.width, pt[1] * cv.height) : ctx2.lineTo(pt[0] * cv.width, pt[1] * cv.height)));
+            ctx2.stroke();
+          }
+        };
+        redraw();
+        const ptFrom = (e) => {
+          const r = cv.getBoundingClientRect();
+          return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))];
+        };
+        cv.addEventListener('pointerdown', (e) => { drawing = true; cur = { color, pts: [ptFrom(e)] }; strokes.push(cur); redraw(); });
+        cv.addEventListener('pointermove', (e) => { if (!drawing || !cur) return; cur.pts.push(ptFrom(e)); redraw(); });
+        const stop = () => { drawing = false; cur = null; };
+        cv.addEventListener('pointerup', stop);
+        cv.addEventListener('pointercancel', stop);
+        container.querySelectorAll('.pcol').forEach((b) => b.addEventListener('click', () => {
+          container.querySelectorAll('.pcol').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          color = b.dataset.col;
+        }));
+        container.querySelector('#pitch-clear')?.addEventListener('click', () => { strokes.length = 0; redraw(); });
+        container.querySelector('#pitch-submit')?.addEventListener('click', () => {
+          sendAction({
+            kind: 'pitch',
+            name: container.querySelector('#pitch-name')?.value.trim(),
+            slogan: container.querySelector('#pitch-slogan')?.value.trim(),
+            strokes,
+          });
+        });
+      }
+    } else {
+      const reveal = snap.subPhase === 'reveal';
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">${reveal ? '💰 STARTUP FUNDING RESULTS!!' : `💰 INVEST YOUR BONK BUCKS ($${snap.myBucksLeft} LEFT) • <span data-ln-timer>${snap.timer}s</span>`}</div>
+          <div class="pitch-showcase-grid">
+            ${(snap.pitches || []).map((pt) => `
+              <div class="pitch-card ${reveal && pt.funding > 0 ? 'funded' : ''}">
+                ${renderDoodleSVG(pt.strokes)}
+                <div class="pitch-title">${esc(pt.inventionName)}</div>
+                <div class="pitch-slogan">“${esc(pt.slogan)}”</div>
+                <div class="pitch-meta">by ${esc(pt.name)} • 💰 $${pt.funding}</div>
+                ${!isTvHost && !reveal && !pt.isMine && snap.myBucksLeft >= 100 ? `<button class="btn btn-small btn-yellow pitch-invest-btn" data-tid="${pt.id}">💰 INVEST $100</button>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+      container.querySelectorAll('.pitch-invest-btn').forEach((b) => {
+        b.addEventListener('click', () => sendAction({ kind: 'invest', targetId: b.dataset.tid }));
+      });
+    }
+    return;
+  }
+
+  // 5. SPLIT THE STUDIO!!
+  if (kind === 'majority-meltdown') {
+    if (snap.act === 1) {
+      const reveal = snap.subPhase === 'reveal';
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">🧠 ACT 1: HERD BONK (MATCH THE MAJORITY!) • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${esc(snap.herdQ?.q || '')}</div>
+          <div class="ln-choice-grid">
+            ${(snap.herdQ?.opts || []).map((opt, i) => {
+              const voters = reveal ? snap.players.filter((p) => p.herdPick === i).map((p) => p.name) : [];
+              return `
+                <button class="ln-choice-btn ${snap.myPick === i ? 'picked' : ''} ${reveal && voters.length >= 2 ? 'truth' : ''}" data-idx="${i}" ${isTvHost || reveal || snap.myPick >= 0 ? 'disabled' : ''}>
+                  <div class="ln-choice-txt">${esc(opt)}</div>
+                  ${reveal ? `<div class="ln-choice-meta">${voters.length} picked: ${esc(voters.join(', ') || 'Nobody!')}</div>` : ''}
+                </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'vote', value: Number(b.dataset.idx) })));
+    } else if (snap.subPhase === 'pickDilemma') {
+      const amSplitter = snap.splitterId === myPlayerId;
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">⚡ ACT 2: SPLIT THE STUDIO 50/50! • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${amSplitter ? 'PICK A DILEMMA TO SPLIT THE ROOM 50/50!!' : `${esc(snap.splitterName)} IS PICKING A POLARIZING DILEMMA…`}</div>
+          ${amSplitter ? `<div class="ln-choice-grid">${(snap.dilemmaChoices || []).map((d, i) => `<button class="ln-choice-btn" data-idx="${i}"><div class="ln-choice-txt">${esc(d.q)}</div></button>`).join('')}</div>` : ''}
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'vote', value: Number(b.dataset.idx) })));
+    } else {
+      const reveal = snap.subPhase === 'reveal';
+      const d = snap.chosenDilemma || {};
+      const lCount = reveal ? snap.players.filter((p) => p.splitPick === 0).length : 0;
+      const rCount = reveal ? snap.players.filter((p) => p.splitPick === 1).length : 0;
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">⚡ ACT 2: SPLIT THE STUDIO! • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${esc(d.q || '')}</div>
+          <div class="ln-split-grid">
+            <button class="btn btn-big btn-cyan ln-split-btn ${snap.myPick === 0 ? 'picked' : ''}" data-idx="0" ${isTvHost || reveal || snap.myPick >= 0 ? 'disabled' : ''}>
+              <span>${esc(d.left || 'LEFT')}</span>
+              ${reveal ? `<small>${lCount} VOTES</small>` : ''}
+            </button>
+            <button class="btn btn-big btn-magenta ln-split-btn ${snap.myPick === 1 ? 'picked' : ''}" data-idx="1" ${isTvHost || reveal || snap.myPick >= 0 ? 'disabled' : ''}>
+              <span>${esc(d.right || 'RIGHT')}</span>
+              ${reveal ? `<small>${rCount} VOTES</small>` : ''}
+            </button>
+          </div>
+        </div>`;
+      container.querySelectorAll('.ln-split-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'vote', value: Number(b.dataset.idx) })));
+    }
+    return;
+  }
+
+  // 6. YOU DON'T KNOW BONK!! (+ BONK SCREW 🔩!)
+  if (kind === 'ydk-bonk') {
+    const reveal = snap.subPhase === 'reveal';
+    const letters = ['A', 'B', 'C', 'D'];
+    const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.answered && !p.screwed);
+    container.innerHTML = `
+      <div class="ln-stage-card">
+        <div class="ln-kicker">🎙️ Q${snap.qIdx + 1}/${snap.totalQ} • ${esc(snap.category)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
+        <div class="ln-headline">${esc(snap.question)}</div>
+        <div class="ln-choice-grid">
+          ${(snap.opts || []).map((opt, i) => `
+            <button class="ln-choice-btn ${reveal && i === snap.correctIdx ? 'truth' : reveal && snap.myPick === i && i !== snap.correctIdx ? 'fooled' : ''} ${snap.myPick === i ? 'picked' : ''}" data-idx="${i}" ${isTvHost || reveal || snap.myPick >= 0 ? 'disabled' : ''}>
+              <div class="ln-choice-txt"><span class="ln-letter">${letters[i]}</span> ${esc(opt)}</div>
+            </button>
+          `).join('')}
+        </div>
+        ${reveal && snap.quip ? `<div class="ln-quip">🦙 ALFONSO: “${esc(snap.quip)}”</div>` : ''}
+        ${!isTvHost && !reveal && snap.myScrewsLeft > 0 && screwTargets.length > 0 ? `
+          <div class="ln-screw-bar">
+            <span>🔩 BONK SCREW (${snap.myScrewsLeft} LEFT):</span>
+            ${screwTargets.map((t) => `<button class="btn btn-small btn-magenta ln-screw-btn" data-tid="${t.id}">🔩 SCREW ${esc(t.name)}</button>`).join('')}
+          </div>
+        ` : ''}
+        <div class="ln-status-row">${renderPlayerDots(snap.players, 'answered')}</div>
+      </div>`;
+    container.querySelectorAll('.ln-choice-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'answer', value: Number(b.dataset.idx) })));
+    container.querySelectorAll('.ln-screw-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'screw', targetId: b.dataset.tid })));
+    return;
+  }
+
+  // 7. DIS OR DAT: CH 88!!
+  if (kind === 'dis-or-dat') {
+    container.innerHTML = `
+      <div class="ln-stage-card">
+        <div class="ln-kicker">⚡ DIS OR DAT • ITEM ${Math.min(snap.total, (snap.myIdx || 0) + 1)}/${snap.total} ${snap.myStreak >= 2 ? `• 🔥 ${snap.myStreak}x COMBO!` : ''}</div>
+        <div class="ln-gibberish-big">${esc(snap.currentItem)}</div>
+        ${!isTvHost && !snap.myDone ? `
+          <div class="ln-split-grid">
+            <button class="btn btn-big btn-cyan ln-sort-btn" data-side="0">⬅️ ${esc(snap.leftLabel)}</button>
+            <button class="btn btn-big btn-yellow ln-sort-btn" data-side="1">${esc(snap.rightLabel)} ➡️</button>
+          </div>
+        ` : `<div class="ln-tv-hint">${isTvHost ? `⬅️ ${esc(snap.leftLabel)}  vs  ${esc(snap.rightLabel)} ➡️` : '🎉 ALL 7 SORTED! Watching rivals finish…'}</div>`}
+        <div class="ln-race-bars">
+          ${snap.players.map((p) => `<div class="ln-rbar"><span>${esc(p.name)} (${p.idx}/${snap.total})</span><div class="ln-rtrack"><div class="ln-rfill" style="width:${(p.idx / Math.max(1, snap.total)) * 100}%"></div></div><strong>★${p.pts}</strong></div>`).join('')}
+        </div>
+      </div>`;
+    container.querySelectorAll('.ln-sort-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'sort', side: Number(b.dataset.side) })));
+    return;
+  }
+
+  // 8. GIBBERISH BROADCAST!!
+  if (kind === 'gibberish-tv') {
+    container.innerHTML = `
+      <div class="ln-stage-card">
+        <div class="ln-kicker">🗣️ SAY IT OUT LOUD! • CLUE: ${esc(snap.clue)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
+        <div class="ln-gibberish-big">“${esc(snap.gibberish)}”</div>
+        ${(snap.hints || []).length ? `<div class="ln-quip">💡 HINT: ${esc(snap.hints.join(' • '))}</div>` : ''}
+        ${isTvHost ? `<div class="ln-tv-hint">📱 Stars are racing to decode the gibberish!</div>` : snap.mySolved ? `
+          <div class="ln-locked-box">✅ DECODED!! Waiting for rivals…</div>
+        ` : snap.inPanic ? `
+          <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">🚨 FINAL 8s PANIC MODE — PICK ONE!</div>
+          <div class="ln-choice-grid">${(snap.panicChoices || []).map((c, i) => `<button class="ln-choice-btn ln-panic-btn" data-idx="${i}"><div class="ln-choice-txt">${esc(c)}</div></button>`).join('')}</div>
+        ` : `
+          <div class="ln-input-row">
+            <input id="ln-gib-in" type="text" maxlength="44" placeholder="Type the real phrase…" autocomplete="off" />
+            <button id="ln-gib-send" class="btn btn-primary btn-small">DECODE!</button>
+          </div>
+        `}
+        <div class="ln-status-row">${renderPlayerDots(snap.players, 'solved')}</div>
+      </div>`;
+    const gi = container.querySelector('#ln-gib-in');
+    const go = () => { if (gi?.value.trim()) { sendAction({ kind: 'guess', value: gi.value.trim() }); gi.value = ''; } };
+    container.querySelector('#ln-gib-send')?.addEventListener('click', go);
+    gi?.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    container.querySelectorAll('.ln-panic-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'panicPick', value: Number(b.dataset.idx) })));
+    return;
+  }
+
+  // 9. AUCTION OF DOOM!!
+  if (kind === 'auction-doom') {
+    if (snap.subPhase === 'bid') {
+      const amHigh = snap.highBidderId === myPlayerId;
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">🔨 CRATE ${snap.crateIdx + 1}/${snap.totalCrates} • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${esc(snap.title)}</div>
+          <div class="ln-quip">📦 HINT: “${esc(snap.hint)}”</div>
+          <div class="ln-bid-banner">CURRENT BID: <strong>★ ${snap.highBid}</strong> (${esc(snap.highBidderName)})</div>
+          ${!isTvHost ? `
+            <div class="ln-split-grid" style="grid-template-columns:repeat(3,1fr)">
+              <button class="btn btn-yellow ln-bid-btn" data-amt="50" ${amHigh ? 'disabled' : ''}>+50</button>
+              <button class="btn btn-cyan ln-bid-btn" data-amt="100" ${amHigh ? 'disabled' : ''}>+100</button>
+              <button class="btn btn-magenta ln-bid-btn" data-amt="allin" ${amHigh ? 'disabled' : ''}>🔥 +200!</button>
+            </div>
+          ` : ''}
+        </div>`;
+      container.querySelectorAll('.ln-bid-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'bid', amount: b.dataset.amt })));
+    } else {
+      const amWinner = snap.highBidderId === myPlayerId;
+      const reveal = snap.subPhase === 'reveal';
+      container.innerHTML = `
+        <div class="ln-stage-card">
+          <div class="ln-kicker">🎯 SPOTLIGHT DARE: ${esc(snap.highBidderName)} (BID ★${snap.highBid}) • <span data-ln-timer>${snap.timer}s</span></div>
+          <div class="ln-headline">${esc(snap.question)}</div>
+          ${amWinner || isTvHost || reveal ? `
+            <div class="ln-choice-grid">
+              ${(snap.opts || []).map((opt, i) => `
+                <button class="ln-choice-btn ${reveal && i === snap.correctIdx ? 'truth' : ''}" data-idx="${i}" ${!amWinner || reveal ? 'disabled' : ''}>
+                  <div class="ln-choice-txt">${esc(opt)}</div>
+                </button>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="ln-sub-headline">SIDE BET: Will ${esc(snap.highBidderName)} PASS or FAIL? (+120 pts!)</div>
+            <div class="ln-split-grid">
+              <button class="btn btn-big btn-cyan ln-side-btn ${snap.mySideBet === 'pass' ? 'picked' : ''}" data-v="pass" ${snap.mySideBet ? 'disabled' : ''}>✅ THEY PASS!</button>
+              <button class="btn btn-big btn-magenta ln-side-btn ${snap.mySideBet === 'fail' ? 'picked' : ''}" data-v="fail" ${snap.mySideBet ? 'disabled' : ''}>💥 THEY FAIL!</button>
+            </div>
+          `}
+        </div>`;
+      container.querySelectorAll('.ln-choice-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'answer', value: Number(b.dataset.idx) })));
+      container.querySelectorAll('.ln-side-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'sideBet', value: b.dataset.v })));
+    }
+    return;
+  }
+
+  // 10. BONK ATTACK!! (GRAND FINALE)
+  if (kind === 'bonk-attack') {
+    container.innerHTML = `
+      <div class="ln-stage-card finale-card">
+        <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">⚡ BONK ATTACK FINALE • PAIR ${snap.pairIdx + 1}/${snap.totalPairs} ⚡</div>
+        <div class="ln-sub-headline" style="color:var(--yellow)">${esc(snap.theme)}</div>
+        <div class="ba-pair-box ${snap.claimedBy ? 'claimed' : ''}">
+          <div class="ba-word">${esc(snap.left)}</div>
+          <div class="ba-plus">⚡</div>
+          <div class="ba-word">${esc(snap.right)}</div>
+        </div>
+        <div class="ln-quip">${esc(snap.lastBanner)}</div>
+        ${!isTvHost ? `
+          <button id="ba-buzz-btn" class="btn btn-big btn-magenta ba-buzzer" ${snap.myLocked || snap.claimedBy ? 'disabled' : ''}>
+            ${snap.myLocked ? '🔨 MALLET LOCKED!' : '🔴 SLAM BUZZER!! (SPACE)'}
+          </button>
+        ` : ''}
+      </div>`;
+    container.querySelector('#ba-buzz-btn')?.addEventListener('click', () => {
+      soundEngine.ydkjBuzzer();
+      sendAction({ kind: 'buzz' });
+    });
+  }
+}
+
+function buildRenderKey(snap, myPlayerId, isTvHost) {
+  const k = snap.kind;
+  const tv = isTvHost ? 'tv' : 'pl';
+  if (k === 'fake-news') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myLie)}:${snap.myVote}:${(snap.players || []).filter((p) => p.submitted || p.voted).length}`;
+  if (k === 'caption-chaos') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myCaption)}:${snap.myVote}:${(snap.players || []).filter((p) => p.submitted || p.voted).length}`;
+  if (k === 'impostor-star') return `${k}:${tv}:${snap.subPhase}:${snap.waveIdx}:${Boolean(snap.myClue)}:${snap.myAccuse}:${(snap.players || []).filter((p) => p.submitted).length}`;
+  if (k === 'pitch-tank') return `${k}:${tv}:${snap.subPhase}:${snap.mySubmitted}:${snap.myBucksLeft}:${(snap.pitches || []).map((p) => p.funding).join(',')}`;
+  if (k === 'majority-meltdown') return `${k}:${tv}:${snap.act}:${snap.subPhase}:${snap.myPick}`;
+  if (k === 'ydk-bonk') return `${k}:${tv}:${snap.qIdx}:${snap.subPhase}:${snap.myPick}:${snap.myScrewsLeft}:${(snap.players || []).filter((p) => p.answered).length}`;
+  if (k === 'dis-or-dat') return `${k}:${tv}:${snap.myIdx}:${snap.myDone}:${(snap.players || []).map((p) => p.idx).join(',')}`;
+  if (k === 'gibberish-tv') return `${k}:${tv}:${snap.inPanic}:${(snap.hints || []).length}:${snap.mySolved}:${(snap.players || []).filter((p) => p.solved).length}`;
+  if (k === 'auction-doom') return `${k}:${tv}:${snap.crateIdx}:${snap.subPhase}:${snap.highBid}:${snap.highBidderId}:${snap.mySideBet}`;
+  if (k === 'bonk-attack') return `${k}:${tv}:${snap.pairIdx}:${snap.claimedBy}:${snap.myLocked}`;
+  return `${k}:${tv}`;
+}
+
+function renderPlayerDots(players = [], flagKey) {
+  return players
+    .map((p) => `<span class="ln-pdot ${p[flagKey] ? 'done' : ''}"><span class="ln-pdot-ava">${renderCastSVG(p.castId, p[flagKey] ? 'hyped' : 'idle', { badge: false })}</span>${esc(p.name)} ${p[flagKey] ? '✅' : '…'}</span>`)
+    .join('');
+}

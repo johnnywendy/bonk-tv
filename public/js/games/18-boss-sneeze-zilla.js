@@ -1,33 +1,55 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * BOSS 02 (STAGE 18): SNEEZE-ZILLA CONE! ("BOSS: SUNDAE!")
  * 3-Phase Illustrated Boss Showdown:
- *   Phase 1: Drag Banzai's sundae bowl to catch 4 falling mega-scoops!
- *   Phase 2: Mash-tap the shaking Giant Pepper Shaker 5 times before Alfonso sneezes!
+ *   Phase 1: Drag Banzai's sundae bowl to catch falling mega-scoops!
+ *   Phase 2: Mash-tap the shaking Giant Pepper Shaker before Alfonso sneezes!
  *   Phase 3: Tap to drop the swinging Cherry right on top of the sundae!
  */
+const scalingSpec = {
+  id: 'boss-sneeze-zilla',
+  control: 'boss',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      scoopGoal: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 5, 6]),
+      spawnInterval: DS.lerpLvl(l, 0.64, 0.34),
+      scoopSpeedFrac: DS.lerpLvl(l, 0.56, 0.98),
+      plugGoal: DS.stepLvl(l, [4, 5, 6, 6, 7, 8, 8, 9, 10, 11]),
+      cherrySpeed: DS.lerpLvl(l, 2.6, 5.4),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.scoopGoal * p.spawnInterval + 1.0 + p.plugGoal * 0.14 + 0.9;
+  },
+};
+
 export const bossSneezeZilla = {
   id: 'boss-sneeze-zilla',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     let phase = 1; // 1 | 2 | 3
     let done = false;
     let won = false;
 
-    // Phase 1: Catch 4 scoops
     let bowlX = ctx.w * 0.5;
     let targetX = bowlX;
     let caught = 0;
-    const scoopGoal = 2 + Math.min(4, ctx.difficulty);
-    let spawnT = 0.2;
+    const scoopGoal = pCfg.scoopGoal;
+    let spawnT = 0.18;
     const falling = [];
     const scoopColors = ['#FF85B3', '#7BF1A8', '#FFE066', '#72EFDD'];
     const keys = { left: false, right: false };
 
-    // Phase 2: Plug giant pepper shaker
     let plugs = 0;
-    const plugGoal = 3 + ctx.difficulty;
+    const plugGoal = pCfg.plugGoal;
     const shakerSpring = ctx.spring(1, 340, 12);
 
-    // Phase 3: Swinging cherry precision drop
     let cherryPhase = 0;
     let cherryDrop = null;
 
@@ -65,6 +87,7 @@ export const bossSneezeZilla = {
     }
 
     return {
+      _debugState: () => ({ phase, falling, bowlX, caught, scoopGoal, plugs, plugGoal, cherryX: ctx.w * 0.5 + Math.sin(cherryPhase) * Math.min(140, ctx.w * 0.34), cherryDrop, done, won }),
       onPointerDown(x) { tapAction(x); },
       onPointerMove(x, _y, _dx, _dy, down) { if (down && phase === 1) targetX = x; },
       onKeyDown(code) {
@@ -89,12 +112,12 @@ export const bossSneezeZilla = {
           spawnT -= dt;
           if (spawnT <= 0) {
             falling.push({
-              x: w * (0.2 + Math.random() * 0.6),
+              x: w * (0.2 + rng() * 0.6),
               y: h * 0.14,
-              vy: 280 + ctx.difficulty * 45,
+              vy: h * pCfg.scoopSpeedFrac,
               color: scoopColors[(caught + falling.length) % scoopColors.length],
             });
-            spawnT = 0.62;
+            spawnT = pCfg.spawnInterval;
           }
           const catchY = h * 0.72;
           for (let i = falling.length - 1; i >= 0; i--) {
@@ -113,13 +136,14 @@ export const bossSneezeZilla = {
                 ctx.sound.sneeze();
                 ctx.juice.mangaFlash(2, ctx.palette.magenta);
                 ctx.juice.popWord('PHASE 2: PLUG PEPPER!', w * 0.5, h * 0.36, ctx.palette.yellow, 30);
+                break;
               }
             } else if (f.y > h + 40) {
               falling.splice(i, 1);
             }
           }
         } else if (phase === 3) {
-          cherryPhase += (2.8 + ctx.difficulty * 0.5) * dt;
+          cherryPhase += pCfg.cherrySpeed * dt;
           if (cherryDrop) {
             cherryDrop.vy += 1400 * dt;
             cherryDrop.y += cherryDrop.vy * dt;

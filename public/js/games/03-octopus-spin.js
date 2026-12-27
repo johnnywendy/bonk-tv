@@ -1,18 +1,34 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 03: SPIN CYCLE YANK! ("YANK IT!")
  * Chef Tako is trapped spinning inside a runaway laundromat washer!
  * Grab & drag all wriggling tentacles outward to yank him free!
  */
+const scalingSpec = {
+  id: 'octopus-spin',
+  control: 'pull',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      count: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
+      retractRate: DS.lerpLvl(l, 2.2, 4.4),
+      wiggleSpeed: DS.lerpLvl(l, 7.5, 14.5),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return scalingSpec.params(lvl).count * 0.32;
+  },
+};
+
 export const octopusSpin = {
   id: 'octopus-spin',
+  scalingSpec,
   create(ctx) {
-    const count = ctx.difficulty >= 4 ? 5 : ctx.difficulty >= 3 ? 4 : 3;
-    const angles =
-      count === 5
-        ? [-2.6, -1.35, -0.2, 0.95, 2.2]
-        : count === 4
-        ? [-2.4, -0.75, 0.75, 2.4]
-        : [-2.3, -0.8, 0.55];
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const count = pCfg.count;
+    const angles = Array.from({ length: count }, (_, i) => -2.55 + (i / Math.max(1, count - 1)) * 5.0);
     const tentacles = angles.map((baseAng, idx) => ({
       id: idx,
       baseAng,
@@ -63,6 +79,7 @@ export const octopusSpin = {
     }
 
     return {
+      _debugState: () => ({ tentacles, freedCount, count, done }),
       onPointerDown(x, y) {
         if (done) return;
         let best = null;
@@ -107,7 +124,7 @@ export const octopusSpin = {
         washerSpring.step(dt);
         for (const ten of tentacles) {
           if (!ten.grabbed && !ten.freed) {
-            ten.pull = Math.max(0, ten.pull - dt * 2.8);
+            ten.pull = Math.max(0, ten.pull - dt * pCfg.retractRate);
           }
         }
       },
@@ -230,7 +247,7 @@ export const octopusSpin = {
         // Articulated wriggling suction-cupped tentacles to grab & yank!
         for (const ten of tentacles) {
           if (ten.freed) continue;
-          const wig = Math.sin(t * 9 + ten.wigglePhase) * (ten.grabbed ? 0.08 : 0.28);
+          const wig = Math.sin(t * pCfg.wiggleSpeed + ten.wigglePhase) * (ten.grabbed ? 0.08 : 0.28);
           const ang = ten.baseAng + wig;
           const baseLen = r + 52 + ten.pull * 76;
           const sx = cx + Math.cos(ten.baseAng) * (r * 0.88);

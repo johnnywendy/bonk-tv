@@ -210,6 +210,134 @@ const PROP_SVGS = {
     <ellipse cx="60" cy="40" rx="32" ry="9" fill="#9AF7B8" stroke="${INK}" stroke-width="4.5"/>
     <path d="M 46 24 Q 50 14 46 6 M 62 22 Q 66 12 62 4 M 76 24 Q 80 14 76 6" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
   </svg>`,
+
+  // === v4 MUPPET-CHAOS VARIETY PROPS ===
+  tomato: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110">
+    <circle cx="55" cy="62" r="36" fill="#FF2E4D" stroke="${INK}" stroke-width="5.5"/>
+    <ellipse cx="42" cy="48" rx="10" ry="6" fill="#FF9AA8" transform="rotate(-25 42 48)"/>
+    <path d="M 55 28 L 40 20 L 48 32 L 34 36 L 52 36 L 55 18 L 60 36 L 76 34 L 62 32 L 70 20 Z" fill="#2EE89E" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>
+  </svg>`,
+
+  applauseHeart: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+    <path d="M 60 102 C 20 74 14 44 34 26 C 46 16 56 26 60 36 C 64 26 74 16 86 26 C 106 44 100 74 60 102 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <polygon points="60,40 65,54 80,54 68,62 72,76 60,67 48,76 52,62 40,54 55,54" fill="${PALETTE.cream}" stroke="${INK}" stroke-width="3"/>
+  </svg>`,
+
+  cannon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">
+    <path d="M 24 44 L 136 28 L 142 74 L 28 76 C 14 76 14 44 24 44 Z" fill="#2B2342" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M 124 28 L 140 26 L 146 76 L 130 76 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="4.5"/>
+    <polygon points="74,40 78,50 88,50 80,56 83,66 74,60 65,66 68,56 60,50 70,50" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="3"/>
+    <circle cx="52" cy="84" r="22" fill="${PALETTE.tangerine}" stroke="${INK}" stroke-width="5"/>
+    <circle cx="52" cy="84" r="9" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="3.5"/>
+  </svg>`,
+
+  plate: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 70">
+    <ellipse cx="70" cy="36" rx="60" ry="22" fill="#FFFDF8" stroke="${INK}" stroke-width="5.5"/>
+    <ellipse cx="70" cy="36" rx="42" ry="13" fill="none" stroke="${PALETTE.cyan}" stroke-width="4.5"/>
+    <ellipse cx="52" cy="30" rx="14" ry="4" fill="#FFFFFF" opacity="0.8"/>
+  </svg>`,
+
+  beaker: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130">
+    <path d="M 44 18 L 76 18 L 76 48 L 102 104 C 106 114 96 120 84 120 L 36 120 C 24 120 14 114 18 104 L 44 48 Z" fill="rgba(255,255,255,0.85)" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M 32 82 L 88 82 L 98 106 C 100 112 92 116 82 116 L 38 116 C 28 116 20 112 22 106 Z" fill="${PALETTE.cyan}"/>
+    <rect x="38" y="12" width="44" height="10" rx="4" fill="#DCE6F2" stroke="${INK}" stroke-width="4"/>
+    <circle cx="50" cy="98" r="6" fill="#FFFFFF" opacity="0.7"/><circle cx="70" cy="104" r="5" fill="#FFFFFF" opacity="0.7"/>
+  </svg>`,
+
+  meatball: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+    <circle cx="60" cy="60" r="40" fill="#8C3B2B" stroke="${INK}" stroke-width="5.5"/>
+    <circle cx="44" cy="48" r="7" fill="#5E2318"/><circle cx="74" cy="54" r="6" fill="#5E2318"/><circle cx="58" cy="76" r="8" fill="#5E2318"/>
+    <path d="M 30 34 Q 60 18 90 34" fill="none" stroke="#FF4757" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="46" cy="56" r="6" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5"/><circle cx="47" cy="56" r="2.5" fill="${INK}"/>
+    <circle cx="74" cy="56" r="6" fill="#FFFFFF" stroke="${INK}" stroke-width="2.5"/><circle cx="73" cy="56" r="2.5" fill="${INK}"/>
+  </svg>`,
+
+  spiceBomb: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130">
+    <path d="M 60 32 Q 74 10 92 16" fill="none" stroke="${PALETTE.yellow}" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="94" cy="16" r="8" fill="${PALETTE.tangerine}" stroke="${INK}" stroke-width="3"/>
+    <circle cx="60" cy="74" r="40" fill="#231C35" stroke="${INK}" stroke-width="5.5"/>
+    <path d="M 44 68 L 56 62 L 46 78 Z M 76 68 L 64 62 L 74 78 Z" fill="${PALETTE.magenta}"/>
+    <path d="M 46 92 Q 60 82 74 92" fill="none" stroke="${PALETTE.yellow}" stroke-width="4.5" stroke-linecap="round"/>
+  </svg>`,
+
+  gong: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150">
+    <circle cx="75" cy="75" r="62" fill="#F5B81D" stroke="${INK}" stroke-width="6"/>
+    <circle cx="75" cy="75" r="46" fill="#FFD94A" stroke="${INK}" stroke-width="4"/>
+    <circle cx="75" cy="75" r="22" fill="#E0940A" stroke="${INK}" stroke-width="4.5"/>
+    <ellipse cx="56" cy="48" rx="16" ry="7" fill="#FFF9D6" opacity="0.7" transform="rotate(-30 56 48)"/>
+  </svg>`,
+
+  starship: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 110">
+    <path d="M 24 68 L 10 42 L 46 46 L 136 54 L 46 74 L 10 78 Z" fill="#DCE6F2" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/>
+    <ellipse cx="78" cy="56" rx="54" ry="22" fill="#FFFFFF" stroke="${INK}" stroke-width="5.5"/>
+    <ellipse cx="96" cy="52" rx="22" ry="11" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4"/>
+    <path d="M 38 46 L 76 46 L 72 66 L 38 66 Z" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="3.5"/>
+    <circle cx="14" cy="58" r="10" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="3.5"/>
+  </svg>`,
+
+  shepherdHook: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90">
+    <path d="M 10 56 L 108 56 C 142 56 146 14 114 14 C 94 14 90 32 102 40" fill="none" stroke="${PALETTE.yellow}" stroke-width="14" stroke-linecap="round"/>
+    <path d="M 10 56 L 108 56 C 142 56 146 14 114 14 C 94 14 90 32 102 40" fill="none" stroke="${INK}" stroke-width="4.5" stroke-linecap="round"/>
+  </svg>`,
+
+  retroPhone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120">
+    <path d="M 22 42 C 24 14 116 14 118 42 C 118 52 100 54 96 42 L 44 42 C 40 54 22 52 22 42 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="5.5"/>
+    <path d="M 28 96 L 44 48 L 96 48 L 112 96 C 114 104 26 104 28 96 Z" fill="${PALETTE.tangerine}" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <circle cx="70" cy="76" r="18" fill="${PALETTE.cream}" stroke="${INK}" stroke-width="4"/>
+    <circle cx="70" cy="76" r="7" fill="${INK}"/>
+  </svg>`,
+
+  bandaid: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 80">
+    <g transform="rotate(-12 70 40)">
+      <rect x="14" y="18" width="112" height="44" rx="22" fill="#FFC896" stroke="${INK}" stroke-width="5.5"/>
+      <rect x="48" y="18" width="44" height="44" fill="#FFF6E5" stroke="${INK}" stroke-width="4"/>
+      <circle cx="30" cy="34" r="3" fill="#C97B48"/><circle cx="30" cy="46" r="3" fill="#C97B48"/>
+      <circle cx="110" cy="34" r="3" fill="#C97B48"/><circle cx="110" cy="46" r="3" fill="#C97B48"/>
+      <path d="M 64 40 L 76 40 M 70 34 L 70 46" stroke="${PALETTE.magenta}" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+  </svg>`,
+
+  trout: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 90">
+    <path d="M 34 45 L 10 22 L 16 45 L 10 68 Z" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/>
+    <path d="M 28 45 C 48 16 112 16 138 45 C 112 74 48 74 28 45 Z" fill="#56C8FF" stroke="${INK}" stroke-width="5.5"/>
+    <path d="M 48 48 Q 88 58 128 46" fill="none" stroke="${PALETTE.cream}" stroke-width="8" opacity="0.7"/>
+    <circle cx="112" cy="38" r="6" fill="#FFFFFF" stroke="${INK}" stroke-width="3"/><circle cx="114" cy="38" r="2.8" fill="${INK}"/>
+  </svg>`,
+
+  creamPie: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 110">
+    <path d="M 22 66 L 118 66 L 106 96 L 34 96 Z" fill="#CBD5E1" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M 24 68 C 18 44 40 34 52 40 C 56 18 86 18 90 40 C 104 34 122 46 116 68 Z" fill="#FFFFFF" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <circle cx="70" cy="24" r="10" fill="#FF2247" stroke="${INK}" stroke-width="4"/>
+  </svg>`,
+
+  rubberChicken: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 150">
+    <path d="M 46 142 L 42 74 C 32 62 34 32 54 24 C 74 16 86 38 74 60 L 68 142 Z" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="5.5" stroke-linejoin="round"/>
+    <path d="M 52 22 C 44 8 64 6 66 20" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="4"/>
+    <circle cx="52" cy="40" r="8" fill="#FFFFFF" stroke="${INK}" stroke-width="3.5"/><circle cx="54" cy="40" r="3.5" fill="${INK}"/>
+    <path d="M 64 42 L 94 34 L 78 52 L 94 58 L 62 56 Z" fill="${PALETTE.tangerine}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  </svg>`,
+
+  boomMic: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 80">
+    <line x1="8" y1="40" x2="96" y2="40" stroke="#94A3B8" stroke-width="9" stroke-linecap="round"/>
+    <line x1="8" y1="40" x2="96" y2="40" stroke="${INK}" stroke-width="3"/>
+    <rect x="86" y="20" width="64" height="40" rx="20" fill="#475569" stroke="${INK}" stroke-width="5.5"/>
+    <path d="M 98 28 L 136 28 M 96 40 L 140 40 M 98 52 L 136 52" stroke="#94A3B8" stroke-width="3.5" stroke-linecap="round"/>
+  </svg>`,
+
+  operaGlasses: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 100">
+    <rect x="20" y="24" width="38" height="54" rx="14" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="5"/>
+    <rect x="82" y="24" width="38" height="54" rx="14" fill="${PALETTE.yellow}" stroke="${INK}" stroke-width="5"/>
+    <rect x="54" y="42" width="32" height="16" fill="${PALETTE.magenta}" stroke="${INK}" stroke-width="4"/>
+    <circle cx="39" cy="64" r="14" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4"/>
+    <circle cx="101" cy="64" r="14" fill="${PALETTE.cyan}" stroke="${INK}" stroke-width="4"/>
+  </svg>`,
+
+  mutantBlob: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110">
+    <path d="M 18 86 C 14 48 36 20 60 22 C 86 24 106 50 102 86 C 100 98 20 98 18 86 Z" fill="${PALETTE.lime}" stroke="${INK}" stroke-width="5.5"/>
+    <circle cx="44" cy="58" r="12" fill="#FFFFFF" stroke="${INK}" stroke-width="4"/><circle cx="46" cy="58" r="5" fill="${INK}"/>
+    <circle cx="76" cy="54" r="9" fill="#FFFFFF" stroke="${INK}" stroke-width="4"/><circle cx="75" cy="54" r="4" fill="${INK}"/>
+    <path d="M 46 78 Q 60 88 74 76" fill="none" stroke="${INK}" stroke-width="4.5" stroke-linecap="round"/>
+  </svg>`,
 };
 
 const propCache = new Map();
@@ -217,7 +345,11 @@ const propCache = new Map();
 export function getPropBitmap(name) {
   if (propCache.has(name)) return propCache.get(name);
   const svg = PROP_SVGS[name];
-  if (!svg) return { img: null, ready: false };
+  if (!svg || typeof Image === 'undefined') {
+    const stub = { img: null, ready: false };
+    propCache.set(name, stub);
+    return stub;
+  }
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   const entry = { img, ready: false };
@@ -229,6 +361,7 @@ export function getPropBitmap(name) {
 }
 
 export function prewarmPropBitmaps() {
+  if (typeof Image === 'undefined') return;
   for (const key of Object.keys(PROP_SVGS)) {
     getPropBitmap(key);
   }

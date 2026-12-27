@@ -1,12 +1,32 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 04: FROG OPERA! ("CONDUCT!")
- * 4 expressive Frog Opera singers sit on moonlit lily pads!
- * Tap them in exact numbered order (1 → 2 → 3 → 4) as their throats puff up!
+ * Expressive Frog Opera singers sit on moonlit lily pads!
+ * Tap them in exact numbered order (1 → N) as their throats puff up!
  */
+const scalingSpec = {
+  id: 'frog-choir',
+  control: 'sequence',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      count: DS.stepLvl(l, [3, 3, 4, 4, 5, 5, 5, 6, 6, 7]),
+      hideFutureNums: l >= 9,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return scalingSpec.params(lvl).count * 0.25;
+  },
+};
+
 export const frogChoir = {
   id: 'frog-choir',
+  scalingSpec,
   create(ctx) {
-    const count = ctx.difficulty >= 5 ? 6 : ctx.difficulty >= 3 ? 5 : ctx.difficulty >= 2 ? 4 : 3;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const count = pCfg.count;
     // Shuffle frog order cleanly using seed
     const order = Array.from({ length: count }, (_, i) => i);
     let s = ctx.seed || 42;
@@ -29,7 +49,7 @@ export const frogChoir = {
     let nextNum = 1;
     let done = false;
     let won = false;
-    const notes = ['DO!!', 'RE!!', 'MI!!', 'SOL!!', 'LA!!', 'BRAVO!!'];
+    const notes = ['DO!!', 'RE!!', 'MI!!', 'FA!!', 'SOL!!', 'LA!!', 'BRAVO!!'];
 
     function hitFrog(frog, w, h) {
       if (done || frog.sung) return;
@@ -68,6 +88,7 @@ export const frogChoir = {
     }
 
     return {
+      _debugState: () => ({ frogs, nextNum, count, done, won }),
       onPointerDown(x, y) {
         if (done) return;
         for (const f of frogs) {
@@ -78,8 +99,8 @@ export const frogChoir = {
         }
       },
       onKeyDown(code) {
-        const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
-        if (code in map) hitFrog(frogs[map[code]], ctx.w, ctx.h);
+        const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6 };
+        if (code in map && frogs[map[code]]) hitFrog(frogs[map[code]], ctx.w, ctx.h);
         else if (code === 'Space') {
           const target = frogs.find((f) => f.seqNum === nextNum);
           if (target) hitFrog(target, ctx.w, ctx.h);

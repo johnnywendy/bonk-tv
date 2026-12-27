@@ -1,13 +1,33 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 26: CROSSWALK BOSS! ("STOP OR GO!") — Split-Decision Traffic Reflex
  * Buff Grandma Olga directs wild Tokyo crosswalk traffic!
  * Cute Rubber Duckies 🦆 = tap STOP 🛑! Screaming Ambulance 🚑 = tap GO 🟢!
- * Scales from 3 calls (LVL 1) up to 6 rapid-fire calls (LVL 5).
  */
+const scalingSpec = {
+  id: 'traffic-stop',
+  control: 'decision',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [3, 3, 4, 4, 5, 5, 6, 6, 7, 7]),
+      flipSides: l >= 9,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return scalingSpec.params(lvl).goal * 0.22;
+  },
+};
+
 export const trafficStop = {
   id: 'traffic-stop',
+  scalingSpec,
   create(ctx) {
-    const goal = Math.min(6, 2 + ctx.difficulty); // LVL 1: 3 -> LVL 5: 6!
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+    const goal = pCfg.goal;
     let cleared = 0;
     let done = false;
     let won = false;
@@ -16,7 +36,7 @@ export const trafficStop = {
     const olgaSpring = ctx.spring(1, 320, 12);
 
     function spawnNext() {
-      const isDuck = ((ctx.seed + cleared * 3 + Math.floor(Math.random() * 2)) % 2) === 0;
+      const isDuck = rng() > 0.5;
       current = {
         type: isDuck ? 'duck' : 'ambulance',
         correct: isDuck ? 'stop' : 'go',
@@ -64,6 +84,7 @@ export const trafficStop = {
     }
 
     return {
+      _debugState: () => ({ current, cleared, goal, done, won }),
       onPointerDown(x) {
         decide(x < ctx.w * 0.5 ? 'stop' : 'go');
       },

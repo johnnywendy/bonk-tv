@@ -1,39 +1,58 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * BOSS 01 (STAGE 17): MEGA OCTO-WASH! ("BOSS: UNPLUG!")
  * 3-Phase Illustrated Boss Showdown:
- *   Phase 1: Scrub 9 giant soap suds off the studio camera lens!
- *   Phase 2: Tap / yank all 4 flailing kaiju tentacles!
- *   Phase 3: Mash-smash the giant EMERGENCY STOP button 6 times for a Manga KO!
+ *   Phase 1: Scrub giant soap suds off the studio camera lens!
+ *   Phase 2: Tap / yank all flailing kaiju tentacles!
+ *   Phase 3: Mash-smash the giant EMERGENCY STOP button for a Manga KO!
  */
+const scalingSpec = {
+  id: 'boss-octo-wash',
+  control: 'boss',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      sudsCount: DS.stepLvl(l, [7, 8, 9, 9, 10, 10, 11, 11, 12, 12]),
+      tentCount: l >= 7 ? 6 : 4,
+      smashGoal: DS.stepLvl(l, [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 1.2 + p.tentCount * 0.25 + p.smashGoal * 0.14;
+  },
+};
+
 export const bossOctoWash = {
   id: 'boss-octo-wash',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     let phase = 1; // 1 | 2 | 3
     let done = false;
     let won = false;
 
-    // Phase 1 soap blobs across lens
-    const suds = Array.from({ length: 9 }, (_, i) => ({
-      nx: 0.2 + (i % 3) * 0.3 + ((i * 17) % 10 - 5) * 0.01,
-      ny: 0.26 + Math.floor(i / 3) * 0.22 + ((i * 13) % 10 - 5) * 0.01,
-      r: 46 + (i % 3) * 8,
+    const suds = Array.from({ length: pCfg.sudsCount }, (_, i) => ({
+      nx: 0.18 + (i % 4) * 0.21 + ((i * 17) % 10 - 5) * 0.008,
+      ny: 0.24 + Math.floor(i / 4) * 0.22 + ((i * 13) % 10 - 5) * 0.008,
+      r: 44 + (i % 3) * 7,
       popped: false,
     }));
     let sudsLeft = suds.length;
 
-    // Phase 2 kaiju tentacles
-    const tentacles = [-2.4, -0.75, 0.75, 2.4].map((ang, i) => ({
+    const tentacles = Array.from({ length: pCfg.tentCount }, (_, i) => ({
       id: i,
-      ang,
+      ang: -2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2,
       freed: false,
-      tx: 0,
-      ty: 0,
+      tx: ctx.w * 0.5 + Math.cos(-2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2) * 140,
+      ty: ctx.h * 0.52 + Math.sin(-2.6 + (i / Math.max(1, pCfg.tentCount - 1)) * 5.2) * 140,
     }));
     let tentLeft = tentacles.length;
 
-    // Phase 3 smash button
     let smashes = 0;
-    const smashGoal = 4 + ctx.difficulty * 2;
+    const smashGoal = pCfg.smashGoal;
     const bossSpring = ctx.spring(1, 320, 11);
 
     function overallPct() {
@@ -113,6 +132,7 @@ export const bossOctoWash = {
     }
 
     return {
+      _debugState: () => ({ phase, suds, tentacles, smashes, smashGoal, done, won }),
       onPointerDown(x, y) {
         if (phase === 1) scrubAt(x, y);
         else if (phase === 2) hitPhase2(x, y);

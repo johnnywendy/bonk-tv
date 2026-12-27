@@ -1,15 +1,36 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 09: YUZU BALANCE! ("STACK YUZU!")
- * Drop 3 swinging golden yuzu citrus fruits cleanly onto sleepy Capybara Mochi's head
+ * Drop swinging golden yuzu citrus fruits cleanly onto sleepy Capybara Mochi's head
  * in the steaming Mount Fuji hot spring!
  */
+const scalingSpec = {
+  id: 'capybara-spa',
+  control: 'drop',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [2, 2, 3, 3, 3, 3, 4, 4, 4, 4]),
+      swingSpeed: DS.lerpLvl(l, 2.2, 5.4),
+      toleranceBase: DS.lerpLvl(l, 72, 46),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return scalingSpec.params(lvl).goal * 0.52;
+  },
+};
+
 export const capybaraSpa = {
   id: 'capybara-spa',
+  scalingSpec,
   create(ctx) {
-    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const goal = pCfg.goal;
     let stacked = [];
     let swingPhase = 0;
-    const swingSpeed = 2.0 + ctx.difficulty * 0.65;
+    const swingSpeed = pCfg.swingSpeed;
     let dropping = null; // { x, y, vy }
     let done = false;
     let won = false;
@@ -21,11 +42,12 @@ export const capybaraSpa = {
 
     function dropYuzu() {
       if (done || dropping) return;
-      dropping = { x: getSwingX(ctx.w), y: ctx.h * 0.19, vy: 120 };
+      dropping = { x: getSwingX(ctx.w), y: ctx.h * 0.19, vy: ctx.h * 0.35 };
       ctx.sound.pop(1.0);
     }
 
     return {
+      _debugState: () => ({ swingX: getSwingX(ctx.w), headX: ctx.w * 0.5, dropping, stacked: stacked.length, goal, done, won }),
       onPointerDown() { dropYuzu(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') dropYuzu(); },
       update(dt, _t, w, h) {
@@ -34,14 +56,14 @@ export const capybaraSpa = {
         swingPhase += swingSpeed * dt;
 
         if (dropping) {
-          dropping.vy += 1500 * dt;
+          dropping.vy += h * 3.6 * dt;
           dropping.y += dropping.vy * dt;
 
           const headX = w * 0.5;
-          const stackTopY = h * 0.57 - stacked.length * 42;
+          const stackTopY = h * 0.57 - stacked.length * 40;
           if (dropping.y >= stackTopY) {
             const offset = dropping.x - headX;
-            const tolerance = Math.max(46, 66 - stacked.length * 6);
+            const tolerance = Math.max(34, pCfg.toleranceBase - stacked.length * 4);
             if (Math.abs(offset) <= tolerance) {
               stacked.push({ dx: offset * 0.55, rot: offset * 0.005 });
               dropping = null;

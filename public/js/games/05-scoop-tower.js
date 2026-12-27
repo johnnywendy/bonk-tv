@@ -1,35 +1,70 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 05: WOBBLE CONE! ("BALANCE!")
- * Slide Banzai the Shiba left & right to keep a towering 7-scoop pastel sundae
- * balanced under crazy studio fan gusts!
+ * Slide Banzai left & right UNDER the leaning sundae to keep it upright through studio fan gusts!
+ * Rebalanced v4: Intuitive broom-balance control, viewport-width normalized torque,
+ * direct positional assist when holding under the lean, clear lean arrows, and 0.15s collapse grace!
  */
+const scalingSpec = {
+  id: 'scoop-tower',
+  control: 'balance',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      scoopCount: DS.stepLvl(l, [5, 5, 6, 6, 7, 7, 8, 8, 9, 9]),
+      gravity: DS.lerpLvl(l, 2.35, 4.65),
+      windStrength: DS.lerpLvl(l, 0.75, 2.05),
+      gustInterval: DS.lerpLvl(l, 1.55, 0.58),
+      damping: DS.lerpLvl(l, 2.7, 1.45),
+      maxAngle: DS.lerpLvl(l, 1.12, 0.78),
+      controlGain: DS.lerpLvl(l, 6.8, 8.6),
+      doubleGust: l >= 9,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return Math.max(2.1, DS.computeDurationSec(6000, lvl) - 0.35);
+  },
+};
+
+const ALL_SCOOPS = [
+  { color: '#FF85B3', shade: '#D9558A' },
+  { color: '#7BF1A8', shade: '#42C779' },
+  { color: '#FFE066', shade: '#E5B01A' },
+  { color: '#72EFDD', shade: '#35C0AD' },
+  { color: '#C77DFF', shade: '#9244D4' },
+  { color: '#FFB38A', shade: '#E07D4F' },
+  { color: '#FFF6E5', shade: '#E3D3B8' },
+  { color: '#56C8FF', shade: '#1E88E5' },
+  { color: '#FF5A26', shade: '#CC380E' },
+];
+
 export const scoopTower = {
   id: 'scoop-tower',
+  scalingSpec,
   create(ctx) {
+    const p = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+    const scoops = ALL_SCOOPS.slice(0, p.scoopCount);
+
     let handX = ctx.w * 0.5;
     let targetX = handX;
     let prevHandX = handX;
-    let angle = 0.08 * (ctx.seed % 2 === 0 ? 1 : -1);
-    let angVel = 0;
+    let gustDir = rng() > 0.5 ? 1 : -1;
+    let angle = gustDir * DS.lerpLvl(ctx.difficulty, 0.16, 0.34);
+    let angVel = gustDir * DS.lerpLvl(ctx.difficulty, 0.12, 0.38);
+    let overLimitSec = 0;
     let done = false;
     let fallen = false;
-    let gustDir = ctx.seed % 2 === 0 ? 1 : -1;
-    let gustTimer = 1.4;
+    let gustTimer = p.gustInterval;
+    let burstTimer = 0;
     let survived = 0;
-    const goalSec = Math.max(2.3, (ctx.durationSec || 5.5) - 0.4);
+    const goalSec = Math.max(2.1, (ctx.durationSec || 5.5) - 0.35);
     const keys = { left: false, right: false };
 
-    const scoops = [
-      { color: '#FF85B3', shade: '#D9558A' },
-      { color: '#7BF1A8', shade: '#42C779' },
-      { color: '#FFE066', shade: '#E5B01A' },
-      { color: '#72EFDD', shade: '#35C0AD' },
-      { color: '#C77DFF', shade: '#9244D4' },
-      { color: '#FFB38A', shade: '#E07D4F' },
-      { color: '#FFF6E5', shade: '#E3D3B8' },
-    ];
-
     return {
+      _debugState: () => ({ angle, angVel, handX, gustDir, survived, goalSec, done, fallen }),
       onPointerDown(x) { targetX = x; },
       onPointerMove(x, _y, _dx, _dy, down) { if (down) targetX = x; },
       onKeyDown(code) {
@@ -40,55 +75,73 @@ export const scoopTower = {
         if (code === 'ArrowLeft' || code === 'KeyA') keys.left = false;
         if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
       },
-      update(dt, t, w) {
+      update(dt, _t, w) {
         if (done) return;
-        if (keys.left) targetX -= 460 * dt;
-        if (keys.right) targetX += 460 * dt;
-        targetX = Math.max(w * 0.16, Math.min(w * 0.84, targetX));
+        const moveRange = Math.max(200, w * 0.72);
+        const keySpeed = moveRange * 1.15;
+        if (keys.left) targetX -= keySpeed * dt;
+        if (keys.right) targetX += keySpeed * dt;
+        targetX = Math.max(w * 0.12, Math.min(w * 0.88, targetX));
 
         prevHandX = handX;
-        handX += (targetX - handX) * Math.min(1, dt * 15);
-        const handAccel = (handX - prevHandX) / Math.max(0.008, dt);
+        handX += (targetX - handX) * Math.min(1, dt * 16);
 
-        // Periodic studio fan gusts — faster & wilder at higher levels!
+        // Screen-width normalized velocity & offset — identical feel on 375px phone and 1920px desktop!
+        const velNorm = (handX - prevHandX) / Math.max(0.008, dt * moveRange);
+        const posNorm = (handX - w * 0.5) / (moveRange * 0.5); // -1..+1
+
         gustTimer -= dt;
         if (gustTimer <= 0) {
           gustDir = -gustDir;
-          gustTimer = Math.max(0.65, 1.5 - ctx.difficulty * 0.18) + Math.random() * 0.35;
+          gustTimer = p.gustInterval * (0.85 + rng() * 0.3);
+          if (p.doubleGust && rng() < 0.45) burstTimer = 0.25;
           ctx.sound.pop(0.8);
-          ctx.juice.popWord(gustDir > 0 ? 'GUST ➔' : '⬅ GUST', w * 0.5, ctx.h * 0.28, ctx.palette.cyan, 26);
+          ctx.juice.popWord(gustDir > 0 ? 'GUST ➔' : '⬅ GUST', w * 0.5, ctx.h * 0.26, ctx.palette.cyan, 24);
         }
+        if (burstTimer > 0) burstTimer = Math.max(0, burstTimer - dt);
 
-        const gravity = 2.6 + ctx.difficulty * 0.72;
-        const wind = gustDir * (0.58 + ctx.difficulty * 0.26);
-        const control = -handAccel * 0.0046;
-        angVel += (Math.sin(angle) * gravity + wind + control) * dt;
-        angVel *= Math.exp(-1.5 * dt);
+        const wind = gustDir * p.windStrength * (burstTimer > 0 ? 1.38 : 1.0);
+        // Classic broom balance: moving RIGHT under a right-leaning cone pushes angle back LEFT!
+        // Plus positional hold assist so sliding toward the lean side & holding steadily recovers balance!
+        const velocityTorque = -velNorm * p.controlGain;
+        const holdAssistTorque = -posNorm * 3.8;
+        const centerDamp = Math.abs(angle) < 0.12 ? -angle * 0.4 : 0;
+
+        angVel += (Math.sin(angle) * p.gravity + wind + velocityTorque + holdAssistTorque + centerDamp) * dt;
+        angVel *= Math.exp(-p.damping * dt);
         angle += angVel * dt;
 
         survived += dt;
         ctx.progress(Math.min(98, (survived / goalSec) * 100));
 
-        if (Math.abs(angle) > 1.02) {
-          done = true;
-          fallen = true;
-          ctx.sound.bonk();
-          ctx.juice.punch(angle > 0 ? 16 : -16, 10, 0.09, 16);
-          ctx.juice.burst(handX + Math.sin(angle) * 140, ctx.h * 0.45, {
-            count: 22,
-            shape: 'circle',
-            colors: scoops.map((s) => s.color),
-            speed: 310,
-            size: 14,
-          });
-          ctx.juice.popWord('SPLAT!!', handX, ctx.h * 0.48, ctx.palette.magenta, 38);
-          ctx.complete(false, 0);
-        } else if (survived >= goalSec) {
+        if (Math.abs(angle) > p.maxAngle) {
+          overLimitSec += dt;
+          if (overLimitSec >= 0.15) {
+            done = true;
+            fallen = true;
+            ctx.sound.bonk();
+            ctx.juice.punch(angle > 0 ? 16 : -16, 10, 0.09, 16);
+            ctx.juice.burst(handX + Math.sin(angle) * 120, ctx.h * 0.45, {
+              count: 22,
+              shape: 'circle',
+              colors: scoops.map((s) => s.color),
+              speed: 310,
+              size: 14,
+            });
+            ctx.juice.popWord('SPLAT!!', handX, ctx.h * 0.48, ctx.palette.magenta, 38);
+            ctx.complete(false, 0);
+            return;
+          }
+        } else {
+          overLimitSec = Math.max(0, overLimitSec - dt * 2);
+        }
+
+        if (survived >= goalSec) {
           done = true;
           ctx.sound.airhorn();
           ctx.juice.mangaFlash(2, ctx.palette.mint);
           ctx.juice.popWord('SWEET!!', w * 0.5, ctx.h * 0.45, ctx.palette.yellow, 40);
-          ctx.complete(true, Math.round((1 - Math.abs(angle)) * 140));
+          ctx.complete(true, Math.round(Math.max(0, 1 - Math.abs(angle) / p.maxAngle) * 140));
         }
       },
       render(g, w, h, t) {
@@ -96,10 +149,9 @@ export const scoopTower = {
         ctx.h = h;
         ctx.scenes.drawIceCreamParlor(g, w, h, t);
 
-        // Wind gust comic ribbons across sky!
         g.save();
-        g.strokeStyle = 'rgba(29, 233, 233, 0.55)';
-        g.lineWidth = 4;
+        g.strokeStyle = burstTimer > 0 ? 'rgba(255, 46, 136, 0.72)' : 'rgba(29, 233, 233, 0.55)';
+        g.lineWidth = burstTimer > 0 ? 6 : 4;
         g.lineCap = 'round';
         for (let i = 0; i < 4; i++) {
           const wy = h * (0.24 + i * 0.13);
@@ -111,11 +163,11 @@ export const scoopTower = {
         }
         g.restore();
 
-        // Status pill
-        const danger = Math.abs(angle) > 0.58;
+        const danger = Math.abs(angle) > p.maxAngle * 0.58;
+        const leanHint = Math.abs(angle) > 0.22 ? (angle > 0 ? 'SLIDE RIGHT ➔' : '⬅ SLIDE LEFT') : 'SLIDE UNDER THE LEAN!';
         ctx.scenes.drawComicPill(
           g,
-          fallen ? 'MELTDOWN!!' : done ? 'PERFECT CONE!!' : danger ? 'HOLD IT!!' : 'SLIDE TO BALANCE!',
+          fallen ? 'MELTDOWN!!' : done ? 'PERFECT CONE!!' : danger ? `⚠️ ${leanHint}` : leanHint,
           w * 0.5,
           30,
           fallen ? ctx.palette.magenta : done ? ctx.palette.mint : danger ? ctx.palette.tangerine : ctx.palette.yellow,
@@ -124,72 +176,55 @@ export const scoopTower = {
         );
 
         const baseY = h * 0.8;
-        // Banzai the Shiba holding the cone!
         const expr = fallen ? 'shocked' : done ? 'hyped' : danger ? 'panic' : 'smug';
-        ctx.drawPuppet(g, 'shiba', expr, handX, baseY + 12, Math.min(126, w * 0.28), {
-          rot: angle * 0.2,
+        ctx.drawPuppet(g, 'shiba', expr, handX, baseY + 12, Math.min(120, w * 0.26), {
+          rot: angle * 0.18,
           armWave: danger ? t * 18 : 0,
         });
 
-        // Waffle Cone + 7 Wobbling Pastel Scoops + Cherry on Top!
         if (!fallen) {
           g.save();
-          g.translate(handX, baseY - 26);
+          g.translate(handX, baseY - 24);
           g.rotate(angle);
 
-          // Crisp cel-shaded waffle cone
           g.fillStyle = '#E6A14C';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
           g.beginPath();
-          g.moveTo(-26, -54);
-          g.lineTo(26, -54);
+          g.moveTo(-24, -50);
+          g.lineTo(24, -50);
           g.lineTo(0, 8);
           g.closePath();
           g.fill();
           g.stroke();
-          // Waffle crosshatch
-          g.strokeStyle = '#B87224';
-          g.lineWidth = 2.5;
-          g.beginPath();
-          g.moveTo(-16, -42); g.lineTo(12, -26);
-          g.moveTo(16, -42); g.lineTo(-12, -26);
-          g.stroke();
 
-          // 7 stacked illustrated ice-cream scoops swaying progressively!
+          const vs = DS.viewportScale(w, h).s;
           let curX = 0;
-          let curY = -66;
+          let curY = -60;
+          const stepH = Math.min(26, (h * 0.44) / Math.max(5, scoops.length));
           for (let i = 0; i < scoops.length; i++) {
             const sc = scoops[i];
-            curX += Math.sin(angle) * (i * 4.5) + Math.sin(t * 9 + i) * 1.4;
-            const r = 24 - i * 1.1;
+            curX += Math.sin(angle) * (i * 2.8) + Math.sin(t * 9 + i) * 1.1;
+            const r = Math.max(12, (22 - i * 0.85) * Math.min(1.05, vs * 1.15));
             g.save();
             g.translate(curX, curY);
             g.fillStyle = sc.color;
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4;
+            g.lineWidth = 3.8;
             g.beginPath();
             g.arc(0, 0, r, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            // Scalloped melting base rim
             g.fillStyle = sc.shade;
             g.beginPath();
-            g.arc(-r * 0.45, r * 0.55, r * 0.34, 0, Math.PI * 2);
-            g.arc(0, r * 0.62, r * 0.36, 0, Math.PI * 2);
-            g.arc(r * 0.45, r * 0.55, r * 0.34, 0, Math.PI * 2);
-            g.fill();
-            // Glossy cel sheen
-            g.fillStyle = 'rgba(255,255,255,0.6)';
-            g.beginPath();
-            g.ellipse(-r * 0.35, -r * 0.35, r * 0.28, r * 0.16, -0.5, 0, Math.PI * 2);
+            g.arc(-r * 0.42, r * 0.52, r * 0.32, 0, Math.PI * 2);
+            g.arc(0, r * 0.58, r * 0.34, 0, Math.PI * 2);
+            g.arc(r * 0.42, r * 0.52, r * 0.32, 0, Math.PI * 2);
             g.fill();
             g.restore();
-            curY -= r * 1.24;
+            curY -= stepH;
           }
-
-          // Illustrated cherry on top!
-          ctx.drawProp(g, 'cherry', curX, curY - 4, 42, 42, angle * 0.4);
+          ctx.drawProp(g, 'cherry', curX, curY - 2, 38, 38, angle * 0.4);
           g.restore();
         }
       },

@@ -1,12 +1,31 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 27: PLUSHIE CRANE! ("AIM & DROP!") — Two-Step Japanese UFO Catcher
  * Slide the chrome arcade crane directly above the Golden Alfonso Plushie
  * (avoiding stinky rubber boot decoys!), then tap DROP CLAW to hoist it up!
- * At LVL 2+, the prize shelf slides horizontally while you aim!
  */
+const scalingSpec = {
+  id: 'claw-machine',
+  control: 'crane',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      slideSpeedFrac: l >= 2 ? DS.lerpLvl(l, 0.14, 0.56) : 0,
+      tolRef: DS.lerpLvl(l, 68, 36),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec() {
+    return 1.05;
+  },
+};
+
 export const clawMachine = {
   id: 'claw-machine',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     let clawX = ctx.w * 0.24;
     let targetX = clawX;
     let clawY = 76;
@@ -31,6 +50,7 @@ export const clawMachine = {
     }
 
     return {
+      _debugState: () => ({ phase, clawX, plushX, dropBtn: getDropBtn(ctx.w, ctx.h), done, won }),
       onPointerDown(x, y) {
         if (phase !== 'aim' || done) return;
         const btn = getDropBtn(ctx.w, ctx.h);
@@ -60,22 +80,20 @@ export const clawMachine = {
           targetX = Math.max(w * 0.14, Math.min(w * 0.86, targetX));
           clawX += (targetX - clawX) * Math.min(1, dt * 16);
 
-          // At LVL 2+, the prize shelf slides horizontally!
-          if (ctx.difficulty >= 2) {
-            const slideSpeed = 65 + (ctx.difficulty - 1) * 48;
-            plushX += shelfDir * slideSpeed * dt;
+          if (pCfg.slideSpeedFrac > 0) {
+            plushX += shelfDir * (w * pCfg.slideSpeedFrac) * dt;
             if (plushX > w * 0.82) { plushX = w * 0.82; shelfDir = -1; }
             if (plushX < w * 0.18) { plushX = w * 0.18; shelfDir = 1; }
           }
           ctx.progress(25);
         } else if (phase === 'drop') {
-          clawY += 640 * dt;
+          clawY += Math.max(540, h * 1.6) * dt;
           const prizeY = h * 0.68;
           ctx.progress(60);
           if (clawY >= prizeY) {
             clawY = prizeY;
             phase = 'lift';
-            const tol = Math.max(40, 66 - (ctx.difficulty - 1) * 6);
+            const tol = pCfg.tolRef * Math.max(0.75, DS.viewportScale(w, h).s);
             if (Math.abs(clawX - plushX) <= tol) {
               grabbedPlush = true;
               ctx.sound.yank();
@@ -88,7 +106,7 @@ export const clawMachine = {
             }
           }
         } else if (phase === 'lift') {
-          clawY -= 440 * dt;
+          clawY -= Math.max(460, h * 1.45) * dt;
           if (grabbedPlush) plushX = clawX;
           if (clawY <= 110) {
             done = true;

@@ -54,11 +54,13 @@ class GameEngine {
     this.rm.clearTimers(room);
     room.roundIndex += 1;
 
-    // True 5-Level Escalation using chosen Ramp Preset!
+    // True 10-Level Escalation using chosen Ramp Preset!
     const rampCfg = CONFIG.RAMPS[room.ramp] || CONFIG.RAMPS.classic;
     const prevTier = room.speedTier;
+    const isUnlimited = room.mode === 'endless' || room.mode === 'knockout';
+    const capLevel = isUnlimited ? (rampCfg.endlessMaxLevel || CONFIG.SPEED_TIERS.length) : rampCfg.maxLevel;
     const computed = rampCfg.startLevel + Math.floor((room.roundIndex - 1) / rampCfg.roundsPerLevel);
-    const newTier = Math.min(rampCfg.maxLevel, CONFIG.SPEED_TIERS.length, computed);
+    const newTier = Math.min(capLevel, CONFIG.SPEED_TIERS.length, computed);
     room.speedTier = newTier;
     const speedChanged = room.roundIndex > 1 && newTier > prevTier;
 
@@ -68,37 +70,44 @@ class GameEngine {
     const isBoss = isFinalRound || (room.roundIndex > 1 && room.roundIndex % 4 === 0);
 
     const game = pickGame({ recentIds: room.recentGameIds, isBoss });
-    room.recentGameIds = [...room.recentGameIds.slice(-9), game.id];
+    room.recentGameIds = [...room.recentGameIds.slice(-14), game.id];
 
     const tierInfo = CONFIG.SPEED_TIERS[room.speedTier - 1];
     const durationMs = Math.max(
-      isBoss ? 8600 : 2850,
+      isBoss ? 8800 : 2700,
       Math.round(game.baseDurationMs / tierInfo.multiplier)
     );
-    // Pass TRUE Level 1..5 difficulty straight into every micro-game!
     const difficulty = room.speedTier;
+    // Snappy Micro-Blitz live-scene pre-roll (~1.55s at LVL 1 down to ~0.90s at LVL 10)
+    const introMs = isBoss ? Math.max(1250, 1800 - (difficulty - 1) * 55) : (tierInfo.introMs || 1450);
+    const outroMs = CONFIG.MICRO_OUTRO_MS || 1050;
 
     for (const p of room.players) {
       p.roundStatus = p.eliminated ? 'eliminated' : 'playing';
       p.roundProgress = 0;
     }
 
-    room.phase = 'transition';
+    room.phase = 'intro';
     room.currentRound = {
       roundIndex: room.roundIndex,
       game,
       durationMs,
+      introMs,
+      outroMs,
       difficulty,
       isBoss,
+      speedChanged,
+      speedTier: tierInfo,
       seed: Math.floor(Math.random() * 999999),
+      introStartedAt: Date.now(),
       startedAt: 0,
       submissions: new Map(),
     };
 
-    const waitMs = isBoss ? CONFIG.BOSS_INTRO_MS : speedChanged ? CONFIG.SPEEDUP_MS : CONFIG.TRANSITION_MS;
-
+    // Immediately broadcast round_start with live-scene pre-roll window!
+    // Zero flat dark modal cut: client mounts live canvas immediately with 3-2-1 countdown.
     this.rm.broadcast(room, {
-      type: 'round_transition',
+      type: 'round_start',
       room: this.rm.serializeRoom(room),
       roundIndex: room.roundIndex,
       roundLimit: room.roundLimit,
@@ -106,28 +115,23 @@ class GameEngine {
       speedChanged,
       isBoss,
       game,
-      waitMs,
+      introMs,
+      durationMs,
+      outroMs,
+      difficulty,
+      seed: room.currentRound.seed,
     });
 
-    const t = setTimeout(() => this._beginActiveRound(room), waitMs);
-    room.timers.push(t);
+    // Unlock active gameplay & schedule bots right after pre-roll countdown finishes!
+    const playTimer = setTimeout(() => this._beginActiveRound(room), introMs);
+    room.timers.push(playTimer);
   }
 
   _beginActiveRound(room) {
-    if (!room.currentRound) return;
+    if (!room.currentRound || room.phase !== 'intro') return;
     room.phase = 'playing';
     const round = room.currentRound;
     round.startedAt = Date.now();
-
-    this.rm.broadcast(room, {
-      type: 'round_start',
-      room: this.rm.serializeRoom(room),
-      roundIndex: round.roundIndex,
-      game: round.game,
-      durationMs: round.durationMs,
-      difficulty: round.difficulty,
-      seed: round.seed,
-    });
 
     room.cancelBots = scheduleBotActions(
       room,
@@ -136,12 +140,12 @@ class GameEngine {
       (botId, passed, bonus) => this.handleResult(room, botId, passed, bonus)
     );
 
-    const endTimer = setTimeout(() => this._finishRound(room), round.durationMs + 450);
+    const endTimer = setTimeout(() => this._enterOutro(room), round.durationMs + 450);
     room.timers.push(endTimer);
   }
 
   handleProgress(room, playerId, progress) {
-    if (room.phase !== 'playing' || !room.currentRound) return;
+    if ((room.phase !== 'playing' && room.phase !== 'intro') || !room.currentRound) return;
     const p = room.players.find((pl) => pl.id === playerId);
     if (!p || p.eliminated) return;
     const clamped = Math.max(0, Math.min(100, Math.round(Number(progress) || 0)));
@@ -156,14 +160,22 @@ class GameEngine {
   }
 
   handleResult(room, playerId, passed, bonus = 0) {
-    if (room.phase !== 'playing' || !room.currentRound) return;
+    if (!room.currentRound) return;
+    // Allow tiny client-server skew at exact end of intro
+    if (room.phase === 'intro') {
+      const elapsedIntro = Date.now() - room.currentRound.introStartedAt;
+      if (elapsedIntro < room.currentRound.introMs - 250) return;
+    } else if (room.phase !== 'playing') {
+      return;
+    }
+
     const round = room.currentRound;
     if (round.submissions.has(playerId)) return;
 
     const p = room.players.find((pl) => pl.id === playerId);
     if (!p || p.eliminated) return;
 
-    const elapsedMs = Date.now() - round.startedAt;
+    const elapsedMs = round.startedAt ? Math.max(0, Date.now() - round.startedAt) : 0;
     const won = Boolean(passed);
     round.submissions.set(playerId, {
       passed: won,
@@ -189,14 +201,28 @@ class GameEngine {
 
     const active = room.players.filter((pl) => !pl.eliminated);
     if (active.length > 0 && active.every((pl) => round.submissions.has(pl.id))) {
-      this.rm.clearTimers(room);
-      const t = setTimeout(() => this._finishRound(room), 380);
-      room.timers.push(t);
+      this._enterOutro(room);
     }
   }
 
+  _enterOutro(room) {
+    if ((room.phase !== 'playing' && room.phase !== 'intro') || !room.currentRound) return;
+    this.rm.clearTimers(room);
+    room.phase = 'outro';
+    const round = room.currentRound;
+
+    this.rm.broadcast(room, {
+      type: 'round_outro',
+      roundIndex: round.roundIndex,
+      outroMs: round.outroMs,
+    });
+
+    const outroTimer = setTimeout(() => this._finishRound(room), round.outroMs);
+    room.timers.push(outroTimer);
+  }
+
   _finishRound(room) {
-    if (room.phase !== 'playing' || !room.currentRound) return;
+    if (room.phase !== 'outro' || !room.currentRound) return;
     this.rm.clearTimers(room);
     room.phase = 'result';
 

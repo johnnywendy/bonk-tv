@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>BONK TV!! — Channel 88 Family Micro-Game Chaos</title>
+  <title>BONK TV!! v4 — MICRO-BLITZ 60 &amp; MUPPET-CHAOS VARIETY SHOW</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='10' width='56' height='44' rx='12' fill='%23FF5A26' stroke='%2312101A' stroke-width='5'/%3E%3Crect x='12' y='18' width='32' height='28' rx='6' fill='%23FFE033' stroke='%2312101A' stroke-width='3'/%3E%3Ccircle cx='52' cy='24' r='4' fill='%231DE9E9'/%3E%3Ccircle cx='52' cy='38' r='4' fill='%23FF2E88'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,9 +33,9 @@
     <!-- SCREEN 1: TITLE -->
     <main id="screen-title" class="screen active">
       <section class="hero-card">
-        <div class="hero-tag">📺 LATE-NIGHT ANIMAL VARIETY CHAOS • 2–8 PLAYERS</div>
+        <div class="hero-tag">📺 v4 • MICRO-BLITZ 60 • 16 CAST STARS • LVL 1–10 KAIZO • 2–8 PLAYERS</div>
         <h1 class="hero-logo">BONK TV!!</h1>
-        <p class="hero-sub">12 unhinged animal stars. 28 illustrated micro-games &amp; bosses across 5 party modes that ramp from Chill to MAX BONK!!</p>
+        <p class="hero-sub">95 illustrated games across 7 party modes! 60 BONK BLITZ micro-games &amp; bosses (LVL 1–10), 25 kid-friendly Super BONK Party brawls, and 10 Late Night bluffing &amp; sabotage trivia shows!</p>
 
         <!-- Interactive Bouncing Cast Parade -->
         <div id="title-cast-parade" class="cast-parade"></div>
@@ -44,9 +44,13 @@
         <!-- Player Name + Quick Join -->
         <div class="title-controls">
           <div class="name-row">
-            <label for="input-name">YOUR STAGE NAME</label>
+            <label for="input-name">STAGE NAME</label>
             <input id="input-name" type="text" maxlength="14" placeholder="e.g. Captain Bonk" autocomplete="off" />
+            <button id="btn-title-random-name" class="btn btn-small btn-yellow" type="button" title="Random BONK Stage Name">🎲 RANDOM</button>
           </div>
+
+          <!-- Pre-Join Room Peek Card (appears automatically when typing 4-char code or opening /?join=CODE) -->
+          <div id="room-peek-card" class="room-peek-card hidden"></div>
 
           <div class="cta-grid">
             <button id="btn-host-play" class="btn btn-primary btn-big">
@@ -62,7 +66,7 @@
           <div class="join-row">
             <input id="input-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
             <button id="btn-join" class="btn btn-yellow">JOIN SHOW!</button>
-            <button id="btn-arcade" class="btn btn-magenta">🕹️ ARCADE (28)</button>
+            <button id="btn-arcade" class="btn btn-magenta">🕹️ ARCADE (95)</button>
             <button id="btn-modes-guide" class="btn btn-dark">📖 MODES</button>
           </div>
           <div id="title-error" class="error-banner hidden"></div>
@@ -70,45 +74,87 @@
       </section>
     </main>
 
-    <!-- SCREEN 2: LOBBY -->
+    <!-- SCREEN 2: GREEN ROOM / WAITING ROOM -->
     <main id="screen-lobby" class="screen">
       <div class="lobby-grid">
         <section class="comic-panel lobby-left">
+          <!-- Channel Banner + TV Status -->
           <div class="code-banner">
-            <div>
+            <div style="min-width:0">
               <div class="mini-label">CHANNEL CODE</div>
               <div id="lobby-code" class="giant-code">----</div>
-              <div id="lobby-tv-tag" class="tv-badge hidden">📺 BIG-SCREEN TV HOST MODE</div>
+              <div class="lobby-badges-row">
+                <div id="lobby-tv-tag" class="tv-badge hidden">📺 BIG-SCREEN TV HOST</div>
+                <div id="lobby-tv-connected" class="tv-connected-badge hidden">📺 TV SCREEN CONNECTED</div>
+              </div>
             </div>
             <div id="lobby-qr" class="qr-box"></div>
           </div>
+
           <div class="share-row">
-            <button id="btn-copy-link" class="btn btn-small btn-cyan">📋 COPY JOIN LINK</button>
-            <button id="btn-lobby-guide" class="btn btn-small btn-yellow">📖 ALL MODE RULES</button>
+            <button id="btn-copy-link" class="btn btn-small btn-cyan">📋 COPY LINK</button>
+            <button id="btn-lobby-guide" class="btn btn-small btn-yellow">📖 MODES</button>
             <button id="btn-leave" class="btn btn-small btn-dark">🚪 LEAVE</button>
           </div>
 
-          <div class="section-head">PARTY MODE (5 MODES)</div>
-          <div id="mode-selector" class="mode-grid"></div>
+          <!-- FRONT-AND-CENTER 8-SEAT STUDIO WAITING STAGE (ABOVE THE FOLD!) -->
+          <div class="waiting-head-row">
+            <div class="section-head">🛋️ GREEN ROOM WAITING STAGE (<span id="lobby-count">0</span>/8)</div>
+            <span id="lobby-ready-count" class="ready-counter-pill">0/0 READY</span>
+          </div>
+          <div id="lobby-players" class="waiting-stage-grid"></div>
+
+          <!-- Always-Accessible Live Stage Name Editor + Guest Ready Toggle -->
+          <div id="lobby-name-editor" class="lobby-name-editor">
+            <input id="lobby-name-input" type="text" maxlength="14" placeholder="Your Stage Name" autocomplete="off" />
+            <button id="btn-lobby-save-name" class="btn btn-small btn-cyan" type="button">SAVE</button>
+            <button id="btn-lobby-random-name" class="btn btn-small btn-yellow" type="button">🎲 RANDOM</button>
+            <button id="btn-ready-toggle" class="btn btn-small btn-dark hidden" type="button">⬜ READY UP</button>
+          </div>
+
+          <!-- Green Room Sticker & Bark Bar -->
+          <div class="lobby-sticker-bar">
+            <span class="sticker-label">BARK:</span>
+            <button class="sticker-btn" data-sticker="BONK!! 💥">💥 BONK</button>
+            <button class="sticker-btn" data-sticker="READY!! 🎬">🎬 READY</button>
+            <button class="sticker-btn" data-sticker="HYPED!! 🔥">🔥 HYPED</button>
+            <button class="sticker-btn" data-sticker="SCREW U 🔩">🔩 SCREW</button>
+            <button class="sticker-btn" id="btn-lobby-my-sticker" data-sticker="LIVE!! 📺">📺 MINE</button>
+          </div>
+
+          <div id="lobby-notice" class="notice-banner hidden"></div>
+          <div id="lobby-error" class="error-banner hidden"></div>
+
+          <!-- Mode Selector (Grouped: Super BONK Party / Late Night BONK / 5 Micro-Game Modes) -->
+          <div class="section-head">CHOOSE SHOW FORMAT (7 MODES)</div>
+          <div id="mode-selector" class="mode-groups-wrap"></div>
           <div id="mode-detail-box" class="mode-detail-box"></div>
 
-          <div class="section-head">SPEED &amp; DIFFICULTY RAMP</div>
-          <div id="ramp-selector" class="ramp-grid"></div>
+          <!-- Micro-Game Ramp Selector OR Party Preset Selector -->
+          <div id="ramp-section">
+            <div class="section-head">SPEED &amp; DIFFICULTY RAMP</div>
+            <div id="ramp-selector" class="ramp-grid"></div>
+          </div>
+          <div id="party-preset-section" class="hidden">
+            <div class="section-head" id="party-preset-head">EPISODE LENGTH</div>
+            <div id="party-preset-selector" class="ramp-grid"></div>
+          </div>
 
-          <div class="section-head">GREEN ROOM (<span id="lobby-count">0</span>/8)</div>
-          <div id="lobby-players" class="player-roster"></div>
-
+          <!-- Sticky Host Launch Bar -->
           <div id="host-controls" class="host-actions">
             <button id="btn-add-bot" class="btn btn-small btn-dark">+ ADD BOT</button>
             <button id="btn-fill-bots" class="btn btn-small btn-yellow">⚡ FILL TO 8</button>
             <button id="btn-start-show" class="btn btn-primary btn-launch">🎬 GO LIVE!!</button>
           </div>
-          <div id="guest-wait" class="guest-wait hidden">Waiting for Studio Director to yell ACTION! 🎬</div>
-          <div id="lobby-error" class="error-banner hidden"></div>
+          <div id="guest-wait" class="guest-wait hidden">Tap READY UP &amp; pick your star while the Studio Director sets up the show! 🎬</div>
         </section>
 
         <section id="cast-picker-panel" class="comic-panel lobby-right">
-          <div class="section-head">PICK YOUR ANIMAL STAR (12 CAST)</div>
+          <div class="waiting-head-row">
+            <div class="section-head">PICK YOUR UNIQUE STAR (16 CAST)</div>
+            <span class="cast-legend-pill">NO DUPLICATES!</span>
+          </div>
+          <div id="cast-banter-toast" class="cast-banter-toast">Tap an open star (or steal one from a Bot!) 🎙️</div>
           <div id="cast-grid" class="cast-grid"></div>
         </section>
       </div>
@@ -128,16 +174,23 @@
         </div>
         <div class="hud-right">
           <span id="hud-score" class="hud-chip chip-mint">★ 0</span>
+          <button id="btn-skip-intro" class="btn btn-small btn-yellow hidden">⏭️ SKIP</button>
           <button id="btn-practice-exit" class="btn btn-small btn-dark hidden">◀ ARCADE</button>
         </div>
       </div>
 
-      <!-- Playable Canvas Viewport (Players & Practice) -->
+      <!-- Playable Canvas Viewport (Micro-Games + Super BONK Party + Late Night Backdrops) -->
       <div id="stage-frame" class="stage-frame">
         <canvas id="game-canvas"></canvas>
         <div id="prompt-banner" class="prompt-banner">SHAVE IT!!</div>
 
-        <!-- Big-Screen TV Host Live Monitor (replaces playable canvas when isTvHost) -->
+        <!-- Super BONK Party Zero-Typing Tactile Controls Overlay -->
+        <div id="party-controls-layer" class="party-controls-layer hidden"></div>
+
+        <!-- Late Night BONK Broadcast Theater & Secret Device Input Layer -->
+        <div id="latenight-layer" class="latenight-layer hidden"></div>
+
+        <!-- Big-Screen TV Host Live Monitor (used during Micro-Games when isTvHost) -->
         <div id="tv-monitor" class="tv-monitor hidden">
           <div class="tv-mon-head">
             <span class="tv-live-tag">● LIVE STUDIO FEED</span>
@@ -147,7 +200,7 @@
           <div id="tv-player-cards" class="tv-player-cards"></div>
         </div>
 
-        <!-- Between-Round Transition & Result Overlay -->
+        <!-- Between-Round Results / Standings / Bonus Stars Overlay -->
         <div id="stage-overlay" class="stage-overlay hidden">
           <div id="overlay-card" class="overlay-card">
             <div id="overlay-kicker" class="overlay-kicker">UP NEXT ON CH 88</div>
@@ -165,9 +218,9 @@
         <div id="sticker-bar" class="sticker-bar">
           <span class="sticker-label">STICKERS:</span>
           <button class="sticker-btn" data-sticker="BONK!! 💥">💥 BONK!</button>
-          <button class="sticker-btn" data-sticker="SLAY!! ⭐">⭐ SLAY!</button>
-          <button class="sticker-btn" data-sticker="SUS... 🔍">🔍 SUS</button>
-          <button class="sticker-btn" data-sticker="CHAOS!! 🔥">🔥 CHAOS</button>
+          <button class="sticker-btn" data-sticker="FOOLED 'EM!! 🎭">🎭 FOOLED!</button>
+          <button class="sticker-btn" data-sticker="SCREWED!! 🔩">🔩 SCREW!</button>
+          <button class="sticker-btn" data-sticker="PLOT TWIST!! ⚡">⚡ TWIST!</button>
           <button class="sticker-btn" id="btn-my-sticker" data-sticker="LIVE!! 📺">📺 MINE</button>
         </div>
       </div>
@@ -179,42 +232,58 @@
         <div class="hero-tag">🎉 THAT’S A WRAP ON CHANNEL 88!!</div>
         <h2 id="gameover-headline" class="gameover-title">STUDIO CHAMPIONS!</h2>
         <div id="podium-row" class="podium-row"></div>
-        <div class="section-head">FAMILY COMEDY AWARDS</div>
+        <div class="section-head">CHANNEL 88 COMEDY AWARDS</div>
         <div id="awards-grid" class="awards-grid"></div>
         <div id="full-standings" class="full-standings"></div>
         <div class="gameover-actions">
           <button id="btn-play-again" class="btn btn-primary">🎬 RUN IT BACK!</button>
           <button id="btn-back-lobby" class="btn btn-yellow">🛋️ GREEN ROOM</button>
+          <button id="btn-back-arcade-over" class="btn btn-magenta hidden">🕹️ BACK TO ARCADE</button>
           <button id="btn-go-title" class="btn btn-dark">📺 TITLE</button>
         </div>
       </section>
     </main>
 
-    <!-- SCREEN 5: SOLO PRACTICE ARCADE -->
+    <!-- SCREEN 5: SOLO PRACTICE ARCADE (ALL 95 GAMES!) -->
     <main id="screen-arcade" class="screen">
       <section class="comic-panel arcade-card">
         <div class="arcade-top">
           <div>
-            <div class="hero-tag">🕹️ SOLO PRACTICE ARCADE</div>
-            <h2 class="arcade-title">ALL 28 ILLUSTRATED SEGMENTS</h2>
+            <div class="hero-tag">🕹️ SOLO PRACTICE ARCADE • LVL 1–10 MASTERY LAB!</div>
+            <h2 id="arcade-heading" class="arcade-title">ALL 95 CHANNEL 88 GAMES</h2>
           </div>
           <button id="btn-arcade-back" class="btn btn-small btn-dark">◀ TITLE</button>
         </div>
-        <div class="arcade-toolbar">
+
+        <!-- Top-Level 3-Tab Arcade Switcher -->
+        <div class="arcade-tabs">
+          <button class="arcade-tab active" data-tab="micro">⚡ MICRO-BLITZ (60)</button>
+          <button class="arcade-tab" data-tab="bonkparty">🎲 SUPER BONK PARTY (25)</button>
+          <button class="arcade-tab" data-tab="latenight">🎙️ LATE NIGHT BONK (10)</button>
+        </div>
+
+        <div id="arcade-micro-toolbar" class="arcade-toolbar">
           <div class="arcade-filters">
-            <button class="filter-pill active" data-filter="all">ALL (28)</button>
-            <button class="filter-pill" data-filter="standard">MICRO-GAMES (24)</button>
-            <button class="filter-pill" data-filter="boss">BOSSES (4)</button>
+            <button class="filter-pill active" data-filter="all">ALL (60)</button>
+            <button class="filter-pill" data-filter="standard">MICRO-BLITZ (52)</button>
+            <button class="filter-pill" data-filter="boss">BOSSES (8)</button>
           </div>
           <div class="lvl-picker" id="arcade-lvl-picker">
             <span class="lvl-label">DIFFICULTY:</span>
-            <button class="lvl-pill active" data-lvl="1">LVL 1</button>
-            <button class="lvl-pill" data-lvl="2">LVL 2</button>
-            <button class="lvl-pill" data-lvl="3">LVL 3</button>
-            <button class="lvl-pill" data-lvl="4">LVL 4</button>
-            <button class="lvl-pill" data-lvl="5">LVL 5 🔥</button>
+            <button class="lvl-pill band-party active" data-lvl="1">LVL 1</button>
+            <button class="lvl-pill band-party" data-lvl="2">2</button>
+            <button class="lvl-pill band-party" data-lvl="3">3</button>
+            <button class="lvl-pill band-party" data-lvl="4">4</button>
+            <button class="lvl-pill band-party" data-lvl="5">5</button>
+            <button class="lvl-pill band-arcade" data-lvl="6">6 ⚡</button>
+            <button class="lvl-pill band-arcade" data-lvl="7">7</button>
+            <button class="lvl-pill band-arcade" data-lvl="8">8 🔥</button>
+            <button class="lvl-pill band-kaizo" data-lvl="9">9 ☠️</button>
+            <button class="lvl-pill band-kaizo" data-lvl="10">10 💀</button>
           </div>
         </div>
+        <div id="arcade-party-note" class="arcade-party-note hidden"></div>
+
         <div id="arcade-grid" class="arcade-grid"></div>
       </section>
     </main>
@@ -226,13 +295,27 @@
       <div class="modes-modal-head">
         <div>
           <div class="hero-tag">📖 CHANNEL 88 SHOW GUIDE</div>
-          <h2 class="arcade-title">PARTY MODES &amp; DIFFICULTY SCALING</h2>
+          <h2 class="arcade-title">ALL 7 PARTY MODES &amp; SPEED SCALING</h2>
         </div>
         <button id="btn-close-modes" class="btn btn-small btn-magenta">✕ CLOSE</button>
       </div>
       <div id="modes-guide-list" class="modes-guide-list"></div>
-      <div class="section-head" style="margin-top:10px">HOW SPEED &amp; DIFFICULTY ESCALATES (LVL 1 ➔ LVL 5)</div>
+      <div class="section-head" style="margin-top:10px">MICRO-BLITZ 10-LEVEL MASTERY CURVE (LVL 1 ➔ LVL 10 💀)</div>
       <div id="tiers-guide-list" class="tiers-guide-list"></div>
+    </div>
+  </div>
+
+  <!-- CUSTOM PARTY PLAYLIST PICKER MODAL -->
+  <div id="custom-games-modal" class="modes-modal hidden" role="dialog" aria-modal="true">
+    <div class="comic-panel modes-modal-card">
+      <div class="modes-modal-head">
+        <div>
+          <div class="hero-tag">🎛️ CUSTOM PLAYLIST BUILDER</div>
+          <h2 id="custom-modal-title" class="arcade-title">PICK YOUR GAMES</h2>
+        </div>
+        <button id="btn-close-custom" class="btn btn-small btn-magenta">✕ DONE</button>
+      </div>
+      <div id="custom-games-grid" class="arcade-grid" style="max-height:56dvh"></div>
     </div>
   </div>
 

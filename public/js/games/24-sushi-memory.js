@@ -1,18 +1,39 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 24: BENTO MEMORY! ("COPY ORDER!") — Simon-Says Brain Pattern
- * Mochi flashes a musical sushi order (3 items at LVL 1 -> 5 items at LVL 4-5).
+ * Mochi flashes a musical sushi order (3 items at LVL 1 -> 6 items at LVL 9-10).
  * Watch closely, then tap the matching illustrated bento tiles in exact order!
  */
+const scalingSpec = {
+  id: 'sushi-memory',
+  control: 'memory',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      seqLen: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
+      stepDur: DS.lerpLvl(l, 0.54, 0.23),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.2 + p.seqLen * (p.stepDur + 0.18);
+  },
+};
+
 export const sushiMemory = {
   id: 'sushi-memory',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     const items = [
       { id: 'salmon', prop: 'giantSushi', label: 'SALMON', color: '#FF6B3D' },
       { id: 'shrimp', prop: 'shrimp', label: 'SHRIMP', color: '#FFE033' },
       { id: 'rice', prop: 'onigiri', label: 'ONIGIRI', color: '#1DE9E9' },
       { id: 'tea', prop: 'teaCup', label: 'MATCHA', color: '#2EE89E' },
     ];
-    const seqLen = ctx.difficulty >= 4 ? 5 : ctx.difficulty >= 2 ? 4 : 3;
+    const seqLen = pCfg.seqLen;
     const seq = [];
     let s = ctx.seed || 77;
     for (let i = 0; i < seqLen; i++) {
@@ -22,8 +43,8 @@ export const sushiMemory = {
 
     let phase = 'show'; // show | input | done
     let showIdx = 0;
-    const stepDur = Math.max(0.34, 0.56 - (ctx.difficulty - 1) * 0.05);
-    let showTimer = 0.25;
+    const stepDur = pCfg.stepDur;
+    let showTimer = 0.20;
     let litIdx = -1;
     let inputIdx = 0;
     let done = false;
@@ -78,6 +99,7 @@ export const sushiMemory = {
     }
 
     return {
+      _debugState: () => ({ phase, seq, inputIdx, tiles: getTileRects(ctx.w, ctx.h), done, won }),
       onPointerDown(x, y) {
         if (phase !== 'input' || done) return;
         for (const r of getTileRects(ctx.w, ctx.h)) {

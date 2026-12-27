@@ -1,11 +1,34 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 14: NOODLE TUG-O-WAR! ("SLURP WAR!")
  * Capybara Mochi vs Greedy Pigeon Pidge over one legendary 10-foot golden ramen noodle!
- * Mash LEFT & RIGHT alternating buttons (or tap rapidly) to slurp the narutomaki knot home!
+ * Mash LEFT & RIGHT alternating buttons to slurp the narutomaki knot home!
  */
+const scalingSpec = {
+  id: 'noodle-tug',
+  control: 'tug-mash',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      rivalPull: DS.lerpLvl(l, 0.12, 0.34),
+      altBonus: DS.lerpLvl(l, 0.095, 0.068),
+      sameBonus: DS.lerpLvl(l, 0.045, 0.018),
+      surgeAmp: l >= 8 ? 0.10 : 0,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.42 / Math.max(0.15, p.altBonus * 7 - p.rivalPull);
+  },
+};
+
 export const noodleTug = {
   id: 'noodle-tug',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     let tug = 0.5; // 0 = Mochi wins (left), 1 = Pidge wins (right)
     let nextSide = 'left';
     let done = false;
@@ -16,7 +39,7 @@ export const noodleTug = {
 
     function pull(side) {
       if (done) return;
-      const bonus = side === nextSide ? 0.088 : 0.042;
+      const bonus = side === nextSide ? pCfg.altBonus : pCfg.sameBonus;
       nextSide = side === 'left' ? 'right' : 'left';
       tug = Math.max(0, tug - bonus);
       slurpCount++;
@@ -38,6 +61,7 @@ export const noodleTug = {
     }
 
     return {
+      _debugState: () => ({ tug, nextSide, done, won }),
       onPointerDown(x) {
         pull(x < ctx.w * 0.5 ? 'left' : 'right');
       },
@@ -46,12 +70,11 @@ export const noodleTug = {
         else if (code === 'ArrowRight' || code === 'KeyD') pull('right');
         else if (code === 'Space') pull(nextSide);
       },
-      update(dt) {
+      update(dt, t) {
         mochiSpring.step(dt);
         pidgeSpring.step(dt);
         if (done) return;
-        // Greedy Pidge pulls back steadily!
-        const rivalPull = 0.09 + ctx.difficulty * 0.048; // LVL 1: chill -> LVL 5: turbo tug!
+        const rivalPull = pCfg.rivalPull + (pCfg.surgeAmp > 0 ? Math.max(0, Math.sin(t * 5.5)) * pCfg.surgeAmp : 0);
         tug = Math.min(0.95, tug + rivalPull * dt);
         ctx.progress(Math.max(0, Math.round((1 - tug) * 100)));
         if (tug >= 0.92) {

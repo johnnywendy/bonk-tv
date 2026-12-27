@@ -1,11 +1,34 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 10: HAT TRICK! ("FIND BUNNY!")
  * Houdini the Raccoon lifts the real hat to reveal twitching bunny ears,
  * rapidly shuffles all 3 magician top hats, then lets you tap the winner!
  */
+const scalingSpec = {
+  id: 'raccoon-magic',
+  control: 'track',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      revealSec: DS.lerpLvl(l, 0.95, 0.44),
+      totalSwaps: DS.stepLvl(l, [3, 4, 5, 6, 7, 7, 8, 8, 9, 10]),
+      swapDur: DS.lerpLvl(l, 0.40, 0.14),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.revealSec + p.totalSwaps * p.swapDur + 0.25;
+  },
+};
+
 export const raccoonMagic = {
   id: 'raccoon-magic',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     const hats = [0, 1, 2].map((i) => ({
       id: i,
       slot: i,
@@ -16,8 +39,8 @@ export const raccoonMagic = {
     }));
 
     let phase = 'reveal'; // reveal | shuffle | pick | result
-    let timer = Math.max(0.55, 1.0 - (ctx.difficulty - 1) * 0.1);
-    const totalSwaps = 2 + ctx.difficulty * 1.4 | 0; // LVL 1: 3 -> LVL 5: 9!
+    let timer = pCfg.revealSec;
+    const totalSwaps = pCfg.totalSwaps;
     let swapsLeft = totalSwaps;
     let activeSwap = null; // { a, b, t, dur }
     let pickedHat = null;
@@ -37,8 +60,8 @@ export const raccoonMagic = {
         return;
       }
       swapsLeft--;
-      const i = Math.floor(Math.random() * 3);
-      let j = Math.floor(Math.random() * 2);
+      const i = Math.floor(rng() * 3);
+      let j = Math.floor(rng() * 2);
       if (j >= i) j++;
       activeSwap = {
         a: hats[i],
@@ -46,7 +69,7 @@ export const raccoonMagic = {
         slotA: hats[i].slot,
         slotB: hats[j].slot,
         t: 0,
-        dur: Math.max(0.16, 0.44 - (ctx.difficulty - 1) * 0.065),
+        dur: pCfg.swapDur,
       };
       ctx.sound.scratch();
     }
@@ -83,6 +106,7 @@ export const raccoonMagic = {
     }
 
     return {
+      _debugState: () => ({ phase, hats, done, won }),
       onPointerDown(x, y) {
         if (phase !== 'pick' || done) return;
         for (const h of hats) {
@@ -138,7 +162,7 @@ export const raccoonMagic = {
             activeSwap.a.y = baseY;
             activeSwap.b.y = baseY;
             activeSwap = null;
-            ctx.progress(Math.min(70, (1 - swapsLeft / (4 + ctx.difficulty)) * 70));
+            ctx.progress(Math.min(70, (1 - swapsLeft / Math.max(1, totalSwaps)) * 70));
             startNextSwap();
           }
         } else {

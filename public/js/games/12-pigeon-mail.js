@@ -1,33 +1,74 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 12: AIR MAIL FLING! ("FLING MAIL!")
- * Tap or flick upward to rocket wax-sealed envelopes straight into swooping Pigeon Pidge's courier ring!
+ * Aim and fling wax-sealed envelopes into swooping Pigeon Pidge's courier ring!
+ * Rebalanced v4: Reload cadence + in-flight cap (2 at LVL 1-6, 1 at LVL 7-10),
+ * zero homing by LVL 5+, tight viewport-scaled hitbox, figure-8 flight & storm clouds at LVL 8-10!
  */
+const scalingSpec = {
+  id: 'pigeon-mail',
+  control: 'flick',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [2, 2, 3, 3, 4, 4, 4, 4, 4, 4]),
+      maxInFlight: l >= 5 ? 1 : 2,
+      reloadSec: DS.lerpLvl(l, 0.28, 0.18),
+      missPenaltySec: l >= 4 ? DS.lerpLvl(l, 0.25, 0.38) : 0,
+      hitRadiusRef: DS.lerpLvl(l, 66, 48),
+      homingRangeRef: l <= 2 ? 52 : l <= 3 ? 20 : 0,
+      pidgeSpeedFrac: DS.lerpLvl(l, 0.28, 0.54), // fraction of canvas width/sec
+      figureEight: l >= 6,
+      cloudCount: l >= 8 ? 1 : 0,
+      cloudSpeedFrac: DS.lerpLvl(l, 0.22, 0.42),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return p.goal * 0.42;
+  },
+};
+
 export const pigeonMail = {
   id: 'pigeon-mail',
+  scalingSpec,
   create(ctx) {
-    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
+    const p = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+
     let delivered = 0;
     let pidgeX = ctx.w * 0.5;
-    let pidgeDir = 1;
+    let pidgeY = ctx.h * 0.28;
+    let pidgeDir = rng() > 0.5 ? 1 : -1;
     let pidgeRoll = 0;
     let done = false;
-    let lastFireAt = 0;
+    let reloadLeft = 0;
     let stackRecoil = 0;
     const mailShots = [];
     const pidgeSpring = ctx.spring(1, 300, 12);
 
+    const clouds = Array.from({ length: p.cloudCount }, (_, i) => ({
+      x: ctx.w * (i === 0 ? 0.32 : 0.72),
+      y: ctx.h * (0.50 + i * 0.08),
+      dir: i % 2 === 0 ? 1 : -1,
+      speedFrac: 0.26 + i * 0.08,
+    }));
+
     function fireEnvelope(aimX, aimY) {
       if (done) return;
-      const now = performance.now();
-      if (now - lastFireAt < 140) return;
-      lastFireAt = now;
+      if (reloadLeft > 0 || mailShots.length >= p.maxInFlight) return;
+      reloadLeft = p.reloadSec;
       stackRecoil = 1;
       const sx = ctx.w * 0.5;
-      const sy = ctx.h * 0.82;
-      const dx = (aimX ?? sx) - sx;
-      const dy = Math.min(-140, (aimY ?? ctx.h * 0.3) - sy);
+      const sy = ctx.h * 0.84;
+      const tx = aimX ?? sx;
+      const ty = Math.min(ctx.h * 0.42, aimY ?? ctx.h * 0.28);
+      const dx = tx - sx;
+      const dy = Math.min(-120, ty - sy);
       const mag = Math.max(1, Math.hypot(dx, dy));
-      const speed = 780;
+      const speed = Math.max(680, ctx.h * 2.35);
       mailShots.push({
         x: sx,
         y: sy,
@@ -46,72 +87,109 @@ export const pigeonMail = {
     }
 
     return {
+      _debugState: () => ({
+        pidgeX,
+        pidgeY,
+        pidgeVx: pidgeDir * (ctx.w * p.pidgeSpeedFrac),
+        shotSpeed: Math.max(680, ctx.h * 2.35),
+        delivered,
+        goal: p.goal,
+        mailCount: mailShots.length,
+        clouds,
+        done,
+      }),
       onPointerDown(x, y) {
-        // Instant zero-latency launch toward tap/aim point!
-        fireEnvelope(x, Math.min(y, ctx.h * 0.32));
+        fireEnvelope(x, y);
       },
       onPointerMove(x, y, _dx, dy, down) {
-        if (down && dy < -18) {
-          fireEnvelope(x, ctx.h * 0.3);
+        if (down && dy < -20) {
+          fireEnvelope(x, Math.min(y, ctx.h * 0.30));
         }
       },
       onKeyDown(code) {
         if (code === 'Space' || code === 'Enter' || code === 'ArrowUp') {
-          fireEnvelope(ctx.w * 0.5, ctx.h * 0.3);
+          fireEnvelope(ctx.w * 0.5, ctx.h * 0.28);
         }
       },
       update(dt, t, w, h) {
         pidgeSpring.step(dt);
         if (pidgeRoll > 0) pidgeRoll = Math.max(0, pidgeRoll - dt * 3.5);
         if (stackRecoil > 0) stackRecoil = Math.max(0, stackRecoil - dt * 5);
+        if (reloadLeft > 0) reloadLeft = Math.max(0, reloadLeft - dt);
         if (done) return;
 
-        const speed = 195 + ctx.difficulty * 55;
-        pidgeX += pidgeDir * speed * dt;
-        const margin = Math.min(95, w * 0.18);
+        const vs = DS.viewportScale(w, h).s;
+        const speedBoost = p.figureEight ? 1 + 0.25 * Math.sin(t * 4.5) : 1;
+        pidgeX += pidgeDir * (w * p.pidgeSpeedFrac) * speedBoost * dt;
+        const margin = Math.min(95, w * 0.16);
         if (pidgeX > w - margin) { pidgeX = w - margin; pidgeDir = -1; }
         if (pidgeX < margin) { pidgeX = margin; pidgeDir = 1; }
 
-        const pidgeY = h * 0.3 + Math.sin(t * 5) * 16;
+        pidgeY = h * 0.28 + Math.sin(t * (p.figureEight ? 6.4 : 4.2)) * (h * (p.figureEight ? 0.065 : 0.03));
+
+        // Update patrolling storm clouds at LVL 8-10!
+        for (const c of clouds) {
+          c.x += c.dir * w * c.speedFrac * dt;
+          if (c.x > w * 0.82) { c.x = w * 0.82; c.dir = -1; }
+          if (c.x < w * 0.18) { c.x = w * 0.18; c.dir = 1; }
+        }
+
+        const hitR = p.hitRadiusRef * Math.max(0.75, vs);
+        const homeR = p.homingRangeRef * Math.max(0.75, vs);
 
         for (let i = mailShots.length - 1; i >= 0; i--) {
           const m = mailShots[i];
-          // Gentle magnetic homing when close to Pidge's ring for juicy feel!
           const dist = Math.hypot(m.x - pidgeX, m.y - pidgeY);
-          if (dist < 150) {
-            m.vx += (pidgeX - m.x) * 4.5 * dt;
-            m.vy += (pidgeY - m.y) * 4.5 * dt;
+          if (homeR > 0 && dist < homeR) {
+            m.vx += (pidgeX - m.x) * 3.2 * dt;
+            m.vy += (pidgeY - m.y) * 3.2 * dt;
           }
           m.x += m.vx * dt;
           m.y += m.vy * dt;
           m.rot += 5 * dt;
 
-          if (dist < 88) {
+          // Check storm cloud intercept!
+          let blocked = false;
+          for (const c of clouds) {
+            if (Math.hypot(m.x - c.x, m.y - c.y) < 38 * Math.max(0.75, vs)) {
+              mailShots.splice(i, 1);
+              blocked = true;
+              ctx.sound.bonk();
+              ctx.juice.popWord('BLOCKED!!', c.x, c.y - 24, ctx.palette.magenta, 22);
+              break;
+            }
+          }
+          if (blocked) continue;
+
+          if (dist < hitR) {
             mailShots.splice(i, 1);
             delivered++;
             pidgeRoll = 1;
             pidgeSpring.impulse(9);
             ctx.sound.combo(delivered * 2);
             ctx.sound.bark('pigeon', true);
-            ctx.juice.hitstop(0.04);
+            ctx.juice.hitstop(0.035);
             ctx.juice.punch(0, -10, 0.06, 9);
             ctx.juice.burst(pidgeX, pidgeY, {
-              count: 16,
+              count: 14,
               shape: 'star',
               colors: [ctx.palette.cyan, ctx.palette.yellow, ctx.palette.cream],
-              speed: 280,
-              size: 12,
+              speed: 260,
+              size: 11,
             });
-            ctx.juice.popWord(delivered === 3 ? 'EXPRESS!!' : 'COO-GOT IT!', pidgeX, pidgeY - 40, ctx.palette.cyan, 28);
-            ctx.progress((delivered / goal) * 100);
-            if (delivered >= goal) {
+            ctx.juice.popWord(delivered === p.goal ? 'EXPRESS!!' : 'COO-GOT IT!', pidgeX, pidgeY - 36, ctx.palette.cyan, 26);
+            ctx.progress((delivered / p.goal) * 100);
+            if (delivered >= p.goal) {
               done = true;
               ctx.sound.airhorn();
               ctx.juice.mangaFlash(3, ctx.palette.cyan);
               ctx.complete(true, 140);
             }
-          } else if (m.y < -80 || m.x < -80 || m.x > w + 80) {
+          } else if (m.y < -60 || m.x < -60 || m.x > w + 60) {
             mailShots.splice(i, 1);
+            if (p.missPenaltySec > 0) {
+              reloadLeft = Math.max(reloadLeft, p.missPenaltySec);
+            }
           }
         }
       },
@@ -119,10 +197,12 @@ export const pigeonMail = {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawNeonRooftop(g, w, h, t);
+        const vs = DS.viewportScale(w, h).s;
+        const hitR = p.hitRadiusRef * Math.max(0.75, vs);
 
         ctx.scenes.drawComicPill(
           g,
-          done ? 'ALL MAIL DELIVERED!!' : `DELIVERIES: ${delivered} / ${goal}`,
+          done ? 'ALL MAIL DELIVERED!!' : `DELIVERIES: ${delivered} / ${p.goal}`,
           w * 0.5,
           30,
           done ? ctx.palette.mint : ctx.palette.yellow,
@@ -130,33 +210,47 @@ export const pigeonMail = {
           15
         );
 
-        const pidgeY = h * 0.3 + Math.sin(t * 5) * 16;
-        const ps = pidgeSpring.v;
+        // Storm cloud blockers at LVL 8-10
+        for (const c of clouds) {
+          g.save();
+          g.translate(c.x, c.y);
+          g.fillStyle = '#334155';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          g.beginPath();
+          g.arc(-20, 4, 20, 0, Math.PI * 2);
+          g.arc(0, -6, 26, 0, Math.PI * 2);
+          g.arc(22, 4, 18, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, '⚡', 0, 4, 22, ctx.palette.yellow);
+          g.restore();
+        }
 
-        // Animated comic flapping wings behind Pidge
+        const ps = pidgeSpring.v;
         g.save();
         g.translate(pidgeX, pidgeY);
-        const flap = Math.sin(t * 28) * 28;
+        const flap = Math.sin(t * 28) * 26;
         g.fillStyle = '#B8C5D6';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4.5;
         g.beginPath();
-        g.moveTo(-24, 0);
-        g.quadraticCurveTo(-74, -26 + flap, -88, 6 + flap);
-        g.quadraticCurveTo(-56, 22, -24, 14);
+        g.moveTo(-22, 0);
+        g.quadraticCurveTo(-68, -24 + flap, -80, 6 + flap);
+        g.quadraticCurveTo(-50, 20, -22, 12);
         g.closePath();
         g.fill();
         g.stroke();
         g.beginPath();
-        g.moveTo(24, 0);
-        g.quadraticCurveTo(74, -26 + flap, 88, 6 + flap);
-        g.quadraticCurveTo(56, 22, 24, 14);
+        g.moveTo(22, 0);
+        g.quadraticCurveTo(68, -24 + flap, 80, 6 + flap);
+        g.quadraticCurveTo(50, 20, 22, 12);
         g.closePath();
         g.fill();
         g.stroke();
         g.restore();
 
-        ctx.drawPuppet(g, 'pigeon', done ? 'happy' : 'hyped', pidgeX, pidgeY, Math.min(126, w * 0.28), {
+        ctx.drawPuppet(g, 'pigeon', done ? 'happy' : 'hyped', pidgeX, pidgeY, Math.min(118, w * 0.25), {
           flipX: pidgeDir < 0,
           rot: pidgeRoll * Math.PI * 2,
           sx: 1 + (ps - 1) * 0.14,
@@ -169,13 +263,12 @@ export const pigeonMail = {
           g.lineWidth = 3.5;
           g.setLineDash([8, 8]);
           g.beginPath();
-          g.arc(pidgeX, pidgeY, 68, 0, Math.PI * 2);
+          g.arc(pidgeX, pidgeY, hitR, 0, Math.PI * 2);
           g.stroke();
           g.setLineDash([]);
           g.restore();
         }
 
-        // Airborne wax-sealed envelopes with bright comic motion trails!
         for (const m of mailShots) {
           g.save();
           g.strokeStyle = 'rgba(255, 224, 51, 0.55)';
@@ -183,23 +276,26 @@ export const pigeonMail = {
           g.lineCap = 'round';
           g.beginPath();
           g.moveTo(m.x, m.y);
-          g.lineTo(m.x - m.vx * 0.06, m.y - m.vy * 0.06);
+          g.lineTo(m.x - m.vx * 0.05, m.y - m.vy * 0.05);
           g.stroke();
           g.restore();
-          ctx.drawProp(g, 'envelope', m.x, m.y, 76, 58, m.rot);
+          ctx.drawProp(g, 'envelope', m.x, m.y, 70, 52, m.rot);
         }
 
-        // Ready mail stack with recoil squash on launch
         if (!done) {
+          const canShoot = reloadLeft <= 0 && mailShots.length < p.maxInFlight;
           const recScale = 1 - stackRecoil * 0.22;
-          ctx.drawProp(g, 'envelope', w * 0.5, h * 0.83 + stackRecoil * 10, 88 * recScale, 68 * recScale, Math.sin(t * 4) * 0.05);
-          ctx.scenes.drawCelText(g, '▲ TAP PIDGE OR FLICK UP! ▲', w * 0.5, h * 0.94, 15, ctx.palette.yellow);
+          g.save();
+          g.globalAlpha = canShoot ? 1 : 0.45;
+          ctx.drawProp(g, 'envelope', w * 0.5, h * 0.84 + stackRecoil * 10, 82 * recScale, 62 * recScale, Math.sin(t * 4) * 0.05);
+          g.restore();
+          ctx.scenes.drawCelText(g, canShoot ? '▲ LEAD YOUR SHOT & TAP! ▲' : 'RELOADING…', w * 0.5, h * 0.94, 15, canShoot ? ctx.palette.yellow : ctx.palette.cream);
         }
       },
       onTimeout() {
         if (!done) {
           done = true;
-          ctx.complete(delivered >= goal, 0);
+          ctx.complete(delivered >= p.goal, 0);
         }
       },
       destroy() {},

@@ -1,14 +1,36 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 01: ALPACA TRIM! ("SHAVE IT!")
  * Scrub buzzing barber clippers across panicked Alfonso's giant exploding wool afro
  * before the live TV camera switches ON AIR!
  */
+const scalingSpec = {
+  id: 'alpaca-trim',
+  control: 'scrub',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      puffCount: DS.stepLvl(l, [10, 12, 14, 16, 18, 20, 22, 24, 26, 28]),
+      brushExtra: DS.lerpLvl(l, 42, 24),
+      movingPuffs: l >= 8,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return DS.lerpLvl(lvl, 0.7, 1.35);
+  },
+};
+
 export const alpacaTrim = {
   id: 'alpaca-trim',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     const w0 = ctx.w;
     const h0 = ctx.h;
-    const puffCount = 8 + ctx.difficulty * 4; // LVL 1: 12 puffs -> LVL 5: 28 puffs!
+    const puffCount = pCfg.puffCount;
     const puffs = [];
     const headCx = 0.5;
     const headCy = 0.34;
@@ -21,9 +43,9 @@ export const alpacaTrim = {
       puffs.push({
         nx: headCx + Math.cos(ang) * spreadX * dist,
         ny: headCy + Math.sin(ang) * spreadY * dist,
-        r: 30 + (i % 4) * 6,
+        r: 28 + (i % 4) * 5,
         shaved: false,
-        wobble: Math.random() * 6.28,
+        wobble: rng() * 6.28,
       });
     }
 
@@ -39,12 +61,13 @@ export const alpacaTrim = {
       if (done) return;
       clipperX = x;
       clipperY = y;
-      const now = performance.now();
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const hitPad = pCfg.brushExtra * DS.viewportScale(w, h).s;
       for (const p of puffs) {
         if (p.shaved) continue;
         const px = p.nx * w;
         const py = p.ny * h;
-        if (Math.hypot(x - px, y - py) < p.r + 34) {
+        if (Math.hypot(x - px, y - py) < p.r + hitPad) {
           p.shaved = true;
           shavedCount++;
           bounce.impulse(4.8);
@@ -76,6 +99,7 @@ export const alpacaTrim = {
     }
 
     return {
+      _debugState: () => ({ puffs, shavedCount, puffCount, done }),
       onPointerDown(x, y) {
         buzzing = true;
         trimAt(x, y, ctx.w, ctx.h);
@@ -95,8 +119,13 @@ export const alpacaTrim = {
           if (next) trimAt(next.nx * ctx.w, next.ny * ctx.h, ctx.w, ctx.h);
         }
       },
-      update(dt) {
+      update(dt, t) {
         bounce.step(dt);
+        if (pCfg.movingPuffs && !done) {
+          for (const p of puffs) {
+            if (!p.shaved) p.nx += Math.sin(t * 6 + p.wobble) * 0.04 * dt;
+          }
+        }
       },
       render(g, w, h, t) {
         ctx.w = w;

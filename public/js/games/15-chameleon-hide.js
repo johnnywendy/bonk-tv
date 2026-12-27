@@ -1,18 +1,40 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 15: CAMO PANIC! ("MATCH COLOR!")
- * A giant studio spotlight switches color 3 times!
+ * A giant studio spotlight switches colors!
  * Tap the matching paint bucket to camouflage Chameleon Camo before the camera snaps!
  */
+const scalingSpec = {
+  id: 'chameleon-hide',
+  control: 'color-match',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [2, 2, 3, 3, 4, 4, 5, 5, 6, 6]),
+      shuffleBuckets: l >= 8,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    return scalingSpec.params(lvl).goal * 0.25;
+  },
+};
+
 export const chameleonHide = {
   id: 'chameleon-hide',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
     const swatches = [
       { id: 'cyan', name: 'CYAN', hex: '#1DE9E9' },
       { id: 'magenta', name: 'PINK', hex: '#FF2E88' },
       { id: 'yellow', name: 'GOLD', hex: '#FFE033' },
       { id: 'mint', name: 'MINT', hex: '#2EE89E' },
     ];
-    const goal = Math.min(5, 1 + ctx.difficulty); // LVL 1: 2 -> LVL 5: 6? capped 5!
+    let bucketOrder = [0, 1, 2, 3];
+    const goal = pCfg.goal;
     let round = 0;
     let targetIdx = ctx.seed % 4;
     let camoColor = '#2BD97C';
@@ -21,9 +43,15 @@ export const chameleonHide = {
     const camoSpring = ctx.spring(1, 320, 13);
 
     function pickNextTarget() {
-      let next = Math.floor(Math.random() * 4);
+      let next = Math.floor(rng() * 4);
       if (next === targetIdx) next = (next + 1) % 4;
       targetIdx = next;
+      if (pCfg.shuffleBuckets) {
+        for (let i = bucketOrder.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          [bucketOrder[i], bucketOrder[j]] = [bucketOrder[j], bucketOrder[i]];
+        }
+      }
     }
 
     function pickBucket(idx) {
@@ -70,10 +98,10 @@ export const chameleonHide = {
       const bw = (w - pad * 5) / 4;
       const bh = 74;
       const by = h - bh - 12;
-      return swatches.map((sw, i) => ({
-        sw,
-        idx: i,
-        x: pad + i * (bw + pad),
+      return bucketOrder.map((swIdx, slot) => ({
+        sw: swatches[swIdx],
+        idx: swIdx,
+        x: pad + slot * (bw + pad),
         y: by,
         w: bw,
         h: bh,
@@ -81,6 +109,7 @@ export const chameleonHide = {
     }
 
     return {
+      _debugState: () => ({ targetIdx, round, goal, buckets: getBucketRects(ctx.w, ctx.h), done, won }),
       onPointerDown(x, y) {
         if (done) return;
         for (const b of getBucketRects(ctx.w, ctx.h)) {

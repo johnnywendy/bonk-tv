@@ -1,16 +1,38 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 23: PIÑATA BASH! ("SWING IT!") — Pendulum Arc Timing Bash
  * A bright fiesta llama piñata swings wildly on a rope!
  * Tap right as it crosses the glowing center strike reticle to bash it open!
- * Scales from 2 hits (LVL 1) to 4 fast-swinging hits (LVL 5).
  */
+const scalingSpec = {
+  id: 'pinata-whack',
+  control: 'pendulum',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [2, 2, 3, 3, 3, 4, 4, 4, 5, 5]),
+      swingSpeed: DS.lerpLvl(l, 2.5, 6.0),
+      hitTol: DS.lerpLvl(l, 0.44, 0.22),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return (p.goal * Math.PI * 0.5) / p.swingSpeed;
+  },
+};
+
 export const pinataWhack = {
   id: 'pinata-whack',
+  scalingSpec,
   create(ctx) {
-    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const goal = pCfg.goal;
     let hits = 0;
     let swingPhase = 0;
-    const swingSpeed = 2.7 + (ctx.difficulty - 1) * 0.72;
+    const swingSpeed = pCfg.swingSpeed;
+    const hitTol = pCfg.hitTol;
     let batAnim = 0;
     let done = false;
     let won = false;
@@ -20,7 +42,6 @@ export const pinataWhack = {
       if (done) return;
       batAnim = 1;
       const ang = Math.sin(swingPhase) * 0.9;
-      const hitTol = Math.max(0.24, 0.44 - (ctx.difficulty - 1) * 0.045);
 
       if (Math.abs(ang) <= hitTol) {
         hits++;
@@ -54,6 +75,7 @@ export const pinataWhack = {
     }
 
     return {
+      _debugState: () => ({ ang: Math.sin(swingPhase) * 0.9, hitTol, inZone: !done && Math.abs(Math.sin(swingPhase) * 0.9) <= hitTol, hits, goal, done, won }),
       onPointerDown() { swingBat(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') swingBat(); },
       update(dt) {
@@ -67,7 +89,6 @@ export const pinataWhack = {
         ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: won });
 
         const ang = Math.sin(swingPhase) * 0.9;
-        const hitTol = Math.max(0.24, 0.44 - (ctx.difficulty - 1) * 0.045);
         const inZone = !done && Math.abs(ang) <= hitTol;
 
         ctx.scenes.drawComicPill(

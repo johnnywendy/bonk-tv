@@ -1,14 +1,34 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 02: RUNAWAY SUSHI! ("SLAP IT!")
  * A colossal gleaming salmon nigiri hurtles down the sushi conveyor belt!
  * Tap / Space right on the glowing target platter for a manga-impact SMACK!
  */
+const scalingSpec = {
+  id: 'sushi-slap',
+  control: 'timing',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      speedFrac: DS.lerpLvl(l, 0.52, 1.32), // canvas widths / sec
+      hitFrac: DS.lerpLvl(l, 0.145, 0.068), // fraction of canvas width
+      beltSurge: l >= 8,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.68 / p.speedFrac;
+  },
+};
+
 export const sushiSlap = {
   id: 'sushi-slap',
+  scalingSpec,
   create(ctx) {
-    let sushiX = -110;
-    const speed = 320 + ctx.difficulty * 125; // LVL 1: 445 -> LVL 5: 945 px/s!
-    const hitWindow = Math.max(46, 108 - ctx.difficulty * 12);
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    let sushiFrac = -0.14;
     let slapped = false;
     let won = false;
     let slapAnim = 0;
@@ -23,14 +43,16 @@ export const sushiSlap = {
       if (slapped) return;
       slapped = true;
       slapAnim = 1;
-      const targetX = ctx.w * 0.54;
-      const dist = Math.abs(sushiX - targetX);
+      const targetFrac = 0.54;
+      const targetX = ctx.w * targetFrac;
+      const sushiX = ctx.w * sushiFrac;
+      const distFrac = Math.abs(sushiFrac - targetFrac);
       slapHandX = sushiX;
       slapHandY = ctx.h * 0.63;
 
-      if (dist <= hitWindow) {
+      if (distFrac <= pCfg.hitFrac) {
         won = true;
-        sushiX = targetX;
+        sushiFrac = targetFrac;
         platterSpring.impulse(8);
         ctx.sound.slap();
         ctx.juice.mangaFlash(3, ctx.palette.yellow);
@@ -45,31 +67,33 @@ export const sushiSlap = {
         });
         ctx.juice.popWord('バシッ!!', targetX, ctx.h * 0.44, ctx.palette.yellow, 42);
         ctx.progress(100);
-        ctx.complete(true, Math.round((1 - dist / hitWindow) * 140));
+        ctx.complete(true, Math.round((1 - distFrac / pCfg.hitFrac) * 140));
       } else {
         won = false;
         sushiVy = -380;
         ctx.sound.bonk();
         ctx.juice.punch(12, 8, 0.08, 14);
-        ctx.juice.popWord(sushiX < targetX ? 'TOO EARLY!' : 'TOO LATE!', ctx.w * 0.5, ctx.h * 0.54, ctx.palette.yellow, 32);
+        ctx.juice.popWord(sushiFrac < targetFrac ? 'TOO EARLY!' : 'TOO LATE!', ctx.w * 0.5, ctx.h * 0.54, ctx.palette.yellow, 32);
         ctx.complete(false, 0);
       }
     }
 
     return {
+      _debugState: () => ({ sushiFrac, targetFrac: 0.54, hitFrac: pCfg.hitFrac, inZone: !slapped && Math.abs(sushiFrac - 0.54) <= pCfg.hitFrac, slapped, won }),
       onPointerDown() { triggerSlap(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') triggerSlap(); },
-      update(dt, _t, w) {
+      update(dt, t) {
         platterSpring.step(dt);
         if (slapAnim > 0) slapAnim = Math.max(0, slapAnim - dt * 3.2);
+        const surge = pCfg.beltSurge ? 1 + 0.22 * Math.sin(t * 7.5) : 1;
         if (!slapped) {
-          sushiX += speed * dt;
-          ctx.progress(Math.min(90, (sushiX / (w * 0.54)) * 75));
-          if (sushiX > w + 120) {
-            sushiX = -110; // Loop around if player waited, keeping tension alive!
+          sushiFrac += pCfg.speedFrac * surge * dt;
+          ctx.progress(Math.min(90, (Math.max(0, sushiFrac) / 0.54) * 75));
+          if (sushiFrac > 1.16) {
+            sushiFrac = -0.14;
           }
         } else if (!won) {
-          sushiX += speed * 0.5 * dt;
+          sushiFrac += pCfg.speedFrac * 0.5 * dt;
           sushiVy += 1100 * dt;
           sushiY += sushiVy * dt;
           sushiRot += 9 * dt;
@@ -95,10 +119,10 @@ export const sushiSlap = {
 
         // Glowing ceramic target platter on conveyor belt!
         const targetX = w * 0.54;
+        const sushiX = w * sushiFrac;
         const beltMidY = h * 0.68;
         const ps = platterSpring.v;
-        const dist = Math.abs(sushiX - targetX);
-        const inZone = !slapped && dist < Math.max(66, 98 - ctx.difficulty * 10);
+        const inZone = !slapped && Math.abs(sushiFrac - 0.54) <= pCfg.hitFrac;
 
         g.save();
         g.translate(targetX, beltMidY + 18);

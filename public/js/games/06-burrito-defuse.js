@@ -1,14 +1,37 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 06: BURRITO DEFUSE! ("STOP AT 01!")
  * A nuclear foil-wrapped microwave burrito counts down toward 0:00!
- * Smash STOP right when the LED hits 0:01 (between 1.75s and 0.05s) before it detonates!
+ * Smash STOP right when the LED hits 0:01 before it detonates!
  */
+const scalingSpec = {
+  id: 'burrito-defuse',
+  control: 'precision',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      startSec: DS.lerpLvl(l, 3.6, 2.3),
+      clockRate: DS.lerpLvl(l, 1.0, 1.75),
+      stopWindow: DS.lerpLvl(l, 1.75, 0.56), // real-time window: 1.75s at LVL 1 -> 0.32s at LVL 10!
+      flickerLed: l >= 9,
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return Math.max(0.4, (p.startSec - p.stopWindow * 0.5) / p.clockRate);
+  },
+};
+
 export const burritoDefuse = {
   id: 'burrito-defuse',
+  scalingSpec,
   create(ctx) {
-    const startSec = 3.6 - Math.min(1.0, (ctx.difficulty - 1) * 0.25);
-    const clockRate = 1 + (ctx.difficulty - 1) * 0.22; // Faster countdown at LVL 3-5!
-    const stopWindow = Math.max(0.92, 1.85 - (ctx.difficulty - 1) * 0.22);
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const startSec = pCfg.startSec;
+    const clockRate = pCfg.clockRate;
+    const stopWindow = pCfg.stopWindow;
     let clock = startSec;
     let done = false;
     let won = false;
@@ -45,6 +68,7 @@ export const burritoDefuse = {
     }
 
     return {
+      _debugState: () => ({ clock, stopWindow, inZone: !done && clock <= stopWindow && clock > 0.02, done, won }),
       onPointerDown() { hitStop(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') hitStop(); },
       update(dt) {

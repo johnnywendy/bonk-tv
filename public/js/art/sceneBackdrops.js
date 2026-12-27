@@ -893,6 +893,336 @@ export const SCENES = {
   },
 
   /**
+   * Grand Muppet-Style Crimson Velvet Theater & Box Seat #88 Balcony
+   */
+  drawTheaterBalcony(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#3D0B24');
+    bg.addColorStop(0.65, '#6B1237');
+    bg.addColorStop(1, '#2B091A');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Golden baroque wallpaper diamonds
+    g.strokeStyle = 'rgba(255, 224, 51, 0.14)';
+    g.lineWidth = 2;
+    for (let y = 24; y < h * 0.78; y += 44) {
+      for (let x = 24; x < w; x += 54) {
+        g.beginPath();
+        g.moveTo(x, y - 14);
+        g.lineTo(x + 14, y);
+        g.lineTo(x, y + 14);
+        g.lineTo(x - 14, y);
+        g.closePath();
+        g.stroke();
+      }
+    }
+
+    drawSpotlight(g, w * 0.2, 0, w * 0.5 + Math.sin(t * 1.5) * w * 0.18, h, 'rgba(255, 224, 51, 0.16)');
+    drawSpotlight(g, w * 0.8, 0, w * 0.5 - Math.cos(t * 1.3) * w * 0.18, h, 'rgba(255, 46, 136, 0.14)');
+    drawCurtains(g, w, h, '#B81642', '#7D0C2B');
+
+    // Warm wooden Broadway stage apron + glowing brass footlights
+    const fy = h * 0.8;
+    g.fillStyle = '#8C522E';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.fillRect(0, fy, w, h - fy);
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+
+    const bulbs = Math.max(6, Math.floor(w / 90));
+    for (let i = 0; i < bulbs; i++) {
+      const bx = ((i + 0.5) / bulbs) * w;
+      g.fillStyle = PALETTE.yellow;
+      g.beginPath();
+      g.arc(bx, fy + 4, 8, Math.PI, 0);
+      g.fill();
+      g.stroke();
+    }
+  },
+
+  /**
+   * Bustling Channel 88 Backstage Corridor & Rigging
+   */
+  drawBackstageHall(g, w, h, t = 0) {
+    g.fillStyle = '#241B3B';
+    g.fillRect(0, 0, w, h);
+
+    // Brick/cinderblock backstage wall texture
+    g.strokeStyle = 'rgba(255, 246, 229, 0.08)';
+    g.lineWidth = 2;
+    for (let y = 0; y < h * 0.78; y += 34) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(w, y);
+      g.stroke();
+      const off = (y / 34) % 2 === 0 ? 0 : 28;
+      for (let x = off; x < w; x += 56) {
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x, y + 34);
+        g.stroke();
+      }
+    }
+
+    // Overhead studio rigging pipes & hanging sandbag ropes
+    g.fillStyle = '#151024';
+    g.fillRect(0, 0, w, 26);
+    g.strokeStyle = '#94A3B8';
+    g.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const rx = w * (0.12 + i * 0.25);
+      g.beginPath();
+      g.moveTo(rx, 26);
+      g.lineTo(rx + Math.sin(t * 2 + i) * 5, h * 0.78);
+      g.stroke();
+    }
+
+    // Glowing red ON-AIR backstage sign
+    const onPulse = 0.65 + 0.35 * Math.sin(t * 7);
+    g.save();
+    g.fillStyle = `rgba(255, 46, 136, ${onPulse})`;
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.roundRect(w - 110, 34, 92, 28, 8);
+    g.fill();
+    g.stroke();
+    g.fillStyle = PALETTE.cream;
+    g.font = `900 12px 'Bungee', sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('● ON AIR', w - 64, 49);
+    g.restore();
+
+    // Taped backstage floor
+    const fy = h * 0.78;
+    g.fillStyle = '#3B3054';
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = PALETTE.yellow;
+    g.lineWidth = 4;
+    g.setLineDash([18, 12]);
+    g.beginPath();
+    g.moveTo(0, fy + 10);
+    g.lineTo(w, fy + 10);
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
+   * Daredevil Stunt Arena (Rocco's Cannonball & High-Wire!)
+   */
+  drawStuntArena(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#141B4D');
+    bg.addColorStop(0.6, '#28358A');
+    bg.addColorStop(1, '#1A1E45');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Circus-style vertical arena stripes
+    g.fillStyle = 'rgba(255, 224, 51, 0.08)';
+    for (let x = 0; x < w; x += 64) {
+      g.fillRect(x, 0, 32, h * 0.8);
+    }
+
+    // Overhead stunt bunting pennants
+    const flags = Math.max(8, Math.floor(w / 52));
+    const fw = w / flags;
+    const fCols = [PALETTE.magenta, PALETTE.yellow, PALETTE.cyan, PALETTE.tangerine];
+    for (let i = 0; i < flags; i++) {
+      g.fillStyle = fCols[i % fCols.length];
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(i * fw, 0);
+      g.lineTo((i + 1) * fw, 0);
+      g.lineTo((i + 0.5) * fw, 32 + Math.sin(t * 4 + i) * 3);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+
+    drawSpotlight(g, w * 0.15, 0, w * 0.65 + Math.sin(t * 2) * 80, h, 'rgba(29, 233, 233, 0.16)');
+
+    // Checkered safety mat floor
+    const fy = h * 0.8;
+    g.fillStyle = '#E63946';
+    g.fillRect(0, fy, w, h - fy);
+    g.fillStyle = PALETTE.yellow;
+    for (let x = 0; x < w; x += 48) {
+      g.fillRect(x, fy, 24, 16);
+    }
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
+   * Dr. Squeaks' Channel 88 Chaos Labs!
+   */
+  drawChaosLab(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#0E2433');
+    bg.addColorStop(0.7, '#163D52');
+    bg.addColorStop(1, '#0C1E2B');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Glowing lab blueprint grid
+    g.strokeStyle = 'rgba(29, 233, 233, 0.14)';
+    g.lineWidth = 1.5;
+    for (let x = 0; x < w; x += 36) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.78); g.stroke();
+    }
+    for (let y = 0; y < h * 0.78; y += 36) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    }
+
+    // Bubbling neon specimen vats in background
+    for (const vx of [w * 0.12, w * 0.88]) {
+      g.fillStyle = 'rgba(46, 232, 158, 0.22)';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(vx - 26, h * 0.16, 52, h * 0.56, 16);
+      g.fill();
+      g.stroke();
+      for (let b = 0; b < 4; b++) {
+        const by = h * 0.68 - ((t * 45 + b * 42) % (h * 0.46));
+        g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        g.beginPath();
+        g.arc(vx + Math.sin(t * 3 + b) * 10, by, 6 + (b % 2) * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // Hazard-striped steel lab bench
+    const fy = h * 0.78;
+    g.fillStyle = '#334155';
+    g.fillRect(0, fy, w, h - fy);
+    g.fillStyle = PALETTE.yellow;
+    g.fillRect(0, fy, w, 14);
+    g.fillStyle = INK;
+    for (let x = -20; x < w + 20; x += 36) {
+      g.beginPath();
+      g.moveTo(x, fy);
+      g.lineTo(x + 16, fy);
+      g.lineTo(x + 6, fy + 14);
+      g.lineTo(x - 10, fy + 14);
+      g.closePath();
+      g.fill();
+    }
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
+   * Maestra Bella's Symphony Orchestra Pit!
+   */
+  drawOrchestraPit(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#261036');
+    bg.addColorStop(0.55, '#4A1942');
+    bg.addColorStop(1, '#2E1418');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Floating golden musical staff ribbons
+    g.strokeStyle = 'rgba(255, 224, 51, 0.22)';
+    g.lineWidth = 2.5;
+    for (let s = 0; s < 5; s++) {
+      g.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const y = h * 0.24 + s * 10 + Math.sin(x * 0.014 + t * 2.2) * 14;
+        if (x === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+
+    drawCurtains(g, w, h, '#881337', '#580B24');
+
+    // Warm mahogany orchestra pit floor + brass rail
+    const fy = h * 0.78;
+    g.fillStyle = '#6B3420';
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = PALETTE.yellow;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
+   * Retro Chrome Sci-Fi Starship Space Viewport (Alpacas in Orbit & Alien Interview!)
+   */
+  drawSpaceBridge(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#07091A');
+    bg.addColorStop(0.65, '#131842');
+    bg.addColorStop(1, '#1C1138');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Scrolling starfield
+    for (let i = 0; i < 28; i++) {
+      const sx = (((i * 137 - t * (35 + (i % 4) * 28)) % w) + w) % w;
+      const sy = (i * 73) % (h * 0.8);
+      const r = 1.5 + (i % 3) * 1.3;
+      g.fillStyle = i % 5 === 0 ? PALETTE.cyan : i % 7 === 0 ? PALETTE.yellow : '#FFFFFF';
+      g.beginPath();
+      g.arc(sx, sy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Ringed retro planet in upper right
+    g.save();
+    g.translate(w * 0.82, h * 0.22);
+    g.fillStyle = PALETTE.magenta;
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.arc(0, 0, 28, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = PALETTE.yellow;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.ellipse(0, 0, 48, 12, -0.25, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+
+    // Retro chrome starship console deck at bottom
+    const fy = h * 0.82;
+    g.fillStyle = '#2B2342';
+    g.fillRect(0, fy, w, h - fy);
+    g.strokeStyle = PALETTE.cyan;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(0, fy);
+    g.lineTo(w, fy);
+    g.stroke();
+  },
+
+  /**
    * Sharp comic cel-shaded text (automatically omits heavy ink stroke on dark fills!)
    */
   drawCelText(g, text, x, y, size = 26, fill = PALETTE.cream, align = 'center', rot = 0) {
@@ -920,7 +1250,7 @@ export const SCENES = {
   },
 
   /**
-   * Tilted Persona-5 / WarioWare comic ribbon badge
+   * Tilted Persona-5 / BONK BLITZ comic ribbon badge
    */
   drawComicPill(g, text, x, y, fill = PALETTE.yellow, textColor = INK, size = 15, rot = -0.03) {
     g.save();

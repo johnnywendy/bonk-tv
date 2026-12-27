@@ -1,14 +1,38 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 13: GLITTER PUMP! ("PUMP TO STAR!")
  * Mash-pump Diva Koko's giant glitter stage balloon into the GOLDEN STAR ZONE
  * and hold it steady without over-inflating and popping it!
  */
+const scalingSpec = {
+  id: 'balloon-popstar',
+  control: 'pump',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      zoneMin: DS.lerpLvl(l, 0.64, 0.80),
+      pumpStep: DS.lerpLvl(l, 0.115, 0.095),
+      leakRate: DS.lerpLvl(l, 0.04, 0.16),
+      holdSec: DS.lerpLvl(l, 0.58, 0.44),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.7 + p.holdSec;
+  },
+};
+
 export const balloonPopstar = {
   id: 'balloon-popstar',
+  scalingSpec,
   create(ctx) {
+    const pCfg = scalingSpec.params(ctx.difficulty);
     let size = 0.14; // 0..1.18
-    const zoneMin = Math.min(0.84, 0.66 + (ctx.difficulty - 1) * 0.045); // Tighter gold band at LVL 4-5!
-    const pumpStep = 0.115 + (ctx.difficulty - 1) * 0.015;
+    const zoneMin = pCfg.zoneMin;
+    const pumpStep = pCfg.pumpStep;
+    const holdNeed = pCfg.holdSec;
     let holdInZone = 0;
     let pumpPress = 0;
     let popped = false;
@@ -46,6 +70,7 @@ export const balloonPopstar = {
     }
 
     return {
+      _debugState: () => ({ size, zoneMin, maxSize: 1.02, holdInZone, holdNeed, popped, done, won }),
       onPointerDown() { pump(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') pump(); },
       update(dt) {
@@ -53,11 +78,11 @@ export const balloonPopstar = {
         if (pumpPress > 0) pumpPress = Math.max(0, pumpPress - dt * 5.5);
         if (done) return;
 
-        size = Math.max(0.14, size - dt * (0.045 + (ctx.difficulty - 1) * 0.025));
+        size = Math.max(0.14, size - dt * pCfg.leakRate);
         if (size >= zoneMin && size <= 1.02) {
           holdInZone += dt;
-          ctx.progress(85 + Math.min(15, (holdInZone / 0.65) * 15));
-          if (holdInZone >= 0.65) {
+          ctx.progress(85 + Math.min(15, (holdInZone / holdNeed) * 15));
+          if (holdInZone >= holdNeed) {
             done = true;
             won = true;
             ctx.sound.airhorn();
@@ -198,7 +223,7 @@ export const balloonPopstar = {
             g.strokeStyle = ctx.palette.mint;
             g.lineWidth = 8;
             g.beginPath();
-            g.arc(bx, by, curR + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (holdInZone / 0.65));
+            g.arc(bx, by, curR + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (holdInZone / holdNeed));
             g.stroke();
             g.restore();
           }
@@ -207,7 +232,7 @@ export const balloonPopstar = {
       onTimeout() {
         if (!done) {
           done = true;
-          ctx.complete(size >= 0.72 && !popped, 0);
+          ctx.complete(size >= zoneMin && !popped, 0);
         }
       },
       destroy() {},

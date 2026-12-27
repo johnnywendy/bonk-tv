@@ -1,17 +1,41 @@
+import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+
 /**
  * GAME 11: VOLCANO TOAST! ("SNAG TOAST!")
  * A red-hot rooftop toaster launches spinning buttered toast across the sunset sky!
- * Slide Banzai the Shiba left & right to catch 3 golden slices on his breakfast plate!
+ * Slide Banzai the Shiba left & right to catch golden slices on his breakfast plate!
  */
+const scalingSpec = {
+  id: 'toast-catch',
+  control: 'catch',
+  params(lvl) {
+    const l = DS.clampLvl(lvl);
+    return {
+      goal: DS.stepLvl(l, [2, 2, 3, 3, 3, 3, 4, 4, 4, 4]),
+      spawnInterval: DS.lerpLvl(l, 0.92, 0.40),
+      flightSec: DS.lerpLvl(l, 1.24, 0.66),
+      catchPadRef: DS.lerpLvl(l, 78, 54),
+      twist: DS.hasTwist(l),
+    };
+  },
+  estimateMinClearTimeSec(lvl) {
+    const p = this.params(lvl);
+    return 0.22 + (p.goal - 1) * p.spawnInterval + p.flightSec;
+  },
+};
+
 export const toastCatch = {
   id: 'toast-catch',
+  scalingSpec,
   create(ctx) {
-    const goal = ctx.difficulty >= 4 ? 4 : ctx.difficulty >= 2 ? 3 : 2;
+    const pCfg = scalingSpec.params(ctx.difficulty);
+    const rng = DS.createRng(ctx.seed);
+    const goal = pCfg.goal;
     let caught = 0;
     let px = ctx.w * 0.62;
     let targetX = px;
     let done = false;
-    let spawnTimer = 0.25;
+    let spawnTimer = 0.20;
     let toasterRecoil = 0;
     const toasts = [];
     const keys = { left: false, right: false };
@@ -20,14 +44,14 @@ export const toastCatch = {
     function launchToast(w, h) {
       toasterRecoil = 1;
       ctx.sound.boing();
-      const landingX = w * (0.28 + Math.random() * 0.6);
-      const flightSec = Math.max(0.76, 1.38 - (ctx.difficulty - 1) * 0.14);
+      const landingX = w * (0.28 + rng() * 0.58);
+      const flightSec = pCfg.flightSec;
       const sx = w * 0.13;
       const sy = h * 0.72;
-      const gAcc = 980;
+      const gAcc = h * 2.15;
       const vx = (landingX - sx) / flightSec;
-      const vy = -0.5 * gAcc * flightSec - 35;
-      toasts.push({ x: sx, y: sy, vx, vy, rot: 0, vrot: 6 + Math.random() * 5, active: true });
+      const vy = -0.5 * gAcc * flightSec - h * 0.06;
+      toasts.push({ x: sx, y: sy, vx, vy, landingX, gAcc, rot: 0, vrot: 6 + rng() * 5, active: true });
       ctx.juice.burst(sx, sy - 20, {
         count: 8,
         shape: 'star',
@@ -38,6 +62,7 @@ export const toastCatch = {
     }
 
     return {
+      _debugState: () => ({ toasts, px, caught, goal, done }),
       onPointerDown(x) { targetX = x; },
       onPointerMove(x, _y, _dx, _dy, down) { if (down) targetX = x; },
       onKeyDown(code) {
@@ -53,26 +78,27 @@ export const toastCatch = {
         if (toasterRecoil > 0) toasterRecoil = Math.max(0, toasterRecoil - dt * 4);
         if (done) return;
 
-        if (keys.left) targetX -= 520 * dt;
-        if (keys.right) targetX += 520 * dt;
+        if (keys.left) targetX -= w * 0.85 * dt;
+        if (keys.right) targetX += w * 0.85 * dt;
         targetX = Math.max(w * 0.22, Math.min(w * 0.88, targetX));
         px += (targetX - px) * Math.min(1, dt * 18);
 
         spawnTimer -= dt;
         if (spawnTimer <= 0) {
           launchToast(w, h);
-          spawnTimer = Math.max(0.75, 1.15 - ctx.difficulty * 0.12);
+          spawnTimer = pCfg.spawnInterval;
         }
 
         const catchY = h * 0.7;
+        const catchPad = pCfg.catchPadRef * Math.max(0.72, DS.viewportScale(w, h).s);
         for (let i = toasts.length - 1; i >= 0; i--) {
           const ts = toasts[i];
-          ts.vy += 980 * dt;
+          ts.vy += (ts.gAcc || h * 2.15) * dt;
           ts.x += ts.vx * dt;
           ts.y += ts.vy * dt;
           ts.rot += ts.vrot * dt;
 
-          if (ts.vy > 0 && Math.abs(ts.y - catchY) < 42 && Math.abs(ts.x - px) < 74) {
+          if (ts.vy > 0 && Math.abs(ts.y - catchY) < 46 && Math.abs(ts.x - px) < catchPad) {
             toasts.splice(i, 1);
             caught++;
             plateSpring.impulse(8);
