@@ -1853,13 +1853,14 @@ input[type="text"] {
 }
 
 /* Pitch Tank Editor & Showcase */
-.pitch-editor { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; text-align: left; }
-.pitch-pad-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; }
-#pitch-draw-canvas { border: 4px solid var(--yellow); border-radius: 12px; background: #161026; touch-action: none; cursor: crosshair; }
-.pitch-tools { display: flex; align-items: center; gap: 6px; }
+.pitch-editor { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; text-align: left; max-width: 100%; }
+.pitch-pad-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+#pitch-draw-canvas { border: 4px solid var(--yellow); border-radius: 12px; background: #161026; touch-action: none; cursor: crosshair; max-width: 100%; height: auto; }
+.pitch-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; max-width: 100%; }
 .pcol { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--ink); cursor: pointer; }
 .pcol.active { box-shadow: 0 0 0 3px #FFFFFF; transform: scale(1.12); }
-.pitch-fields { display: flex; flex-direction: column; gap: 8px; }
+.pitch-fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+.pitch-fields input { width: 100%; max-width: 100%; box-sizing: border-box; }
 .pitch-showcase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
 .pitch-card {
   background: var(--plum800);
