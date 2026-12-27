@@ -221,6 +221,33 @@ export const alienTranslator = {
         }
 
         const liftY = done && !won ? -28 : 0;
+        // Space Talk-Show Interview Desk & Twin Broadcast Mics!
+        const deskY = h * 0.63;
+        g.save();
+        g.fillStyle = '#2B1F4D';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(w * 0.08, deskY, w * 0.84, 34, 12);
+        g.fill();
+        g.stroke();
+        g.fillStyle = ctx.palette.cyan;
+        g.fillRect(w * 0.14, deskY + 8, w * 0.72, 5);
+        // Animated neon soundwave translating Alfonso <-> Alien!
+        if (!done && !sneezeActive) {
+          g.strokeStyle = 'rgba(29, 233, 233, 0.78)';
+          g.lineWidth = 3.5;
+          g.beginPath();
+          for (let sx = w * 0.34; sx <= w * 0.66; sx += 6) {
+            const frac = (sx - w * 0.34) / (w * 0.32);
+            const wy = h * 0.54 + Math.sin(frac * 14 - t * 14) * (10 * Math.sin(frac * Math.PI));
+            if (sx === w * 0.34) g.moveTo(sx, wy);
+            else g.lineTo(sx, wy);
+          }
+          g.stroke();
+        }
+        g.restore();
+
         ctx.drawPuppet(g, 'alpaca', won ? 'hyped' : done ? 'shocked' : 'panic', w * 0.22, h * 0.54 + liftY, pupSize, {
           sticker: true,
           armWave: t * 8,
@@ -229,7 +256,38 @@ export const alienTranslator = {
         if (won) {
           ctx.scenes.drawCelText(g, '🌮', w * 0.5, h * 0.52, 46, ctx.palette.yellow);
         }
-        ctx.drawProp(g, 'mutantBlob', w * 0.78, h * 0.54, alienSize, alienSize * 0.93, sneezeActive ? Math.sin(t * 40) * 0.2 : Math.sin(t * 7) * 0.1);
+
+        // Alien Guest with bobbing glowing antennae & glass space-helmet collar!
+        const ax = w * 0.78;
+        const ay = h * 0.54;
+        g.save();
+        // Twin bobbing antennae with glowing bulbs
+        for (const side of [-1, 1]) {
+          const tipX = ax + side * 22 + Math.sin(t * 9 + side) * 5;
+          const tipY = ay - alienSize * 0.58;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 6;
+          g.beginPath(); g.moveTo(ax + side * 12, ay - alienSize * 0.32); g.lineTo(tipX, tipY); g.stroke();
+          g.strokeStyle = '#2EE89E';
+          g.lineWidth = 2.5;
+          g.stroke();
+          g.fillStyle = sneezeActive ? '#FF2E88' : '#FFE033';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          g.beginPath(); g.arc(tipX, tipY, 6, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+        g.restore();
+        ctx.drawProp(g, 'mutantBlob', ax, ay, alienSize, alienSize * 0.93, sneezeActive ? Math.sin(t * 40) * 0.2 : Math.sin(t * 7) * 0.1);
+        // Glossy space-helmet neck collar
+        g.save();
+        g.fillStyle = '#CBD5E1';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.ellipse(ax, ay + alienSize * 0.34, alienSize * 0.34, 8, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
 
         const sw = Math.min(440, w - 28);
         const sh = 70;
@@ -237,7 +295,7 @@ export const alienTranslator = {
         const sy = h * 0.15;
         const tailBaseX = sx + sw * 0.72;
         const tailTipX = Math.min(w - 30, w * 0.76);
-        const tailTipY = h * 0.41;
+        const tailTipY = h * 0.38;
 
         g.save();
         g.fillStyle = ctx.palette.ink;

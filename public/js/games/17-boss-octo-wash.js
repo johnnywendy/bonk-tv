@@ -404,7 +404,7 @@ export const bossOctoWash = {
         g.stroke();
         g.restore();
 
-        // Phase 2: Dynamic Giant Flailing Kaiju Tentacles!
+        // Phase 2: Dynamic Curved Suction-Cupped Kaiju Tentacles!
         if (phase === 2) {
           for (const ten of tentacles) {
             if (ten.freed) continue;
@@ -415,6 +415,8 @@ export const bossOctoWash = {
             const sy = cy + Math.sin(ten.ang) * (r * 0.9);
             ten.tx = cx + Math.cos(ang) * len;
             ten.ty = cy + Math.sin(ang) * len;
+            const midX = (sx + ten.tx) / 2 + Math.cos(ang + Math.PI * 0.5) * Math.sin(t * 9 + ten.id) * 26;
+            const midY = (sy + ten.ty) / 2 + Math.sin(ang + Math.PI * 0.5) * Math.sin(t * 9 + ten.id) * 26;
 
             g.save();
             g.lineCap = 'round';
@@ -422,24 +424,36 @@ export const bossOctoWash = {
             g.lineWidth = 30;
             g.beginPath();
             g.moveTo(sx, sy);
-            g.lineTo(ten.tx, ten.ty);
+            g.quadraticCurveTo(midX, midY, ten.tx, ten.ty);
             g.stroke();
             g.strokeStyle = ten.golden ? ctx.palette.yellow : '#FF4757';
             g.lineWidth = 20;
             g.stroke();
+            // Pink cartoon suction cups along the curving tentacle!
+            for (const u of [0.32, 0.58, 0.8]) {
+              const bx = (1 - u) * (1 - u) * sx + 2 * (1 - u) * u * midX + u * u * ten.tx;
+              const by = (1 - u) * (1 - u) * sy + 2 * (1 - u) * u * midY + u * u * ten.ty;
+              g.fillStyle = ten.golden ? '#FFF3B0' : '#FF9EB5';
+              g.strokeStyle = ctx.palette.ink;
+              g.lineWidth = 2;
+              g.beginPath();
+              g.arc(bx, by, 5, 0, Math.PI * 2);
+              g.fill();
+              g.stroke();
+            }
             // Target yank halo
             g.strokeStyle = ten.golden ? ctx.palette.mint : ctx.palette.yellow;
             g.lineWidth = ten.golden ? 5 : 4;
             g.beginPath();
             g.arc(ten.tx, ten.ty, 26 + Math.sin(t * 12) * 4, 0, Math.PI * 2);
             g.stroke();
-            ctx.scenes.drawCelText(g, ten.golden ? '×2⚡' : 'TAP!', ten.tx, ten.ty, 13, ten.golden ? ctx.palette.ink : ctx.palette.yellow);
+            ctx.scenes.drawCelText(g, ten.golden ? '×2⚡' : 'YANK!', ten.tx, ten.ty, 13, ten.golden ? ctx.palette.ink : ctx.palette.yellow);
             g.restore();
           }
           ctx.scenes.drawCelText(g, `TAP / SWIPE TENTACLES! GOLD = ×2! (${tentLeft} LEFT)`, w * 0.5, h * 0.91, 15, ctx.palette.yellow);
         }
 
-        // Phase 1: Giant Soapy Foam Suds (plus Golden Chain-Pop & Ink Splat bubbles!)
+        // Phase 1: Giant Soapy Foam Suds (plus Golden Chain-Pop & Heavy Ink-Clump bubbles!)
         if (phase === 1) {
           for (const s of suds) {
             if (s.popped) continue;
@@ -462,14 +476,15 @@ export const bossOctoWash = {
             g.arc(sx - s.r * 0.3, sy - s.r * 0.3, s.r * 0.24, 0, Math.PI * 2);
             g.fill();
             if (s.golden) ctx.scenes.drawCelText(g, '✨×2', sx, sy + 2, 16, ctx.palette.ink);
-            else if (s.inkBlob) ctx.scenes.drawCelText(g, '🐙', sx, sy + 2, 18, ctx.palette.cream);
+            else if (s.inkBlob) ctx.scenes.drawCelText(g, 'INK!', sx, sy + 2, 12, ctx.palette.yellow);
             g.restore();
           }
-          ctx.scenes.drawCelText(g, 'PHASE 1: SCRUB SOAP OFF LENS!', w * 0.5, h * 0.91, 17, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, 'PHASE 1: RUB ALL SUDS OFF LENS!', w * 0.5, h * 0.91, 16, ctx.palette.yellow);
         }
 
-        // Phase 3: Giant Mashable EMERGENCY STOP Button with CRIT Overdrive pulse!
+        // Phase 3: Giant Mashable EMERGENCY STOP Button with visible CRIT Overdrive Timing Bar!
         if (phase === 3 && !done) {
+          const critVal = (Math.sin(critPhase) + 1) * 0.5;
           const isCritNow = Math.sin(critPhase) > 0.72;
           ctx.scenes.drawSpeedlines(g, w, h, isCritNow ? 0.36 : 0.22, isCritNow ? ctx.palette.mint : ctx.palette.yellow);
           const btnW = Math.min(284, w - 40);
@@ -480,6 +495,18 @@ export const bossOctoWash = {
           const pressDrop = Math.max(0, (bS - 1) * 14);
           const bcx = w * 0.5;
           const bcy = h - btnH / 2 - 18 + pressDrop;
+
+          // Visible CRIT Overdrive charge bar above button so players can time ×2 hits!
+          g.save();
+          const barW = btnW * 0.74;
+          const barY = h - btnH - 38;
+          g.fillStyle = ctx.palette.plum950;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath(); g.roundRect(bcx - barW / 2, barY, barW, 12, 6); g.fill(); g.stroke();
+          g.fillStyle = isCritNow ? ctx.palette.mint : ctx.palette.yellow;
+          g.beginPath(); g.roundRect(bcx - barW / 2 + 2, barY + 2, (barW - 4) * critVal, 8, 4); g.fill();
+          g.restore();
 
           g.save();
           g.translate(bcx, bcy);
@@ -502,7 +529,6 @@ export const bossOctoWash = {
           g.roundRect(-btnW / 2, -btnH / 2, btnW, btnH, 18);
           g.fill();
           g.stroke();
-          // Glossy arcade cap highlight
           g.fillStyle = 'rgba(255, 255, 255, 0.45)';
           g.beginPath();
           g.roundRect(-btnW / 2 + 12, -btnH / 2 + 7, btnW - 24, 14, 7);

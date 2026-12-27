@@ -65,12 +65,14 @@ export const frogChoir = {
     let mistakes = 0;
     const maxMistakes = 3;
     let chandelierShake = 0;
+    let batonAnim = null;
     let done = false;
     let won = false;
     const notes = ['DO!!', 'RE!!', 'MI!!', 'FA!!', 'SOL!!', 'LA!!', 'BRAVO!!'];
 
     function hitFrog(frog, w, h) {
       if (done || frog.sung) return;
+      batonAnim = { tx: frog.cx, ty: frog.cy, t: 0.24 };
       if (!frog.decoy && frog.seqNum === nextNum) {
         frog.sung = true;
         frog.spring.impulse(9);
@@ -147,6 +149,10 @@ export const frogChoir = {
       },
       update(dt) {
         if (chandelierShake > 0) chandelierShake = Math.max(0, chandelierShake - dt);
+        if (batonAnim) {
+          batonAnim.t -= dt;
+          if (batonAnim.t <= 0) batonAnim = null;
+        }
         for (const f of frogs) {
           f.spring.step(dt);
           if (f.wrongFlash > 0) f.wrongFlash = Math.max(0, f.wrongFlash - dt);
@@ -157,19 +163,53 @@ export const frogChoir = {
         ctx.h = h;
         ctx.scenes.drawOperaPond(g, w, h, t);
 
-        // Golden Opera Chandelier dangling top-center — cracks on mistakes & shatters on 3!
+        // Ornate Hanging Opera Chandelier (chain, brass arms, 3 candles & crystal drops!)
         const chSway = chandelierShake > 0 ? Math.sin(t * 58) * 0.28 : Math.sin(t * 2.2) * 0.04;
-        const chDrop = mistakes >= maxMistakes ? 90 : 0;
+        const chDrop = mistakes >= maxMistakes ? 96 : 0;
         g.save();
-        g.translate(w * 0.5, 58 + chDrop);
+        g.translate(w * 0.5, 44 + chDrop);
         g.rotate(chSway);
-        g.fillStyle = mistakes >= 2 ? '#FF85A1' : '#FFE066';
+        if (mistakes < maxMistakes) {
+          g.strokeStyle = '#C99A2E';
+          g.lineWidth = 4;
+          g.beginPath();
+          g.moveTo(0, -48);
+          g.lineTo(0, 6);
+          g.stroke();
+        }
         g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 3.5;
+        g.lineWidth = 8;
         g.beginPath();
-        g.moveTo(-32, 0); g.lineTo(32, 0); g.lineTo(20, 16); g.lineTo(-20, 16); g.closePath();
-        g.fill(); g.stroke();
-        ctx.scenes.drawCelText(g, mistakes === 0 ? '✨' : mistakes === 1 ? '⚡' : mistakes === 2 ? '💥' : '💎', 0, 8, 16, ctx.palette.ink);
+        g.moveTo(-40, 12); g.quadraticCurveTo(0, 28, 40, 12);
+        g.stroke();
+        g.strokeStyle = mistakes >= 2 ? '#FF85A1' : '#FFE066';
+        g.lineWidth = 4;
+        g.stroke();
+        for (const cxOff of [-36, 0, 36]) {
+          g.fillStyle = '#FFFDF5';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2;
+          g.fillRect(cxOff - 3.5, 0, 7, 14);
+          g.strokeRect(cxOff - 3.5, 0, 7, 14);
+          if (mistakes < maxMistakes) {
+            g.fillStyle = '#FFE033';
+            g.beginPath();
+            g.ellipse(cxOff, -4 + Math.sin(t * 16 + cxOff) * 1.5, 3.5, 6, 0, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        const intact = Math.max(0, maxMistakes - mistakes);
+        for (let c = 0; c < intact; c++) {
+          const px = (c - 1) * 20;
+          g.fillStyle = '#A5F3FC';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(px, 20); g.lineTo(px + 5, 29); g.lineTo(px, 37); g.lineTo(px - 5, 29);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
         g.restore();
 
         ctx.scenes.drawComicPill(
@@ -228,7 +268,6 @@ export const frogChoir = {
           const sp = f.spring.v;
           const bob = Math.sin(t * (isNext && !hideCue ? 10 : 3.5) + i) * (isNext && !hideCue ? 7 : 3);
 
-          // Spotlight cone only highlights next frog when NOT in LVL 9-10 hidden-memory mode!
           if ((isNext && !hideCue) || f.sung) {
             g.save();
             g.fillStyle = f.sung ? 'rgba(46, 232, 158, 0.16)' : 'rgba(255, 224, 51, 0.22)';
@@ -262,6 +301,42 @@ export const frogChoir = {
             armWave: f.sung ? t * 14 : isNext && !hideCue ? t * 8 : 0,
           });
 
+          // Sleeping Decoy Frog: closed sleeping eyelids, blue nightcap & pulsing snore bubble!
+          if (f.decoy && f.wrongFlash <= 0) {
+            g.save();
+            g.fillStyle = '#38764B';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 2.6;
+            for (const side of [-1, 1]) {
+              g.beginPath();
+              g.arc(fx + side * frogSize * 0.18, fy + bob - frogSize * 0.14, frogSize * 0.11, 0, Math.PI * 2);
+              g.fill();
+              g.stroke();
+              g.beginPath();
+              g.arc(fx + side * frogSize * 0.18, fy + bob - frogSize * 0.14, frogSize * 0.07, 0.15, Math.PI - 0.15);
+              g.stroke();
+            }
+            g.fillStyle = '#3B82F6';
+            g.beginPath();
+            g.moveTo(fx - frogSize * 0.22, fy + bob - frogSize * 0.24);
+            g.quadraticCurveTo(fx + frogSize * 0.05, fy + bob - frogSize * 0.56, fx + frogSize * 0.32, fy + bob - frogSize * 0.28);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.fillStyle = '#FFFFFF';
+            g.beginPath();
+            g.arc(fx + frogSize * 0.34, fy + bob - frogSize * 0.26, frogSize * 0.07, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            const sbR = frogSize * (0.08 + 0.03 * Math.sin(t * 4));
+            g.fillStyle = 'rgba(186, 230, 253, 0.72)';
+            g.beginPath();
+            g.arc(fx + frogSize * 0.12, fy + bob + frogSize * 0.06, sbR, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
+          }
+
           if (isNext && !hideCue) {
             const puffR = frogSize * 0.145 + Math.sin(t * 14) * (frogSize * 0.045);
             const sacY = fy + frogSize * 0.17 + bob;
@@ -280,8 +355,8 @@ export const frogChoir = {
           f.badgeY = badgeY;
           const hideNum = hideCue && f.seqNum > nextNum;
           g.save();
-          g.fillStyle = f.decoy ? '#334155' : f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
-          g.strokeStyle = ctx.palette.ink;
+          g.fillStyle = f.decoy ? '#1E293B' : f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
+          g.strokeStyle = f.decoy ? '#EF4444' : ctx.palette.ink;
           g.lineWidth = 4;
           const br = isNext ? 21 + Math.sin(t * 12) * 2.5 : 17;
           g.beginPath();
@@ -296,6 +371,27 @@ export const frogChoir = {
             isNext ? 21 : 17,
             f.sung || isNext ? ctx.palette.ink : ctx.palette.cream
           );
+          g.restore();
+        }
+
+        // Animated Maestro Conductor's Baton swooshing toward each tapped frog!
+        if (batonAnim) {
+          const pB = 1 - batonAnim.t / 0.24;
+          const bx0 = w * 0.5;
+          const by0 = h + 12;
+          const tipX = bx0 + (batonAnim.tx - bx0) * Math.min(1, pB * 1.5);
+          const tipY = by0 + (batonAnim.ty - by0) * Math.min(1, pB * 1.5) - Math.sin(pB * Math.PI) * 36;
+          g.save();
+          g.globalAlpha = Math.max(0.15, 1 - pB * 0.7);
+          g.lineCap = 'round';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 10;
+          g.beginPath(); g.moveTo(bx0, by0); g.lineTo(tipX, tipY); g.stroke();
+          g.strokeStyle = '#FFFDF5';
+          g.lineWidth = 5;
+          g.stroke();
+          g.fillStyle = ctx.palette.yellow;
+          g.beginPath(); g.arc(tipX, tipY, 7, 0, Math.PI * 2); g.fill();
           g.restore();
         }
       },

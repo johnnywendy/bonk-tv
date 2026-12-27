@@ -243,33 +243,47 @@ export const bossSneezeZilla = {
 
         if (phase === 1) {
           for (const pp of peppers) {
+            // Spiky flame hazard halo + drawn curved red chili pepper!
             g.save();
-            g.fillStyle = '#FF2E54';
+            g.translate(pp.x, pp.y);
+            g.fillStyle = 'rgba(255, 46, 84, 0.28)';
+            g.beginPath(); g.arc(0, 0, 26, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#EF4444';
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4;
+            g.lineWidth = 3.5;
             g.beginPath();
-            g.arc(pp.x, pp.y, 20, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
-            ctx.scenes.drawCelText(g, '🌶️', pp.x, pp.y + 1, 18, ctx.palette.yellow);
+            g.moveTo(-12, -8);
+            g.quadraticCurveTo(10, -14, 16, 12);
+            g.quadraticCurveTo(-2, 16, -12, -8);
+            g.closePath();
+            g.fill(); g.stroke();
+            g.strokeStyle = '#22C55E';
+            g.lineWidth = 4;
+            g.beginPath(); g.moveTo(-12, -8); g.lineTo(-17, -15); g.stroke();
+            ctx.scenes.drawCelText(g, '✕', 2, 2, 13, '#FFE033');
             g.restore();
           }
           for (const f of falling) {
+            const sr = f.golden ? 28 : 25;
+            g.save();
+            g.translate(f.x, f.y);
             g.fillStyle = f.color;
             g.strokeStyle = f.golden ? ctx.palette.magenta : ctx.palette.ink;
-            g.lineWidth = f.golden ? 5 : 4;
+            g.lineWidth = f.golden ? 4.5 : 4;
             g.beginPath();
-            g.arc(f.x, f.y, f.golden ? 29 : 26, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
+            g.arc(0, 0, sr, 0, Math.PI * 2);
+            g.fill(); g.stroke();
+            // Scalloped ice-cream ruffle rim at base of scoop!
+            g.fillStyle = f.color;
+            for (const rx of [-sr * 0.55, 0, sr * 0.55]) {
+              g.beginPath(); g.arc(rx, sr * 0.55, sr * 0.34, 0, Math.PI * 2); g.fill();
+            }
             g.fillStyle = 'rgba(255,255,255,0.45)';
-            g.beginPath();
-            g.arc(f.x - 8, f.y - 8, 7, 0, Math.PI * 2);
-            g.fill();
-            if (f.golden) ctx.scenes.drawCelText(g, '×2', f.x, f.y + 2, 15, ctx.palette.ink);
+            g.beginPath(); g.arc(-8, -8, 7, 0, Math.PI * 2); g.fill();
+            if (f.golden) ctx.scenes.drawCelText(g, '×2', 0, 2, 15, ctx.palette.ink);
+            g.restore();
           }
           ctx.drawPuppet(g, 'shiba', 'hyped', bowlX, h * 0.81, Math.min(116, w * 0.26), { armWave: t * 12 });
-          // Golden Sundae Bowl held cleanly above Banzai's head + caught pyramid scoops
           const bowlY = h * 0.64;
           const bs = bowlSpring.v;
           g.save();
@@ -301,42 +315,55 @@ export const bossSneezeZilla = {
           g.restore();
           ctx.scenes.drawCelText(
             g,
-            ctx.difficulty >= 5 ? `CATCH SCOOPS (${caught}/${scoopGoal}) • DODGE 🌶️!` : `PHASE 1: CATCH SCOOPS (${caught}/${scoopGoal})`,
+            ctx.difficulty >= 5 ? `CATCH SCOOPS (${caught}/${scoopGoal}) • DODGE CHILIS!` : `PHASE 1: CATCH SCOOPS (${caught}/${scoopGoal})`,
             w * 0.5,
             h * 0.93,
             15,
             ctx.palette.ink
           );
         } else if (phase === 2) {
-          // Alfonso holding back a colossal sneeze on left!
+          // Alfonso holding back a colossal sneeze on left (speech cleanly above head so it never overlaps cork!)
           const sneezeSwell = 1 + (1 - Math.min(1, plugs / plugGoal)) * 0.16;
-          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.2, h * 0.56, Math.min(134, w * 0.3) * sneezeSwell, {
+          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.22, h * 0.58, Math.min(126, w * 0.28) * sneezeSwell, {
             rot: Math.sin(t * 34) * 0.08,
-            speech: ctx.difficulty >= 6 ? 'HOLDING IT!!' : 'AH-CHOOO!!',
-            speechSide: 'right',
           });
-          // Giant shaking Pepper Shaker + Cork sliding into nozzle!
+          ctx.scenes.drawComicPill(g, ctx.difficulty >= 6 ? 'HOLDING IT!!' : 'AH-CHOOO!!', w * 0.24, h * 0.34, ctx.palette.cream, ctx.palette.ink, 12);
+
+          // Giant shaking Pepper Shaker + drifting pepper cloud + Cork sliding into nozzle!
           const ss = shakerSpring.v;
-          const shakerX = w * 0.58 + Math.sin(t * 48) * 5;
+          const shakerX = w * 0.64 + Math.sin(t * 48) * 5;
           const shakerY = h * 0.58;
+          const plugRatio = Math.min(1, plugProgress / plugGoal);
+          // Visible sneezing pepper-dust puffs drifting from shaker toward Alfonso!
+          if (plugRatio < 0.95) {
+            g.save();
+            for (let k = 0; k < 4; k++) {
+              const u = (t * 1.6 + k * 0.25) % 1;
+              const px = shakerX - 18 - u * (shakerX - w * 0.3);
+              const py = shakerY - 70 + Math.sin(u * 8 + k) * 16;
+              g.fillStyle = `rgba(92, 64, 51, ${((1 - u) * 0.55 * (1 - plugRatio)).toFixed(2)})`;
+              g.beginPath();
+              g.arc(px, py, 6 + u * 10, 0, Math.PI * 2);
+              g.fill();
+            }
+            g.restore();
+          }
+
           ctx.drawProp(
             g,
             'pepperShaker',
             shakerX,
             shakerY,
-            142 * (1 + (ss - 1) * 0.14),
-            166 * (1 - (ss - 1) * 0.12),
+            136 * (1 + (ss - 1) * 0.14),
+            160 * (1 - (ss - 1) * 0.12),
             Math.sin(t * 28) * 0.14
           );
 
-          // Cork sliding smoothly downward into the shaker cap as plugs progress!
-          const plugRatio = Math.min(1, plugProgress / plugGoal);
-          const corkStartY = shakerY - 146;
-          const corkEndY = shakerY - 82;
+          const corkStartY = shakerY - 142;
+          const corkEndY = shakerY - 78;
           const corkY = corkStartY + (corkEndY - corkStartY) * plugRatio + (1 - ss) * 14;
           g.save();
           g.translate(shakerX, corkY);
-          // Dashed downward push guide arrows
           if (plugRatio < 1) {
             g.strokeStyle = ctx.palette.yellow;
             g.lineWidth = 3.5;
@@ -347,7 +374,6 @@ export const bossSneezeZilla = {
             g.stroke();
             g.setLineDash([]);
           }
-          // Tapered wooden cork
           g.fillStyle = '#D99B52';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
@@ -359,7 +385,6 @@ export const bossSneezeZilla = {
           g.closePath();
           g.fill();
           g.stroke();
-          // Cork top highlight & grain dots
           g.fillStyle = '#F0C07C';
           g.beginPath();
           g.ellipse(0, -20, 26, 7, 0, 0, Math.PI * 2);
@@ -372,9 +397,8 @@ export const bossSneezeZilla = {
         } else {
           // Giant Completed Sundae Pyramid waiting for the Cherry!
           const sx = w * 0.5;
-          const { sy, sc, topScoopY, cherryTargetY } = getP3Layout(h);
+          const { sy, sc, cherryTargetY } = getP3Layout(h);
 
-          // Clean 3-2-1 Sundae Scoop Pyramid!
           const towerScoops = [
             { ox: -34 * sc, oy: -12 * sc, r: 27 * sc, col: scoopColors[0] },
             { ox: 34 * sc, oy: -12 * sc, r: 27 * sc, col: scoopColors[1] },
@@ -397,7 +421,6 @@ export const bossSneezeZilla = {
             g.fill();
           }
 
-          // Golden Sundae Bowl in front of base scoops
           g.fillStyle = ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 5;
@@ -411,6 +434,31 @@ export const bossSneezeZilla = {
           const activeX = cherryDrop ? cherryDrop.x : swingX;
           const aligned = Math.abs(activeX - sx) < 72;
 
+          // Chrome Parlor Sliding Rail + Dessert Tongs holding the cherry (so it never floats in empty air!)
+          g.save();
+          const railY = 58;
+          g.strokeStyle = '#94A3B8';
+          g.lineWidth = 6;
+          g.beginPath(); g.moveTo(24, railY); g.lineTo(w - 24, railY); g.stroke();
+          // Sliding trolley & dessert claw prongs
+          const craneX = cherryDrop ? cherryDrop.x : swingX;
+          const clawSpread = cherryDrop ? 28 : 14;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 6;
+          g.beginPath(); g.moveTo(craneX, railY); g.lineTo(craneX, h * 0.24 - 22); g.stroke();
+          g.fillStyle = aligned ? ctx.palette.mint : '#FFE033';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath(); g.roundRect(craneX - 18, railY - 10, 36, 20, 6); g.fill(); g.stroke();
+          // Curved claw tongs
+          g.strokeStyle = '#E2E8F0';
+          g.lineWidth = 4;
+          g.beginPath();
+          g.moveTo(craneX - 4, h * 0.24 - 22); g.lineTo(craneX - clawSpread, h * 0.24 - 4);
+          g.moveTo(craneX + 4, h * 0.24 - 22); g.lineTo(craneX + clawSpread, h * 0.24 - 4);
+          g.stroke();
+          g.restore();
+
           // Dashed vertical cherry aim guide + target bullseye right above top scoop!
           if (!won) {
             g.save();
@@ -422,7 +470,6 @@ export const bossSneezeZilla = {
             g.lineTo(activeX, cherryTargetY);
             g.stroke();
             g.setLineDash([]);
-            // Target landing halo seated right on top scoop
             g.strokeStyle = aligned ? ctx.palette.mint : ctx.palette.yellow;
             g.lineWidth = aligned ? 5 : 3.5;
             g.beginPath();

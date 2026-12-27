@@ -237,7 +237,7 @@ export const propCatchBackstage = {
           ctx.drawProp(g, 'topHat', hatX, hatY, 52, 46, wobble + duckTilt);
           ctx.drawProp(g, 'rubberChicken', chickX, chickY, 42, 54, -wobble + duckTilt * 1.15);
           if (cleared >= 2) {
-            ctx.drawProp(g, 'crown', chickX + Math.sin(t * 11) * 5, chickY - 30 + duckBlend * 14, 34, 24, wobble * 1.4 + duckTilt);
+            ctx.drawProp(g, 'trophy', chickX + Math.sin(t * 11) * 5, chickY - 34 + duckBlend * 14, 34, 36, wobble * 1.4 + duckTilt);
           }
           g.restore();
         } else {
@@ -268,24 +268,45 @@ export const propCatchBackstage = {
             g.restore();
             ctx.scenes.drawCelText(g, '▼ DUCK', hx, floorY - 144, 13, ctx.palette.yellow);
           } else {
-            // Ground floor shadow + spinning crate/clapperboard
+            // Rolling Studio Equipment Road-Case Crate on spinning caster wheels!
             g.save();
             g.fillStyle = 'rgba(12, 6, 24, 0.45)';
             g.beginPath();
             g.ellipse(hx, floorY + 3, 34, 8, 0, 0, Math.PI * 2);
             g.fill();
-            g.shadowColor = 'rgba(10, 6, 22, 0.55)';
-            g.shadowOffsetX = 4;
-            g.shadowOffsetY = 5;
-            ctx.drawProp(g, 'clapperboard', hx, floorY - 28, 72, 66, -t * 6);
+            // Wooden road case body with metal corner brackets
+            g.fillStyle = '#C98A4B';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4;
+            g.beginPath();
+            g.roundRect(hx - 28, floorY - 56, 56, 46, 6);
+            g.fill();
+            g.stroke();
+            g.strokeStyle = '#7C4D1E';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.moveTo(hx - 24, floorY - 52); g.lineTo(hx + 24, floorY - 14);
+            g.moveTo(hx + 24, floorY - 52); g.lineTo(hx - 24, floorY - 14);
+            g.stroke();
+            ctx.scenes.drawCelText(g, 'PROPS', hx, floorY - 33, 10, '#FFF6E5');
+            // Spinning caster wheels
+            for (const wx of [hx - 18, hx + 18]) {
+              g.fillStyle = '#334155';
+              g.strokeStyle = ctx.palette.ink;
+              g.lineWidth = 3;
+              g.beginPath();
+              g.arc(wx, floorY - 5, 7, 0, Math.PI * 2);
+              g.fill();
+              g.stroke();
+            }
             g.restore();
             ctx.scenes.drawCelText(g, '▲ JUMP', hx, floorY - 72, 13, ctx.palette.cyan);
           }
         }
 
         if (!done) {
-          ctx.scenes.drawComicPill(g, '▲ TOP / SWIPE UP', w - 90, h * 0.26, pose === 'jump' ? ctx.palette.mint : ctx.palette.cyan, ctx.palette.ink, 11, 0.02);
-          ctx.scenes.drawComicPill(g, '▼ LOW / SWIPE DN', w - 90, h * 0.87, pose === 'duck' ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 11, -0.02);
+          ctx.scenes.drawComicPill(g, '▲ TAP TOP / SWIPE UP: JUMP', w * 0.5, 64, pose === 'jump' ? ctx.palette.mint : ctx.palette.cyan, ctx.palette.ink, 11);
+          ctx.scenes.drawComicPill(g, '▼ TAP BOTTOM / SWIPE DN: DUCK', w * 0.5, h - 22, pose === 'duck' ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 11);
         }
       },
       onTimeout() {

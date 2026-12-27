@@ -225,6 +225,49 @@ export const scoopTower = {
 
         const baseY = h * 0.8;
         const expr = fallen ? 'shocked' : done ? 'hyped' : danger ? 'panic' : 'smug';
+
+        // Floor counter slide track + live glowing position dot so horizontal sliding is instantly readable!
+        g.save();
+        const trackL = w * 0.12;
+        const trackR = w * 0.88;
+        const trackY = baseY + 54;
+        g.strokeStyle = 'rgba(22, 16, 36, 0.55)';
+        g.lineWidth = 10;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(trackL, trackY);
+        g.lineTo(trackR, trackY);
+        g.stroke();
+        g.strokeStyle = danger ? ctx.palette.magenta : ctx.palette.cyan;
+        g.lineWidth = 4;
+        g.stroke();
+        g.fillStyle = ctx.palette.yellow;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(handX, trackY, 10, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+
+        // Faint red tip-limit boundary guides behind cone so players can feel the tipping threshold!
+        if (!fallen) {
+          g.save();
+          g.translate(handX, baseY - 24);
+          g.strokeStyle = danger ? 'rgba(255, 46, 136, 0.65)' : 'rgba(255, 46, 136, 0.25)';
+          g.lineWidth = 3;
+          g.setLineDash([7, 7]);
+          for (const sgn of [-1, 1]) {
+            const lim = sgn * p.maxAngle;
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.lineTo(Math.sin(lim) * 145, -Math.cos(lim) * 145);
+            g.stroke();
+          }
+          g.setLineDash([]);
+          g.restore();
+        }
+
         ctx.drawPuppet(g, 'shiba', expr, handX, baseY + 12, Math.min(120, w * 0.26), {
           rot: angle * 0.18,
           armWave: danger ? t * 18 : 0,
@@ -244,6 +287,14 @@ export const scoopTower = {
           g.lineTo(0, 8);
           g.closePath();
           g.fill();
+          g.stroke();
+
+          // Waffle criss-cross texture lines on cone
+          g.strokeStyle = 'rgba(138, 76, 18, 0.45)';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(-14, -48); g.lineTo(5, -10);
+          g.moveTo(14, -48); g.lineTo(-5, -10);
           g.stroke();
 
           const vs = DS.viewportScale(w, h).s;
@@ -275,46 +326,43 @@ export const scoopTower = {
           ctx.drawProp(g, 'cherry', curX, curY - 2, 38, 38, angle * 0.4);
           g.restore();
 
-          // Curved recovery arrow near top scoop when tilting dangerously!
-          if (!done && Math.abs(angle) > p.maxAngle * 0.46) {
-            const cosA = Math.cos(angle);
-            const sinA = Math.sin(angle);
-            const topWorldX = handX + curX * cosA - (curY - 12) * sinA;
-            const topWorldY = baseY - 24 + curX * sinA + (curY - 12) * cosA;
-            const dir = angle > 0 ? -1 : 1; // point back toward upright center
-            const pulse = 1 + Math.sin(t * 18) * 0.12;
+          // Cartoon Shiba paws firmly gripping the waffle cone base!
+          g.save();
+          g.fillStyle = '#E89D4D';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          for (const side of [-1, 1]) {
+            g.beginPath();
+            g.ellipse(handX + side * 14, baseY - 24, 11, 8, side * 0.25, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+          g.restore();
+
+          // TRUE Slide-Direction Arrow beside Shiba! (Cone leans RIGHT -> slide RIGHT to get under it!)
+          if (!done && Math.abs(angle) > 0.22) {
+            const slideDir = angle > 0 ? 1 : -1;
+            const pulse = 1 + Math.sin(t * 18) * 0.14;
+            const arrowX = Math.max(46, Math.min(w - 46, handX + slideDir * 68));
+            const arrowY = baseY + 6;
             g.save();
-            g.translate(
-              Math.max(46, Math.min(w - 46, topWorldX + dir * 34)),
-              Math.max(66, topWorldY - 10)
-            );
+            g.translate(arrowX, arrowY);
             g.scale(pulse, pulse);
-            g.lineCap = 'round';
-            g.lineJoin = 'round';
-            // Arc curving back toward center
-            const drawArc = () => {
-              g.beginPath();
-              if (dir < 0) {
-                g.arc(10, 18, 28, -0.35, -1.95, true);
-              } else {
-                g.arc(-10, 18, 28, -Math.PI + 0.35, -Math.PI + 1.95, false);
-              }
-              g.stroke();
-              // Arrowhead at upright tip of curve
-              const tipX = dir < 0 ? 10 + Math.cos(-1.95) * 28 : -10 + Math.cos(-Math.PI + 1.95) * 28;
-              const tipY = 18 + Math.sin(-1.95) * 28;
-              g.beginPath();
-              g.moveTo(tipX - dir * 10, tipY - 8);
-              g.lineTo(tipX, tipY);
-              g.lineTo(tipX - dir * 10, tipY + 10);
-              g.stroke();
-            };
+            g.fillStyle = danger ? ctx.palette.yellow : ctx.palette.mint;
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 10;
-            drawArc();
-            g.strokeStyle = danger ? ctx.palette.yellow : ctx.palette.mint;
-            g.lineWidth = 5;
-            drawArc();
+            g.lineWidth = 4.5;
+            g.lineJoin = 'round';
+            g.beginPath();
+            g.moveTo(slideDir * 24, 0);
+            g.lineTo(-slideDir * 4, -20);
+            g.lineTo(-slideDir * 4, -9);
+            g.lineTo(-slideDir * 24, -9);
+            g.lineTo(-slideDir * 24, 9);
+            g.lineTo(-slideDir * 4, 9);
+            g.lineTo(-slideDir * 4, 20);
+            g.closePath();
+            g.fill();
+            g.stroke();
             g.restore();
           }
         }

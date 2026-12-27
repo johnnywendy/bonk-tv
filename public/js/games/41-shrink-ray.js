@@ -125,11 +125,23 @@ export const shrinkRay = {
         }
         g.restore();
 
-        // Dr. Squeaks aiming the Shrink-O-Matic Ray from left!
+        // Dr. Squeaks holding a chunky retro Shrink-O-Matic Ray Gun on the left!
         ctx.drawPuppet(g, 'mouse', won ? 'hyped' : done ? 'shocked' : 'smug', squeaksX, h * 0.56, Math.min(118, w * 0.26), {
           armWave: t * 12,
           sticker: true,
         });
+        g.save();
+        g.translate(squeaksX + 26, beamY);
+        g.fillStyle = '#94A3B8';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath(); g.roundRect(-8, -11, 34, 22, 6); g.fill(); g.stroke();
+        // Brass cooling coils + glowing dish nozzle
+        g.fillStyle = '#FFE033';
+        g.fillRect(6, -13, 6, 26); g.strokeRect(6, -13, 6, 26);
+        g.fillStyle = inZone ? ctx.palette.mint : ctx.palette.cyan;
+        g.beginPath(); g.ellipse(28, 0, 7, 15, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.restore();
 
         // Cap Alfonso's max scale on 390px so he never covers Dr. Squeaks!
         const minSize = 36;

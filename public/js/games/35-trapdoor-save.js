@@ -192,7 +192,9 @@ export const trapdoorSave = {
           13
         );
 
-        const floorY = h * 0.76;
+        const floorY = h * 0.74;
+        const halfPit = Math.min(42, Math.max(30, w * 0.098));
+        const pitW = halfPit * 2;
         // Draw dark abyss pit openings first so falling characters tumble into them
         for (const tr of traps) {
           const tx = tr.nx * w;
@@ -202,15 +204,15 @@ export const trapdoorSave = {
             pitGrad.addColorStop(0, '#07040F');
             pitGrad.addColorStop(1, '#1A0F2E');
             g.fillStyle = pitGrad;
-            g.fillRect(tx - 46, floorY - 6, 92, h - floorY + 10);
+            g.fillRect(tx - halfPit, floorY - 6, pitW, h - floorY + 10);
             // Open trapdoor flaps angled down
             g.fillStyle = '#5C3A21';
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 3.5;
-            g.fillRect(tx - 54, floorY - 4, 10, 34);
-            g.strokeRect(tx - 54, floorY - 4, 10, 34);
-            g.fillRect(tx + 44, floorY - 4, 10, 34);
-            g.strokeRect(tx + 44, floorY - 4, 10, 34);
+            g.fillRect(tx - halfPit - 8, floorY - 4, 10, 32);
+            g.strokeRect(tx - halfPit - 8, floorY - 4, 10, 32);
+            g.fillRect(tx + halfPit - 2, floorY - 4, 10, 32);
+            g.strokeRect(tx + halfPit - 2, floorY - 4, 10, 32);
             g.restore();
           }
         }
@@ -221,7 +223,6 @@ export const trapdoorSave = {
           const wy = floorY - 30 + fl.fallY;
           const shrink = Math.max(0.45, 1 - fl.fallY / 260);
           g.save();
-          // Vertical cartoon speedlines above tumbling character
           g.strokeStyle = fl.isGremlin ? ctx.palette.mint : ctx.palette.magenta;
           g.lineWidth = 3;
           g.lineCap = 'round';
@@ -243,45 +244,78 @@ export const trapdoorSave = {
           g.restore();
         }
 
-        // Interactive Trapdoor rim, shut plank & spring latch timer bar!
+        // Interactive Trapdoor slats, timer bar & chunky floor stage-switch buttons!
         for (const tr of traps) {
           const tx = tr.nx * w;
           g.save();
           if (tr.open) {
             g.strokeStyle = ctx.palette.magenta;
-            g.lineWidth = 4.5;
-            g.strokeRect(tx - 46, floorY - 6, 92, 22);
-            ctx.scenes.drawCelText(g, 'OPEN! TAP', tx, floorY + 34, 13, ctx.palette.magenta);
+            g.lineWidth = 4;
+            g.strokeRect(tx - halfPit, floorY - 6, pitW, 20);
           } else {
             const frac = Math.max(0, Math.min(1, tr.latchT / p.latchHoldSec));
             const warn = frac < 0.3;
             g.fillStyle = warn ? ctx.palette.yellow : ctx.palette.mint;
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4.5;
-            g.fillRect(tx - 46, floorY - 6, 92, 16);
-            g.strokeRect(tx - 46, floorY - 6, 92, 16);
+            g.lineWidth = 4;
+            g.fillRect(tx - halfPit, floorY - 6, pitW, 16);
+            g.strokeRect(tx - halfPit, floorY - 6, pitW, 16);
+            // Wood slat divider lines on closed door
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(tx, floorY - 6); g.lineTo(tx, floorY + 10);
+            g.stroke();
             // Spring latch countdown strip
             g.fillStyle = ctx.palette.plum950;
-            g.fillRect(tx - 40, floorY + 14, 80, 7);
+            g.fillRect(tx - halfPit + 4, floorY + 13, pitW - 8, 7);
             g.fillStyle = warn ? ctx.palette.magenta : ctx.palette.cyan;
-            g.fillRect(tx - 39, floorY + 15, 78 * frac, 5);
-            ctx.scenes.drawCelText(g, warn ? 'SPRINGING!' : 'SHUT ✔', tx, floorY + 36, 13, warn ? ctx.palette.yellow : ctx.palette.mint);
+            g.fillRect(tx - halfPit + 5, floorY + 14, (pitW - 10) * frac, 5);
           }
+          // Chunky tactile stage switch button beneath each trapdoor!
+          const bw = Math.min(104, w * 0.28);
+          const by = h - 46;
+          g.fillStyle = ctx.palette.ink;
+          g.beginPath(); g.roundRect(tx - bw / 2 + 3, by + 3, bw, 36, 10); g.fill();
+          g.fillStyle = tr.open ? ctx.palette.magenta : ctx.palette.mint;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath(); g.roundRect(tx - bw / 2, by, bw, 36, 10); g.fill(); g.stroke();
+          ctx.scenes.drawCelText(g, tr.open ? 'TAP: SHUT' : 'SHUT ✔', tx, by + 19, 12, tr.open ? ctx.palette.cream : ctx.palette.ink);
           g.restore();
         }
 
-        // Marching Cast Stars & TV Gremlins on stage!
+        // Marching Cast Stars (gold ✔ SAVE halo) vs TV Gremlins (red ▼ DROP! villain aura)!
         for (const wk of walkers) {
           if (wk.fallen) continue;
           const wx = wk.xFrac * w;
           const wy = floorY - 52 - Math.abs(Math.sin(t * 11 + wx * 0.02)) * 8;
           if (wk.isGremlin) {
+            g.save();
+            g.fillStyle = 'rgba(255, 46, 136, 0.30)';
+            g.strokeStyle = '#FF2E88';
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(wx, wy, 44 + Math.sin(t * 16) * 3, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
             ctx.drawProp(g, 'tvGremlin', wx, wy, 78, 78, Math.sin(t * 12) * 0.14);
+            ctx.scenes.drawCelText(g, '▼ DROP!', wx, wy - 50, 12, '#FF2E88');
           } else {
-            ctx.drawPuppet(g, wk.castId, 'happy', wx, wy, 96, {
+            g.save();
+            g.fillStyle = 'rgba(46, 232, 158, 0.24)';
+            g.strokeStyle = '#FFE033';
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(wx, wy, 48, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
+            ctx.drawPuppet(g, wk.castId, 'happy', wx, wy, 94, {
               armWave: t * 10,
               sticker: true,
             });
+            ctx.scenes.drawCelText(g, '✔ SAVE', wx, wy - 54, 12, '#2EE89E');
           }
         }
       },

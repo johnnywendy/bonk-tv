@@ -174,9 +174,9 @@ export const vetBandaid = {
           14
         );
 
-        const olgaSize = Math.min(112, w * 0.25);
-        const olgaX = Math.max(olgaSize * 0.52 + 8, w * 0.16);
-        ctx.drawPuppet(g, 'bear', won ? 'hyped' : 'happy', olgaX, h * 0.67, olgaSize, {
+        const olgaSize = Math.min(88, w * 0.21);
+        const olgaX = Math.max(olgaSize * 0.5 + 8, w * 0.13);
+        ctx.drawPuppet(g, 'bear', won ? 'hyped' : 'happy', olgaX, h * 0.80, olgaSize, {
           sticker: true,
           armWave: t * 8,
         });
@@ -190,58 +190,80 @@ export const vetBandaid = {
           sy: 1 - (sp - 1) * 0.13,
         });
 
-        // Giant reward lollipop on win, or Cone of Shame on fail!
+        // Giant reward lollipop on win, or Curved Translucent Cone of Shame on fail!
         if (won) {
           ctx.scenes.drawCelText(g, '🍭', bf.cx + bf.size * 0.28, bf.cy - bf.size * 0.22, 44, ctx.palette.yellow);
         } else if (done && !won) {
           g.save();
-          g.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          g.fillStyle = 'rgba(226, 232, 240, 0.72)';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4;
           g.beginPath();
-          g.moveTo(bf.cx - 48, bf.cy - 44);
-          g.lineTo(bf.cx + 48, bf.cy - 44);
-          g.lineTo(bf.cx + 22, bf.cy + 16);
-          g.lineTo(bf.cx - 22, bf.cy + 16);
+          g.moveTo(bf.cx - 56, bf.cy - 34);
+          g.quadraticCurveTo(bf.cx, bf.cy - 60, bf.cx + 56, bf.cy - 34);
+          g.lineTo(bf.cx + 26, bf.cy + 26);
+          g.quadraticCurveTo(bf.cx, bf.cy + 36, bf.cx - 26, bf.cy + 26);
           g.closePath();
           g.fill();
           g.stroke();
           g.restore();
         }
 
-        // Yellow TICKLE! spots
+        // Spiky Black & Yellow "DO NOT TOUCH" Tickle Hazard Badges (unmistakably NOT a bonus!)
         if (!done) {
           for (const tk of tickles) {
             g.save();
-            g.fillStyle = tk.flash > 0 ? '#FFFFFF' : '#FDE047';
-            g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 3.5;
+            g.translate(tk.x, tk.y);
+            g.fillStyle = tk.flash > 0 ? '#FFFFFF' : '#18181B';
+            g.strokeStyle = '#FACC15';
+            g.lineWidth = 3;
             g.beginPath();
-            g.arc(tk.x, tk.y, 17 + Math.sin(t * 16) * 2, 0, Math.PI * 2);
+            const spikes = 8;
+            for (let s = 0; s < spikes * 2; s++) {
+              const a = (s * Math.PI) / spikes + t * 2;
+              const r = s % 2 === 0 ? 22 : 14;
+              if (s === 0) g.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+              else g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            g.closePath();
             g.fill();
             g.stroke();
-            ctx.scenes.drawCelText(g, '🪶', tk.x, tk.y + 1, 16, ctx.palette.ink);
+            ctx.scenes.drawCelText(g, '🪶', 0, 1, 14, '#FFFFFF');
+            // Bold red prohibition slash over feather!
+            g.strokeStyle = '#EF4444';
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.arc(0, 0, 15, 0, Math.PI * 2);
+            g.moveTo(-10, -10); g.lineTo(10, 10);
+            g.stroke();
             g.restore();
           }
         }
 
+        // Medical-Cross Red Boo-Boo Targets & Right-Sized Band-Aids!
+        const baW = Math.min(54, bf.size * 0.28);
+        const baH = baW * 0.56;
         for (const spot of spots) {
           if (spot.fixed) {
-            ctx.drawProp(g, 'bandaid', spot.x, spot.y, 70, 40, bf.rot - 0.12);
+            ctx.drawProp(g, 'bandaid', spot.x, spot.y, baW, baH, bf.rot - 0.12);
           } else {
             g.save();
+            const pulse = Math.sin(t * 14 + spot.id) * 3;
             g.fillStyle = 'rgba(255, 46, 136, 0.28)';
             g.beginPath();
-            g.arc(spot.x, spot.y, 26 + Math.sin(t * 14 + spot.id) * 4, 0, Math.PI * 2);
+            g.arc(spot.x, spot.y, 26 + pulse, 0, Math.PI * 2);
             g.fill();
-            g.fillStyle = ctx.palette.magenta;
+            g.fillStyle = '#FF2E88';
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4;
+            g.lineWidth = 3.8;
             g.beginPath();
-            g.arc(spot.x, spot.y, 19 + Math.sin(t * 14 + spot.id) * 3, 0, Math.PI * 2);
+            g.arc(spot.x, spot.y, 19 + pulse * 0.6, 0, Math.PI * 2);
             g.fill();
             g.stroke();
-            ctx.scenes.drawCelText(g, '💢', spot.x, spot.y + 1, 18, ctx.palette.yellow);
+            // Crisp white medical cross target icon!
+            g.fillStyle = '#FFFFFF';
+            g.fillRect(spot.x - 9, spot.y - 3, 18, 6);
+            g.fillRect(spot.x - 3, spot.y - 9, 6, 18);
             g.restore();
           }
         }

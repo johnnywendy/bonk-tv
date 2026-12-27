@@ -463,6 +463,9 @@ check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spin
   const ellipseCalls = [];
   const checkG = new Proxy({}, {
     get: (_t, prop) => (...args) => {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') {
+        return { addColorStop() {} };
+      }
       if (prop === 'ellipse') {
         assert.ok(args[2] > 0 && args[3] > 0, `Negative ellipse radius: rx=${args[2]} ry=${args[3]}`);
         ellipseCalls.push(args);
@@ -729,6 +732,73 @@ check('Audio Overhaul: 14 themes, all 80 games mapped, 16 cast voices & all stud
   assert.equal(soundEngine.musicActive, false);
   assert.equal(soundEngine.grooveTimer, null);
   soundEngine.ctx = null;
+});
+
+check('Visual Readability Overhaul: Vaudeville Hook, Wave 1 Micro-Blitz & Wave 2 Party/Late Night contracts', () => {
+  // 1. 49-vaudeville-hook redo: no duplicate owl in BAD_ACTS, poised hook & drag animation, renders cleanly
+  const hookSrc = fs.readFileSync(new URL('../public/js/games/49-vaudeville-hook.js', import.meta.url), 'utf8');
+  assert.ok(!/BAD_ACTS\s*=\s*\[[\s\S]*?cast:\s*'owl'[\s\S]*?\]/.test(hookSrc), 'BAD_ACTS must not reuse good-act cast owl');
+  assert.ok(hookSrc.includes('YANK_DUR') && hookSrc.includes('YANK OFF!'), '49-vaudeville-hook must render poised hook & yank-off action');
+  const hookMod = GAME_REGISTRY['vaudeville-hook'];
+  const hookCtx = makeMockMicroCtx({ w: 390, h: 560, seed: 42 });
+  const hookInst = hookMod.create(hookCtx);
+  const noopG = new Proxy({}, {
+    get(_, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => ({ addColorStop() {} });
+      if (prop === 'measureText') return () => ({ width: 24 });
+      return () => {};
+    },
+  });
+  hookInst.update(0.1, 0.1, 390, 560);
+  hookInst.render(noopG, 390, 560, 0.1);
+
+  // 2. 32-prop-catch-backstage fixed missing 'crown' prop sprite & 05-scoop-tower non-inverted arrow
+  const propSrc = fs.readFileSync(new URL('../public/js/games/32-prop-catch-backstage.js', import.meta.url), 'utf8');
+  assert.ok(!propSrc.includes("prop: 'crown'"), '32-prop-catch-backstage must not request missing crown sprite');
+  const scoopSrc = fs.readFileSync(new URL('../public/js/games/05-scoop-tower.js', import.meta.url), 'utf8');
+  assert.ok(scoopSrc.includes('angle > 0 ? 1 : -1'), '05-scoop-tower recovery arrow must match cone lean direction');
+
+  // 3. Dis or Dat live snapshot: myAnswered vs myDone split on item 0
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0, screwsLeft: 1 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0, screwsLeft: 1 },
+  ];
+  const dd = ALL_PARTY_FACTORIES['dis-or-dat'](makePartyCtx(players));
+  dd.onAction('p1', { kind: 'sort', side: 0 });
+  const ddSnap = dd.getSnapshot('p1');
+  assert.equal(ddSnap.myAnswered, true, 'dis-or-dat must set myAnswered after item 1 pick');
+  assert.equal(ddSnap.myDone, false, 'dis-or-dat must keep myDone false until all items are completed');
+
+  // 4. Gibberish TV myLockedOut vs mySolved snapshot contract
+  const gib = ALL_PARTY_FACTORIES['gibberish-tv'](makePartyCtx(players));
+  gib.tick(13.0, 13.0);
+  gib.onAction('p1', { kind: 'panicPick', value: 99 });
+  const gibSnap = gib.getSnapshot('p1');
+  assert.equal(gibSnap.myLockedOut, true, 'gibberish-tv must expose myLockedOut: true after wrong panicPick');
+  assert.equal(gibSnap.mySolved, false, 'gibberish-tv must keep mySolved: false after wrong panicPick');
+
+  // 5. Bonk Attack exposes pairFrac & Paths of Peril exposes boolean steal on chests
+  const ba = ALL_PARTY_FACTORIES['bonk-attack'](makePartyCtx(players));
+  ba.tick(0.5, 0.5);
+  const baSnap = ba.getSnapshot('p1');
+  assert.equal(typeof baSnap.pairFrac, 'number', 'bonk-attack must expose numeric pairFrac');
+  assert.ok(baSnap.pairFrac >= 0 && baSnap.pairFrac <= 1, 'bonk-attack pairFrac must be in [0, 1]');
+
+  const pop = ALL_PARTY_FACTORIES['paths-of-peril-tv'](makePartyCtx(players));
+  const popSnap = pop.getSnapshot('p1');
+  assert.ok(popSnap.chests.every((c) => typeof c.steal === 'boolean'), 'paths-of-peril-tv chests must expose boolean steal');
+
+  // 6. Party & Late Night renderer + CSS readability contracts
+  const bpSrc = fs.readFileSync(new URL('../public/js/party/bonkPartyRenderers.js', import.meta.url), 'utf8');
+  assert.ok(bpSrc.includes('dirLean') && !bpSrc.includes('down: Math.PI,'), 'look-away-camera must not flip puppets upside down');
+  assert.ok(bpSrc.includes('▼ YOU'), 'drawNamedPuppet must render high-contrast YOU badge');
+  assert.ok(bpSrc.includes('NO-BACKS!'), 'bomb-roulette must render NO-BACKS shield indicator');
+  assert.ok(bpSrc.includes('YOU ARE THE CAMERA'), 'look-away-camera must show explicit role banner');
+
+  const lnSrc = fs.readFileSync(new URL('../public/js/party/lateNightRenderers.js', import.meta.url), 'utf8');
+  assert.ok(lnSrc.includes('data-ba-bar') && lnSrc.includes('LOCKED OUT'), 'lateNightRenderers must render live Bonk Attack timer bar and Gibberish locked-out state');
+  const cssSrc = fs.readFileSync(new URL('../public/css/bonk.css', import.meta.url), 'utf8');
+  assert.ok(cssSrc.includes('.ln-toast-word') && /\.latenight-layer[\s\S]*?justify-content:\s*flex-start/.test(cssSrc), 'bonk.css must use flex-start on .latenight-layer and style .ln-toast-word');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

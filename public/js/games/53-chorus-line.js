@@ -167,8 +167,30 @@ export const chorusLine = {
         g.stroke();
         g.restore();
 
-        // Target floor marker ring under YOUR star (slot 4)
+        // 4-Beat Overhead Rhythm Cadence Pips (1-2-3-KICK!)
+        for (let i = 0; i < 4; i++) {
+          const px = slotX(i, w);
+          const py = h * 0.24;
+          const active = Math.abs(sweepPos - i) < 0.45;
+          g.save();
+          g.fillStyle = i === mySlot ? (active ? ctx.palette.mint : ctx.palette.yellow) : active ? ctx.palette.yellow : 'rgba(18, 12, 32, 0.72)';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.arc(px, py, active ? 16 : 12, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, i === mySlot ? '★' : String(i + 1), px, py + 1, active ? 15 : 12, active || i === mySlot ? ctx.palette.ink : ctx.palette.cream);
+          g.restore();
+        }
+
+        // Bouncing giant "▼ YOU!" pointer over your dancer!
         const myX = slotX(mySlot, w);
+        if (!done) {
+          ctx.scenes.drawComicPill(g, '▼ YOU!', myX, h * 0.34 + Math.sin(t * 10) * 5, hot ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 12);
+        }
+
+        // Target floor marker ring under YOUR star (slot 4)
         g.save();
         g.strokeStyle = hot ? '#2EE89E' : lockoutT > 0 ? ctx.palette.magenta : 'rgba(255, 224, 51, 0.55)';
         g.lineWidth = hot ? 5 : 3;
@@ -179,22 +201,64 @@ export const chorusLine = {
         g.setLineDash([]);
         g.restore();
 
-        // 4 Broadway Dancers with white die-cut sticker outlines!
-        const dancerSize = Math.min(116, w * 0.23);
+        // 4 Broadway Dancers with hilarious cartoon kicking legs & shiny red tap-shoes!
+        const dancerSize = Math.min(108, w * 0.22);
         for (let i = 0; i < 4; i++) {
           const dx = slotX(i, w);
-          const dy = h * 0.62;
+          const dy = h * 0.59;
           const isMe = i === mySlot;
           const prox = Math.max(0, 1 - Math.abs(sweepPos - i) / 0.55);
-          const npcLift = !isMe ? prox * 26 : 0;
-          const myLift = isMe ? kickAnim * 38 : 0;
+          const kickPower = isMe ? kickAnim : prox;
+          const lift = isMe ? kickAnim * 30 : prox * 20;
           const expr = isMe
             ? (won ? 'hyped' : lockoutT > 0 ? 'shocked' : hot ? 'hyped' : 'idle')
             : (prox > 0.4 ? 'happy' : 'idle');
 
-          ctx.drawPuppet(g, dancers[i], expr, dx, dy - (isMe ? myLift : npcLift), dancerSize, {
+          // Standing leg + high-kicking Broadway leg with red tap shoe & golden swoosh!
+          const hipY = dy - lift + dancerSize * 0.36;
+          const legLen = dancerSize * 0.48;
+          const kickAng = -0.15 - kickPower * (isMe ? 1.55 : 1.25);
+          g.save();
+          g.lineCap = 'round';
+          // Standing leg
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 10;
+          g.beginPath(); g.moveTo(dx - 7, hipY); g.lineTo(dx - 10, hipY + legLen); g.stroke();
+          g.strokeStyle = '#FFF6E5';
+          g.lineWidth = 5;
+          g.stroke();
+          // Kicking leg!
+          const footX = dx + 6 + Math.cos(kickAng + Math.PI * 0.5) * legLen;
+          const footY = hipY + Math.sin(kickAng + Math.PI * 0.5) * legLen;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 10;
+          g.beginPath(); g.moveTo(dx + 6, hipY); g.lineTo(footX, footY); g.stroke();
+          g.strokeStyle = '#FFF6E5';
+          g.lineWidth = 5;
+          g.stroke();
+          // Shiny red Broadway tap-shoes!
+          for (const [sx, sy] of [[dx - 10, hipY + legLen], [footX, footY]]) {
+            g.fillStyle = '#FF2E88';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3;
+            g.beginPath();
+            g.ellipse(sx + 5, sy, 10, 6, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+          // Golden kick-arc motion swoosh when kicking high!
+          if (kickPower > 0.35) {
+            g.strokeStyle = isMe ? '#2EE89E' : '#FFE033';
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.arc(dx + 6, hipY, legLen * 0.92, 0.25, 1.35, false);
+            g.stroke();
+          }
+          g.restore();
+
+          ctx.drawPuppet(g, dancers[i], expr, dx, dy - lift, dancerSize, {
             sticker: true,
-            rot: isMe ? (lockoutT > 0 ? Math.sin(t * 50) * 0.22 : -kickAnim * 0.24) : -prox * 0.15,
+            rot: isMe ? (lockoutT > 0 ? Math.sin(t * 50) * 0.22 : -kickAnim * 0.22) : -prox * 0.14,
             armWave: t * 10 + i,
             label: isMe ? 'YOU ★' : '',
           });

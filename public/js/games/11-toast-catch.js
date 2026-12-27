@@ -118,7 +118,8 @@ export const toastCatch = {
 
         if (keys.left) targetX -= w * 0.85 * dt;
         if (keys.right) targetX += w * 0.85 * dt;
-        targetX = Math.max(w * 0.22, Math.min(w * 0.88, targetX));
+        const minPlateX = Math.max(w * 0.27, w * 0.13 + 38 + getCatchPad(w, h) * 0.55);
+        targetX = Math.max(minPlateX, Math.min(w * 0.88, targetX));
         px += (targetX - px) * Math.min(1, dt * 18);
 
         spawnTimer -= dt;
@@ -199,21 +200,59 @@ export const toastCatch = {
           14.5
         );
 
+        // Chunky Retro Chrome-Red Volcano Toaster with glowing slots, spring lever & launch flames!
         const tx = w * 0.13;
         const ty = h * 0.78;
         g.save();
         g.translate(tx, ty);
         g.scale(1 + toasterRecoil * 0.18, 1 - toasterRecoil * 0.22);
-        g.fillStyle = '#E2EAF4';
+        // Launch flame plume shooting out of slots on pop!
+        if (toasterRecoil > 0.08) {
+          g.fillStyle = '#FF5A26';
+          g.beginPath();
+          g.moveTo(-18, -32); g.lineTo(0, -58 - toasterRecoil * 24); g.lineTo(18, -32);
+          g.closePath();
+          g.fill();
+          g.fillStyle = '#FFE033';
+          g.beginPath();
+          g.moveTo(-10, -32); g.lineTo(0, -48 - toasterRecoil * 16); g.lineTo(10, -32);
+          g.closePath();
+          g.fill();
+        }
+        // Chrome-red domed toaster body
+        const tGrad = g.createLinearGradient(-34, -34, 34, 22);
+        tGrad.addColorStop(0, '#FF5C77');
+        tGrad.addColorStop(0.55, '#E11D48');
+        tGrad.addColorStop(1, '#9F1239');
+        g.fillStyle = tGrad;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4.5;
         g.beginPath();
-        g.roundRect(-36, -34, 72, 56, 14);
+        g.roundRect(-34, -32, 68, 54, [18, 18, 8, 8]);
         g.fill();
         g.stroke();
-        g.fillStyle = ctx.palette.tangerine;
-        g.fillRect(-24, -34, 48, 8);
-        ctx.scenes.drawCelText(g, '🔥', 0, -4, 24, ctx.palette.yellow);
+        // Metallic shine strip + base trim
+        g.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        g.beginPath();
+        g.roundRect(-24, -22, 10, 34, 5);
+        g.fill();
+        g.fillStyle = '#CBD5E1';
+        g.fillRect(-34, 14, 68, 8);
+        g.strokeRect(-34, 14, 68, 8);
+        // Glowing molten top bread slots
+        g.fillStyle = '#1E1B2E';
+        g.fillRect(-22, -32, 44, 9);
+        g.fillStyle = '#FF8C24';
+        g.fillRect(-18, -29, 36, 4);
+        // Side spring plunger lever (pops up with recoil!)
+        const leverY = -12 + (1 - toasterRecoil) * 14;
+        g.fillStyle = ctx.palette.yellow;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(30, leverY - 5, 12, 10, 4);
+        g.fill();
+        g.stroke();
         g.restore();
 
         for (const ts of toasts) {
@@ -237,17 +276,29 @@ export const toastCatch = {
             g.restore();
           }
           if (ts.burnt) {
+            // Real mushroom-domed charred toast silhouette with red ember cracks & grumpy X-eyes!
             g.save();
             g.translate(ts.x, ts.y);
             g.rotate(ts.rot);
-            g.fillStyle = '#1E1B2E';
+            g.fillStyle = '#1C1917';
             g.strokeStyle = '#EF4444';
             g.lineWidth = 4;
             g.beginPath();
-            g.roundRect(-26, -24, 52, 48, 10);
+            g.moveTo(-22, 22);
+            g.lineTo(-22, -8);
+            g.quadraticCurveTo(-28, -24, 0, -24);
+            g.quadraticCurveTo(28, -24, 22, -8);
+            g.lineTo(22, 22);
+            g.closePath();
             g.fill();
             g.stroke();
-            ctx.scenes.drawCelText(g, '☠️', 0, 2, 22, '#FFFFFF');
+            // Red glowing ember crack + X-eyes
+            g.strokeStyle = '#F97316';
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.moveTo(-12, 10); g.lineTo(-2, 4); g.lineTo(10, 12);
+            g.stroke();
+            ctx.scenes.drawCelText(g, '✕ ✕', 0, -6, 13, '#FF5C77');
             g.restore();
           } else {
             g.save();
@@ -257,7 +308,21 @@ export const toastCatch = {
             g.fill();
             g.restore();
             ctx.drawProp(g, 'toast', ts.x, ts.y, ts.golden ? 84 : 76, ts.golden ? 84 : 76, ts.rot);
-            if (ts.golden) ctx.scenes.drawCelText(g, '👑', ts.x, ts.y - 36, 22, ctx.palette.yellow);
+            if (ts.golden) {
+              // Cel-shaded golden crown perched on King Toast!
+              g.save();
+              g.translate(ts.x, ts.y - 38);
+              g.fillStyle = '#FFE033';
+              g.strokeStyle = ctx.palette.ink;
+              g.lineWidth = 3;
+              g.beginPath();
+              g.moveTo(-15, 8); g.lineTo(-17, -6); g.lineTo(-6, 0);
+              g.lineTo(0, -11); g.lineTo(6, 0); g.lineTo(17, -6); g.lineTo(15, 8);
+              g.closePath();
+              g.fill();
+              g.stroke();
+              g.restore();
+            }
           }
         }
 

@@ -271,33 +271,42 @@ export const teslaZap = {
           g.restore();
         }
 
-        // Dr. Squeaks with X-ray electrocution jitter when shocked!
+        // Dr. Squeaks cleanly perched in top control booth (out of the patrolling spark's lane!)
         const sqJitter = shockT > 0 ? Math.sin(t * 75) * 9 : 0;
-        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : shockT > 0 ? 'shocked' : 'panic', w * 0.5 + sqJitter, h * 0.54, Math.min(114, w * 0.28), {
-          armWave: t * (shockT > 0 ? 40 : 18),
+        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : shockT > 0 ? 'shocked' : 'panic', w * 0.5 + sqJitter, h * 0.16, Math.min(82, w * 0.20), {
+          armWave: t * (shockT > 0 ? 40 : 14),
           sticker: true,
         });
 
-        // Patrolling Center Overload Spark hazard (LVL 3+)!
+        // Patrolling Center Overload Plasma Saw Hazard (LVL 3+) — spiky black/crimson silhouette with '✕' (never collides with '⚡' wire!)
         if (!won && ctx.difficulty >= 3) {
           g.save();
-          g.strokeStyle = 'rgba(255, 46, 136, 0.35)';
+          g.strokeStyle = 'rgba(239, 68, 68, 0.35)';
           g.lineWidth = 4;
           g.setLineDash([6, 6]);
           g.beginPath();
-          g.moveTo(w * 0.5, h * 0.24);
+          g.moveTo(w * 0.5, h * 0.26);
           g.lineTo(w * 0.5, h * 0.80);
           g.stroke();
           g.setLineDash([]);
-          g.fillStyle = '#EF4444';
-          g.strokeStyle = '#FFFFFF';
+          g.translate(w * 0.5, sparkY);
+          g.rotate(t * 6);
+          g.fillStyle = '#18181B';
+          g.strokeStyle = '#EF4444';
           g.lineWidth = 3.5;
           g.beginPath();
-          g.arc(w * 0.5, sparkY, 22 + Math.sin(t * 28) * 3, 0, Math.PI * 2);
+          const teeth = 10;
+          for (let i = 0; i < teeth * 2; i++) {
+            const ang = (i * Math.PI) / teeth;
+            const r = i % 2 === 0 ? 27 : 17;
+            if (i === 0) g.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+            else g.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          }
+          g.closePath();
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, '⚡', w * 0.5, sparkY + 1, 20, ctx.palette.yellow);
           g.restore();
+          ctx.scenes.drawCelText(g, '✕', w * 0.5, sparkY + 1, 18, '#FF2E88');
         }
 
         for (const wire of wires) {
@@ -348,15 +357,14 @@ export const teslaZap = {
           g.strokeStyle = selectedWire.color;
           g.lineWidth = 8;
           g.stroke();
+          // Insulated plug head following pointer!
+          g.fillStyle = selectedWire.color;
           g.strokeStyle = '#FFFFFF';
-          g.lineWidth = 2.5;
-          for (let s = 0; s < 4; s++) {
-            const a = t * 18 + s * (Math.PI / 2);
-            g.beginPath();
-            g.moveTo(dragPos.x, dragPos.y);
-            g.lineTo(dragPos.x + Math.cos(a) * 14, dragPos.y + Math.sin(a) * 14);
-            g.stroke();
-          }
+          g.lineWidth = 3;
+          g.beginPath();
+          g.arc(dragPos.x, dragPos.y, 12, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
           g.restore();
         }
 
@@ -366,8 +374,18 @@ export const teslaZap = {
           const jit = p.sparkJitter && !wire.connected ? Math.sin(t * 28 + wire.id) * 4 : 0;
           const leftSel = selectedWire === wire && selectedSide === 'left';
           const rightSel = selectedWire === wire && selectedSide === 'right';
-          for (const [px, py, sel] of [[lp.x, lp.y + jit, leftSel], [rp.x, rp.y - jit, rightSel]]) {
+          for (const [px, py, sel, isLeft] of [[lp.x, lp.y + jit, leftSel, true], [rp.x, rp.y - jit, rightSel, false]]) {
             g.save();
+            // 2-prong brass plug pins sticking inward on left, recessed socket bezel on right
+            if (isLeft && !wire.connected) {
+              g.fillStyle = '#FFE033';
+              g.strokeStyle = ctx.palette.ink;
+              g.lineWidth = 2;
+              g.fillRect(px + 20, py - 8, 12, 5);
+              g.strokeRect(px + 20, py - 8, 12, 5);
+              g.fillRect(px + 20, py + 3, 12, 5);
+              g.strokeRect(px + 20, py + 3, 12, 5);
+            }
             g.fillStyle = '#0F172A';
             g.beginPath();
             g.arc(px, py, 28, 0, Math.PI * 2);

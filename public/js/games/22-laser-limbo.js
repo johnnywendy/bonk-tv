@@ -194,7 +194,7 @@ export const laserLimbo = {
         const sy = stance === 'duck' ? 0.58 : 1 - (cs - 1) * 0.08;
         const sx = stance === 'duck' ? 1.32 : 1 + (cs - 1) * 0.1;
 
-        // Vault Diamond Pedestal shining on the right edge as the heist goal!
+        // Vault Diamond Pedestal with drawn faceted diamond inside glass display dome!
         const diaX = w * 0.88;
         g.save();
         g.fillStyle = '#3B2B5C';
@@ -205,7 +205,36 @@ export const laserLimbo = {
         g.fill();
         g.stroke();
         if (!won) {
-          ctx.scenes.drawCelText(g, '💎', diaX, floorY - 72 + Math.sin(t * 7) * 5, 28, ctx.palette.cyan);
+          const dy = floorY - 76 + Math.sin(t * 7) * 4;
+          // Glass display dome
+          g.fillStyle = 'rgba(29, 233, 233, 0.16)';
+          g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(diaX, floorY - 54, 24, Math.PI, 0, false);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          // Faceted cel-shaded cyan diamond
+          g.fillStyle = '#1DE9E9';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(diaX - 10, dy - 10);
+          g.lineTo(diaX + 10, dy - 10);
+          g.lineTo(diaX + 16, dy);
+          g.lineTo(diaX, dy + 16);
+          g.lineTo(diaX - 16, dy);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#CFFAFE';
+          g.beginPath();
+          g.moveTo(diaX - 6, dy - 10);
+          g.lineTo(diaX + 4, dy - 10);
+          g.lineTo(diaX, dy);
+          g.closePath();
+          g.fill();
         }
         g.restore();
 
@@ -223,15 +252,30 @@ export const laserLimbo = {
           rot: stance === 'jump' ? -0.18 : 0,
         });
 
-        // Color-coded security laser beams centered cleanly on lz.x!
-        // Cyan #1DE9E9 = LOW (JUMP!), Magenta #FF2E88 = HIGH (DUCK!)
+        // Color-coded security laser turrets mounted to FLOOR (LOW = JUMP!) or CEILING RAIL (HIGH = DUCK!)
         for (const lz of lasers) {
           const isLow = lz.type === 'low';
           const beamCol = isLow ? '#1DE9E9' : '#FF2E88';
           const ly = isLow ? floorY - 24 : floorY - 96;
           g.save();
+          // Silhouette mount: floor rover strut for LOW vs ceiling gantry rail for HIGH!
+          g.strokeStyle = '#334155';
+          g.lineWidth = 8;
+          g.beginPath();
+          if (isLow) {
+            g.moveTo(lz.x, ly + 8);
+            g.lineTo(lz.x, floorY + 2);
+          } else {
+            g.moveTo(lz.x, ly - 8);
+            g.lineTo(lz.x, Math.max(82, ly - 94));
+          }
+          g.stroke();
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          g.stroke();
+
           // Outer neon aura
-          g.strokeStyle = isLow ? 'rgba(29, 233, 233, 0.35)' : 'rgba(255, 46, 136, 0.35)';
+          g.strokeStyle = isLow ? 'rgba(29, 233, 233, 0.36)' : 'rgba(255, 46, 136, 0.36)';
           g.lineWidth = 22;
           g.lineCap = 'round';
           g.beginPath();
@@ -259,32 +303,29 @@ export const laserLimbo = {
             g.fill();
             g.stroke();
           }
-          ctx.scenes.drawCelText(g, isLow ? '▲ JUMP' : '▼ DUCK', lz.x, ly - 24, 14, beamCol);
+          ctx.scenes.drawCelText(g, isLow ? '▲ JUMP' : '▼ DUCK', lz.x, isLow ? ly - 24 : ly + 26, 14, beamCol);
           g.restore();
         }
 
-        // Split-zone visual hint pills anchored to the 0.54h divider!
+        // Unobstructed Top & Bottom Split-Zone Touch Banners (100% clear of the laser corridor on 390px!)
         if (!done) {
-          const pillX = w - Math.min(108, w * 0.28);
           ctx.scenes.drawComicPill(
             g,
-            '▲ TAP TOP: JUMP',
-            pillX,
-            divY - 24,
+            '▲ TAP TOP HALF TO JUMP',
+            w * 0.5,
+            66,
             stance === 'jump' ? ctx.palette.mint : '#1DE9E9',
             ctx.palette.ink,
-            11,
-            0.01
+            12
           );
           ctx.scenes.drawComicPill(
             g,
-            '▼ TAP BOTTOM: DUCK',
-            pillX,
-            divY + 24,
+            '▼ TAP BOTTOM HALF TO DUCK',
+            w * 0.5,
+            h - 24,
             stance === 'duck' ? ctx.palette.mint : '#FF2E88',
             stance === 'duck' ? ctx.palette.ink : ctx.palette.cream,
-            11,
-            -0.01
+            12
           );
         }
       },

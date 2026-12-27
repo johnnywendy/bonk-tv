@@ -242,9 +242,6 @@ export const curtainRope = {
         // Golden fringe along bottom of curtain
         g.fillStyle = ctx.palette.yellow;
         g.fillRect(stageX, cH - 12, stageW, 12);
-        if (!done && height < p.zoneMin) {
-          ctx.scenes.drawCelText(g, '▲ DRAG UP', stageCX, Math.max(58, cH - 28), 13, ctx.palette.yellow);
-        }
         g.restore();
 
         // Target ON-AIR height zone band on stage!
@@ -266,44 +263,85 @@ export const curtainRope = {
           ctx.scenes.drawCelText(g, '⚠️ TOO HIGH! ⚠️', stageCX, Math.max(66, zTop - 16), 14, ctx.palette.magenta);
         }
 
-        // Right-side Backstage Rope, Brass Pulley & Sandbag Counterweight!
+        // Right-side Backstage Rope, Spinning Brass Pulley, Matching Rope Target Bracket & Sandbag!
         const rx = w * 0.85;
         const handleY = h * (0.22 + height * 0.56);
+        const ropeZoneTop = h * (0.22 + p.zoneMin * 0.56);
+        const ropeZoneBot = h * (0.22 + p.zoneMax * 0.56);
         g.save();
-        // Top brass pulley wheel
+
+        // Matching Green/Gold Target Lock Bracket directly on the rope track so pull distance is 100% self-explanatory!
+        g.fillStyle = inZone ? 'rgba(46, 232, 158, 0.34)' : 'rgba(255, 224, 51, 0.24)';
+        g.strokeStyle = inZone ? ctx.palette.mint : ctx.palette.yellow;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.roundRect(rx - 30, ropeZoneTop, 60, Math.max(24, ropeZoneBot - ropeZoneTop), 10);
+        g.fill();
+        g.stroke();
+        ctx.scenes.drawCelText(g, 'STOP', rx, (ropeZoneTop + ropeZoneBot) / 2, 10, inZone ? ctx.palette.mint : ctx.palette.yellow);
+
+        // Spinning Brass Pulley Wheel with rotating spokes!
+        g.save();
+        g.translate(rx, 48);
+        g.rotate(height * 12);
         g.fillStyle = '#E6B86A';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4;
         g.beginPath();
-        g.arc(rx, 46, 16, 0, Math.PI * 2);
+        g.arc(0, 0, 17, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+        g.lineWidth = 2.5;
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+          g.stroke();
+        }
+        g.fillStyle = ctx.palette.ink;
+        g.beginPath();
+        g.arc(0, 0, 4, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
 
+        // Thick braided hemp rope
         g.strokeStyle = '#E6B86A';
         g.lineWidth = 10;
         g.beginPath();
-        g.moveTo(rx, 46);
+        g.moveTo(rx, 64);
         g.lineTo(rx, h * 0.9);
         g.stroke();
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 3;
         g.stroke();
 
-        // Sandbag counterweight pulsing at LVL 8-10 to telegraph extra tug!
+        // Burlap Sandbag Counterweight tucked cleanly left of rope on narrow phones!
         if (p.counterweightPulse) {
           const bagPulse = Math.sin(t * 7.5);
           const bagY = h * (0.72 - height * 0.44);
-          g.fillStyle = bagPulse > 0.35 ? ctx.palette.magenta : '#8D6E63';
+          const bagX = w < 440 ? rx - 30 : rx + 28;
+          g.fillStyle = bagPulse > 0.35 ? ctx.palette.magenta : '#A67B5B';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 3.5;
           g.beginPath();
-          g.roundRect(rx + 18, bagY - 16, 26, 32, 8);
+          g.roundRect(bagX - 15, bagY - 15, 30, 30, [10, 10, 12, 12]);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, '⚓', rx + 31, bagY + 1, 12, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, '100', bagX, bagY + 2, 10, ctx.palette.yellow);
         }
 
-        // Glowing Rope Grip Tassel
+        // Animated downward pull chevrons underneath tassel when curtain is still below zone!
+        if (!done && height < p.zoneMin) {
+          for (let c = 0; c < 2; c++) {
+            const cyOff = ((t * 48 + c * 22) % 44) + 28;
+            g.globalAlpha = Math.max(0.2, 1 - cyOff / 76);
+            ctx.scenes.drawCelText(g, '▼', rx, handleY + cyOff, 16, ctx.palette.yellow);
+          }
+          g.globalAlpha = 1;
+        }
+
+        // Glowing Rope Grip Tassel (with cartoon white stagehand glove gripping when dragged!)
         g.fillStyle = dragging ? ctx.palette.mint : ctx.palette.yellow;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4.5;
@@ -311,7 +349,7 @@ export const curtainRope = {
         g.roundRect(rx - 26, handleY - 22, 52, 44, 14);
         g.fill();
         g.stroke();
-        ctx.scenes.drawCelText(g, '▼', rx, handleY + 1, 22, ctx.palette.ink);
+        ctx.scenes.drawCelText(g, dragging ? '✊' : '▼', rx, handleY + 1, 22, ctx.palette.ink);
         g.restore();
 
         // Hold lock meter
@@ -339,7 +377,7 @@ export const curtainRope = {
             ? 'CURTAIN LOCKED!!'
             : inZone
             ? '⭐ HOLD IT STEADY!! ⭐'
-            : 'PULL ROPE ▼ OR LIFT CURTAIN ▲!',
+            : 'PULL ROPE DOWN INTO TARGET ▼',
           w * 0.5,
           28,
           hoistedFail ? ctx.palette.magenta : inZone || won ? ctx.palette.mint : ctx.palette.yellow,

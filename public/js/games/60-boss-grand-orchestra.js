@@ -244,7 +244,7 @@ export const bossGrandOrchestra = {
             st.y += st.vyFrac * h * dt;
             if (st.x < 46) { st.x = 46; st.vxFrac = Math.abs(st.vxFrac); }
             if (st.x > w - 46) { st.x = w - 46; st.vxFrac = -Math.abs(st.vxFrac); }
-            if (st.y < h * 0.24) { st.y = h * 0.24; st.vyFrac = Math.abs(st.vyFrac); }
+            if (st.y < h * 0.35) { st.y = h * 0.35; st.vyFrac = Math.abs(st.vyFrac); }
             if (st.y > h * 0.72) { st.y = h * 0.72; st.vyFrac = -Math.abs(st.vyFrac); }
           }
         } else if (phase === 3) {
@@ -269,17 +269,26 @@ export const bossGrandOrchestra = {
         g.beginPath(); g.roundRect(hpX + 4, 18, (hpW - 8) * (overallPct() / 100), 20, 8); g.fill();
         ctx.scenes.drawCelText(g, `GRAND ORCHESTRA FINALE • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
 
-        // Maestra Bella with crisp white sticker outline!
-        ctx.drawPuppet(g, 'hippo', won ? 'hyped' : 'happy', w * 0.5, h * 0.24, Math.min(112, w * 0.26), {
+        // Maestra Bella with waving conductor baton!
+        ctx.drawPuppet(g, 'hippo', won ? 'hyped' : 'happy', w * 0.5, h * 0.23, Math.min(106, w * 0.25), {
           sticker: true,
           armWave: t * 18,
         });
+        g.save();
+        g.translate(w * 0.5 + 38, h * 0.23 - 6);
+        g.rotate(-0.4 + Math.sin(t * 14) * 0.45);
+        g.strokeStyle = ctx.palette.ink; g.lineWidth = 7; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(44, -22); g.stroke();
+        g.strokeStyle = '#FFFDF5'; g.lineWidth = 3.5; g.stroke();
+        g.restore();
 
         if (phase === 1) {
-          const musSize = Math.min(104, w * 0.22);
-          for (const sec of sections) {
+          const musSize = Math.min(100, w * 0.21);
+          const instIcons = ['🎺', '🎻', '🎷', '🥁'];
+          for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+            const sec = sections[sIdx];
             const sx = sec.nx * w;
-            const sy = h * 0.64;
+            const sy = h * 0.62;
             const hot = sec.seq === nextSeq;
             if (hot) {
               g.save();
@@ -293,6 +302,15 @@ export const bossGrandOrchestra = {
               sticker: true,
               armWave: sec.done ? t * 14 : 0,
             });
+            // Orchestra Music Stand + Instrument Badge in front of each section!
+            g.save();
+            g.fillStyle = '#1E1B2E';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3;
+            g.fillRect(sx - 3, sy + musSize * 0.46, 6, 30);
+            g.beginPath(); g.roundRect(sx - 24, sy + musSize * 0.30, 48, 28, 6); g.fill(); g.stroke();
+            ctx.scenes.drawCelText(g, instIcons[sIdx % instIcons.length], sx, sy + musSize * 0.30 + 15, 16, ctx.palette.yellow);
+            g.restore();
             ctx.scenes.drawComicPill(
               g,
               sec.done ? '♪' : String(sec.seq),
@@ -306,7 +324,6 @@ export const bossGrandOrchestra = {
           }
           ctx.scenes.drawCelText(g, `PHASE 1: CONDUCT SECTIONS 1 ➔ 4!`, w * 0.5, h * 0.93, 15, ctx.palette.yellow);
         } else if (phase === 2) {
-          // Thrashing Shiba Banzai Drummer flinging sticks from bottom center!
           ctx.drawPuppet(g, 'shiba', 'panic', w * 0.5, h * 0.80, Math.min(108, w * 0.25), {
             sticker: true,
             armWave: t * 34,
@@ -346,19 +363,17 @@ export const bossGrandOrchestra = {
 
           ctx.drawProp(g, 'gong', gx, gy, gongSz * (1 + (gs - 1) * 0.14), gongSz * (1 - (gs - 1) * 0.12), 0);
 
-          // Inward-shrinking sawtooth timing ring!
+          // Inward-shrinking sawtooth timing ring (dims cleanly when cycle already hit!)
           g.save();
-          g.strokeStyle = gongLockoutT > 0 ? ctx.palette.magenta : hot ? ctx.palette.mint : ctx.palette.yellow;
+          g.strokeStyle = gongLockoutT > 0 ? ctx.palette.magenta : gongHitThisCycle ? 'rgba(148, 163, 184, 0.38)' : hot ? ctx.palette.mint : ctx.palette.yellow;
           g.lineWidth = hot ? 9 : 5;
           g.beginPath();
           g.arc(gx, gy, gongSz * 0.48 + ringPulse * Math.min(76, w * 0.18), 0, Math.PI * 2);
           g.stroke();
           g.restore();
 
-          // Giant Brass Mallet finale strike animation!
-          if (malletSwingT > 0 || won) {
-            drawBrassMallet(g, gx, gy, won ? 0.24 : malletSwingT);
-          }
+          // Giant Brass Mallet ALWAYS visibly poised & cocked back ready to strike (slams home on hit)!
+          drawBrassMallet(g, gx, gy, won ? 0.24 : malletSwingT > 0 ? malletSwingT : (hot ? 0.04 : 0.01));
 
           ctx.scenes.drawComicPill(
             g,

@@ -164,18 +164,18 @@ export const cueCardFlip = {
           14
         );
 
-        const sideInset = 36;
-        const alfonsoX = Math.max(sideInset + 48, w * 0.23);
-        ctx.drawPuppet(g, 'alpaca', won ? 'smug' : done ? 'shocked' : 'panic', alfonsoX, h * 0.44, Math.min(138, w * 0.28), {
+        const sideInset = w < 440 ? 14 : 36;
+        const alfonsoX = Math.max(sideInset + 46, w * 0.21);
+        ctx.drawPuppet(g, 'alpaca', won ? 'smug' : done ? 'shocked' : 'panic', alfonsoX, h * 0.44, Math.min(134, w * 0.27), {
           sx: 1 + (alfonsoSpring.v - 1) * 0.12,
           armWave: t * 8,
           sticker: true,
         });
 
-        const mx = Math.max(w * 0.41, alfonsoX + 54);
+        const mx = Math.max(w * 0.39, alfonsoX + 52);
         const mw = Math.min(w - sideInset - mx, 340);
-        const my = h * 0.16;
-        const mh = h * 0.42;
+        const my = h * 0.15;
+        const mh = h * 0.43;
         g.save();
         g.fillStyle = '#12101A';
         g.strokeStyle = done && !won ? ctx.palette.magenta : ctx.palette.cyan;
@@ -189,10 +189,19 @@ export const cueCardFlip = {
         g.fillRect(mx + 8, my + 8, 62, 16);
         ctx.scenes.drawCelText(g, '● ON AIR', mx + 39, my + 16, 9.5, '#FFFFFF');
         if (done && !won) {
-          ctx.scenes.drawCelText(g, '🍌👖 BANANA PANTS!!', mx + mw / 2, my + mh * 0.54, Math.min(18, mw * 0.08), ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, 'BANANA PANTS!!', mx + mw / 2, my + mh * 0.54, Math.min(17, mw * 0.08), ctx.palette.yellow, ctx.palette.ink, mw - 18);
         } else if (targetCard) {
-          ctx.scenes.drawCelText(g, targetCard.line, mx + mw / 2, my + 38, Math.min(14.5, mw * 0.064), ctx.palette.yellow);
-          ctx.drawProp(g, targetCard.prop, mx + mw / 2, my + mh * 0.66, Math.min(90, mh * 0.50, mw * 0.60), Math.min(90, mh * 0.50, mw * 0.60), Math.sin(t * 5) * 0.08);
+          ctx.scenes.drawCelText(g, targetCard.line, mx + mw / 2, my + 38, Math.min(13.5, mw * 0.062), ctx.palette.yellow, ctx.palette.ink, mw - 16);
+          // Dashed yellow "MATCH THIS CARD" slot frame inside teleprompter!
+          const slotSz = Math.min(96, mh * 0.54, mw * 0.64);
+          g.strokeStyle = 'rgba(255, 224, 51, 0.55)';
+          g.lineWidth = 2.5;
+          g.setLineDash([6, 5]);
+          g.beginPath();
+          g.roundRect(mx + mw / 2 - slotSz / 2, my + mh * 0.66 - slotSz / 2, slotSz, slotSz, 12);
+          g.stroke();
+          g.setLineDash([]);
+          ctx.drawProp(g, targetCard.prop, mx + mw / 2, my + mh * 0.66, slotSz * 0.88, slotSz * 0.88, Math.sin(t * 5) * 0.08);
         }
         g.restore();
 
@@ -219,8 +228,15 @@ export const cueCardFlip = {
           g.fillStyle = r.card.isBananaTrap ? '#EF4444' : ctx.palette.cyan;
           g.fillRect(-14, -r.h / 2 + 4, 28, 5);
           if (r.card.isBananaTrap) {
-            ctx.scenes.drawCelText(g, '🍌👖', 0, -4, 30, ctx.palette.ink);
-            ctx.scenes.drawCelText(g, 'NO!!', 0, 26, 12, '#EF4444');
+            ctx.drawProp(g, 'bananaPeel', 0, -4, Math.min(54, r.w * 0.62), Math.min(48, r.h * 0.56), -0.15);
+            // Bold red hazard X over trap card so players spot it in 0.1s!
+            g.strokeStyle = 'rgba(239, 68, 68, 0.82)';
+            g.lineWidth = 4.5;
+            g.beginPath();
+            g.moveTo(-r.w * 0.3, -r.h * 0.25); g.lineTo(r.w * 0.3, r.h * 0.22);
+            g.moveTo(r.w * 0.3, -r.h * 0.25); g.lineTo(-r.w * 0.3, r.h * 0.22);
+            g.stroke();
+            ctx.scenes.drawCelText(g, 'TRAP!', 0, r.h * 0.33, 11, '#EF4444');
           } else {
             const iconSz = Math.min(r.w * 0.68, r.h * 0.68, 72);
             const propRot = p.upsideDown

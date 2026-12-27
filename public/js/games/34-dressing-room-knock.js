@@ -298,7 +298,53 @@ export const dressingRoomKnock = {
           }
         }
 
-        // Scrolling Rhythm Beat Bar at bottom!
+        // Chunky White-Gloved Stagehand Knocking Fist! Slams onto the star door on tap & throbs red when stung!
+        if (!won) {
+          const slam = Math.max(0, Math.min(1, (doorSpring.v - 1) * 2.2));
+          const stung = lockoutT > 0 || (done && !won);
+          const fx = dx + dw * 0.44 - slam * 34 + (stung ? Math.sin(t * 48) * 6 : 0);
+          const fy = dy + dh * 0.08 - slam * 18 + Math.sin(t * 6) * 5;
+          g.save();
+          g.translate(fx, fy);
+          g.rotate(-0.32 - slam * 0.25);
+          // Glove cuff
+          g.fillStyle = '#334155';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          g.beginPath();
+          g.roundRect(10, 12, 30, 22, 6);
+          g.fill();
+          g.stroke();
+          // Cartoon gloved fist body (throbs crimson on stung hand!)
+          g.fillStyle = stung ? '#FF4D6D' : '#FFFDF5';
+          g.beginPath();
+          g.roundRect(-24, -22, 46, 40, 14);
+          g.fill();
+          g.stroke();
+          // Knuckle ridges
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.8;
+          for (const kx of [-12, -2, 8]) {
+            g.beginPath();
+            g.moveTo(kx, -22);
+            g.lineTo(kx, -6);
+            g.stroke();
+          }
+          // Comic impact burst lines when slamming the door!
+          if (slam > 0.22) {
+            g.strokeStyle = stung ? '#FF2E88' : '#FFE033';
+            g.lineWidth = 3.5;
+            for (const ang of [-2.4, -2.9, 2.7]) {
+              g.beginPath();
+              g.moveTo(-26 + Math.cos(ang) * 8, Math.sin(ang) * 8);
+              g.lineTo(-26 + Math.cos(ang) * 24, Math.sin(ang) * 24);
+              g.stroke();
+            }
+          }
+          g.restore();
+        }
+
+        // Scrolling Rhythm Beat Bar at bottom with ‹ ‹ ‹ scroll chevrons & fist target!
         const barW = Math.min(340, w - 40);
         const barX = (w - barW) / 2;
         const barY = h * 0.85;
@@ -312,13 +358,21 @@ export const dressingRoomKnock = {
         g.fill();
         g.stroke();
 
-        // Strike zone circle with tempo pulse
-        const pulseR = 18 + Math.abs(Math.sin((elapsed / p.beatSpacing) * Math.PI)) * 3;
+        // Subtle leftward scrolling chevrons showing beat direction
+        g.fillStyle = 'rgba(255, 246, 229, 0.22)';
+        for (let c = 0; c < 4; c++) {
+          const cx = barX + barW * (0.45 + c * 0.14);
+          ctx.scenes.drawCelText(g, '‹', cx, barY + 1, 18, 'rgba(255, 246, 229, 0.35)');
+        }
+
+        // Strike zone circle with tempo pulse + mini fist target icon
+        const pulseR = 19 + Math.abs(Math.sin((elapsed / p.beatSpacing) * Math.PI)) * 3;
         g.strokeStyle = lockoutT > 0 ? ctx.palette.magenta : ctx.palette.mint;
         g.lineWidth = 5;
         g.beginPath();
         g.arc(strikeX, barY, pulseR, 0, Math.PI * 2);
         g.stroke();
+        ctx.scenes.drawCelText(g, '✊', strikeX, barY + 1, 15, ctx.palette.cream);
 
         const pxPerSec = (barW * 0.7) / 1.4;
         for (let i = 0; i < beatTimes.length; i++) {
@@ -333,6 +387,7 @@ export const dressingRoomKnock = {
           g.arc(bx, barY, hot ? 16 : 13, 0, Math.PI * 2);
           g.fill();
           g.stroke();
+          ctx.scenes.drawCelText(g, '♪', bx, barY + 1, 13, ctx.palette.ink);
         }
         g.restore();
       },

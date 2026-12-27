@@ -872,8 +872,17 @@ export class PartyHost {
         ? (box ? box.top + ev.y * box.size : ev.y * this.h)
         : this.h * 0.34;
       if (ev.word) {
-        const col = ev.kind === 'ko' || ev.kind === 'screw' || ev.kind === 'wrong' ? PALETTE.magenta : PALETTE.yellow;
-        this.juice.popWord(ev.word, px, py, col, Math.min(24, Math.max(16, this.w * 0.052)));
+        const isBad = ev.kind === 'ko' || ev.kind === 'screw' || ev.kind === 'wrong';
+        const col = isBad ? PALETTE.magenta : PALETTE.yellow;
+        if (this.meta?.mode === 'latenight' && this.els.lateNightLayer) {
+          const toast = document.createElement('div');
+          toast.className = `ln-toast-word${isBad ? ' bad' : ''}`;
+          toast.textContent = ev.word;
+          this.els.lateNightLayer.appendChild(toast);
+          setTimeout(() => toast.remove(), 1100);
+        } else {
+          this.juice.popWord(ev.word, px, py, col, Math.min(24, Math.max(16, this.w * 0.052)));
+        }
       }
       switch (ev.kind) {
         case 'dash': soundEngine.dash(); this.juice.ring(px, py, PALETTE.cyan, 65); break;
@@ -1340,23 +1349,24 @@ export class PartyHost {
     SCENES.drawComicPill(
       g,
       isParty ? '🎲 SUPER BONK PARTY!!' : '🎙️ LATE NIGHT BONK!!',
-      Math.min(138, w * 0.36),
+      w * 0.5 + (w < 440 ? 28 : 0),
       cardY + 4,
       isParty ? PALETTE.mint : PALETTE.magenta,
       isParty ? PALETTE.ink : PALETTE.cream,
       11,
-      -0.02
+      -0.015
     );
 
-    SCENES.drawCelText(g, meta.title || 'SHOWTIME!!', w * 0.5, cardY + 36, Math.min(24, w * 0.054), PALETTE.yellow);
-    SCENES.drawCelText(g, (meta.objective || meta.tagline || '').slice(0, w < 440 ? 44 : 58), w * 0.5, cardY + 68, Math.min(13, w * 0.029), PALETTE.cream);
-    SCENES.drawComicPill(g, meta.controlsIcon || '👆 TAP TO PLAY!', w * 0.5, cardY + cardH - 22, PALETTE.cyan, PALETTE.ink, Math.min(12, w * 0.03), 0);
+    const maxTxtW = Math.max(180, w - 44);
+    SCENES.drawCelText(g, meta.title || 'SHOWTIME!!', w * 0.5, cardY + 36, Math.min(23, w * 0.054), PALETTE.yellow, PALETTE.ink, maxTxtW);
+    SCENES.drawCelText(g, meta.objective || meta.tagline || '', w * 0.5, cardY + 68, Math.min(13, w * 0.031), PALETTE.cream, PALETTE.ink, maxTxtW);
+    SCENES.drawComicPill(g, meta.controlsIcon || '👆 TAP TO PLAY!', w * 0.5, cardY + cardH - 22, PALETTE.cyan, PALETTE.ink, Math.min(11.5, w * 0.029), 0);
 
     const hostCast = isParty ? 'calico' : 'alpaca';
-    drawCastPuppet(g, hostCast, 'hyped', 46, cardY - 10, Math.min(86, w * 0.19), {
+    drawCastPuppet(g, hostCast, 'hyped', 46, cardY - 12, Math.min(82, w * 0.18), {
       sticker: true,
       armWave: t * 12,
-      speech: (meta.hostQuip || 'GET READY!!').slice(0, w < 440 ? 26 : 38),
+      speech: meta.hostQuip || 'GET READY!!',
       speechSide: 'right',
     });
 

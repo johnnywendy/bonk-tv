@@ -358,7 +358,7 @@ export const bossMuppetLabs = {
         });
 
         if (phase === 1) {
-          // Crackling electric arcs from Monster Ray core to every unfixed coil!
+          // Cel-shaded Copper Tesla Coils with glowing glass bulbs & breaker levers!
           for (const c of coils) {
             const cx = c.nx * w;
             const cy = c.ny * h;
@@ -366,32 +366,43 @@ export const bossMuppetLabs = {
               drawCracklingArc(g, emitter.cx, emitter.coreY, cx, cy, t, c.id * 1.9, ctx.palette.cyan);
             }
             g.save();
-            g.fillStyle = c.fixed ? ctx.palette.mint : ctx.palette.yellow;
+            g.translate(cx, cy);
+            // Copper base pedestal + rings
+            g.fillStyle = c.fixed ? '#475569' : '#D97706';
             g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4.5;
-            g.beginPath();
-            g.arc(cx, cy, c.fixed ? 26 : 30 + Math.sin(t * 16 + c.phase) * 3, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
-            ctx.scenes.drawCelText(g, c.fixed ? '✔' : '⚡', cx, cy + 1, 22, ctx.palette.ink);
+            g.lineWidth = 3.5;
+            g.beginPath(); g.roundRect(-20, 4, 40, 22, 6); g.fill(); g.stroke();
+            // Glass Tesla bulb orb (bright sparking yellow when live, dimmed mint when disabled!)
+            const r = c.fixed ? 18 : 22 + Math.sin(t * 16 + c.phase) * 2.5;
+            g.fillStyle = c.fixed ? ctx.palette.mint : ctx.palette.yellow;
+            g.beginPath(); g.arc(0, -10, r, 0, Math.PI * 2); g.fill(); g.stroke();
+            ctx.scenes.drawCelText(g, c.fixed ? '✔' : '⚡', 0, -9, 18, ctx.palette.ink);
             g.restore();
           }
 
-          // Cycling Overload Decoy Coils (LVL 7-10 twist)
+          // Spiky Black-and-Crimson Overload Hazard Mines (LVL 7-10 twist — distinct silhouette!)
           for (const dc of decoyCoils) {
             const dx = dc.nx * w;
             const dy = dc.ny * h;
             drawCracklingArc(g, emitter.cx, emitter.coreY, dx, dy, t, 9 + dc.id, ctx.palette.magenta);
             g.save();
-            g.fillStyle = '#FF1E56';
-            g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4.5;
+            g.translate(dx, dy);
+            g.rotate(t * 3);
+            g.fillStyle = '#18181B';
+            g.strokeStyle = '#FF1E56';
+            g.lineWidth = 3.5;
             g.beginPath();
-            g.arc(dx, dy, 26 + Math.sin(t * 24) * 3, 0, Math.PI * 2);
+            for (let s = 0; s < 16; s++) {
+              const ang = (s * Math.PI) / 8;
+              const rr = s % 2 === 0 ? 30 : 19;
+              if (s === 0) g.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+              else g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+            }
+            g.closePath();
             g.fill();
             g.stroke();
-            ctx.scenes.drawCelText(g, '☠️', dx, dy + 1, 20, ctx.palette.cream);
             g.restore();
+            ctx.scenes.drawCelText(g, '✕', dx, dy + 1, 20, '#FF1E56');
           }
 
           ctx.scenes.drawCelText(

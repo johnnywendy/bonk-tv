@@ -193,7 +193,7 @@ export const clawMachine = {
           }
         }
         if (grabbedBoot) {
-          if (ctx.difficulty >= 6) {
+          if (ctx.difficulty >= 6 && grabbedBootSide === 1) {
             ctx.scenes.drawCelText(g, '🦀', clawX + Math.sin(t * 28) * 6, clawY + 42, 46, ctx.palette.magenta);
           } else {
             ctx.drawProp(g, 'boot', clawX, clawY + 42, 80, 80, Math.sin(t * 14) * 0.2);
@@ -249,6 +249,11 @@ export const clawMachine = {
         g.roundRect(clawX - 24, 42, 48, 26, 8);
         g.fill();
         g.stroke();
+        if (phase === 'aim') {
+          const slidePulse = Math.sin(t * 10) * 3;
+          ctx.scenes.drawCelText(g, '◀', clawX - 36 - slidePulse, 56, 15, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, '▶', clawX + 36 + slidePulse, 56, 15, ctx.palette.yellow);
+        }
 
         const spread = phase === 'lift' ? 18 : 38;
         g.strokeStyle = ctx.palette.ink;

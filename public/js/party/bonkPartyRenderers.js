@@ -137,13 +137,19 @@ function drawDizzyStars(g, x, y, size, t) {
   g.restore();
 }
 
-function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColor = null, subLabel = '', rot = 0, dizzy = false } = {}) {
-  if (ringColor) {
+function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColor = null, subLabel = '', rot = 0, dizzy = false, isMe = false } = {}) {
+  const effectiveRing = ringColor || (isMe ? PALETTE.cyan : null);
+  if (effectiveRing) {
     g.save();
-    g.strokeStyle = ringColor;
-    g.lineWidth = 4.5;
+    g.strokeStyle = INK;
+    g.lineWidth = 7.5;
     g.beginPath();
-    g.arc(x, y, size * 0.52, 0, Math.PI * 2);
+    g.arc(x, y, size * 0.53, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = effectiveRing;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(x, y, size * 0.53, 0, Math.PI * 2);
     g.stroke();
     g.restore();
   }
@@ -156,6 +162,10 @@ function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColo
   if (dizzy) drawDizzyStars(g, x, y, size, t);
   if (subLabel) {
     SCENES.drawCelText(g, subLabel, x, y - size * 0.58, Math.max(11, Math.min(14, size * 0.24)), PALETTE.yellow);
+  }
+  if (isMe) {
+    const tagY = y - size * (subLabel ? 0.86 : 0.66) + Math.sin(t * 9) * 2;
+    SCENES.drawComicPill(g, '▼ YOU', x, tagY, '#06B6D4', '#FFFFFF', 9.5, 0);
   }
 }
 
@@ -366,6 +376,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         expr: p.stun ? 'shocked' : p.slapFlash ? 'angry' : 'happy',
         dizzy: p.stun,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        isMe: p.id === myPlayerId,
         subLabel: p.slapFlash ? '👋 SLAP!' : `${p.score}`,
       });
     }
@@ -565,7 +576,8 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         expr: p.stun ? 'shocked' : p.edgeWarn ? 'panic' : p.dashFlash ? 'hyped' : 'happy',
         rot: wob,
         dizzy: p.stun,
-        ringColor: p.dashFlash ? PALETTE.cyan : null,
+        ringColor: p.dashFlash ? PALETTE.cyan : p.id === myPlayerId ? PALETTE.yellow : null,
+        isMe: p.id === myPlayerId,
         subLabel: p.edgeWarn ? '⚠️ EDGE!' : p.roundWins > 0 ? '👑'.repeat(p.roundWins) : '',
       });
     }
@@ -611,40 +623,47 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     }
     g.restore();
 
-    // Alfonso physically on a sunny wooden lagoon raft waving the colored flag!
+    // Alfonso physically on a sunny wooden lagoon raft waving the colored flag (tucked clear of Hex #6!)
     if (safe) {
-      const raftX = Math.max(66, box.left + S * 0.14);
-      const raftY = Math.max(66, box.top + S * 0.08 + Math.sin(t * 3.8) * 3);
+      const compact = w < 460;
+      const raftX = compact ? 48 : Math.max(58, box.left - 8);
+      const raftY = Math.max(52, box.top - (compact ? 6 : 12)) + Math.sin(t * 3.8) * 2.5;
+      const sc = compact ? 0.78 : 0.9;
       g.save();
+      g.translate(raftX, raftY);
+      g.scale(sc, sc);
       // Wooden logs raft
       g.fillStyle = '#B45309';
       g.strokeStyle = INK;
       g.lineWidth = 3.5;
       g.beginPath();
-      g.roundRect(raftX - 38, raftY + 8, 76, 18, 8);
+      g.roundRect(-34, 8, 68, 16, 8);
       g.fill();
       g.stroke();
       // Flagpole + waving colored pennant!
       const wave = Math.sin(t * (snap.isFakeout ? 22 : 9)) * 0.16;
       g.save();
-      g.translate(raftX + 18, raftY + 8);
+      g.translate(16, 8);
       g.rotate(wave);
       g.strokeStyle = INK;
       g.lineWidth = 4;
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -40); g.stroke();
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -38); g.stroke();
       g.fillStyle = safe.color;
       g.lineWidth = 3;
       g.beginPath();
-      g.roundRect(0, -42, 42, 26, 5);
+      g.roundRect(0, -40, 40, 24, 5);
       g.fill();
       g.stroke();
-      SCENES.drawCelText(g, safe.emoji, 21, -28, 16, INK);
+      SCENES.drawCelText(g, safe.emoji, 20, -27, 15, INK);
       g.restore();
-      drawCastPuppet(g, 'alpaca', snap.isFakeout ? 'smug' : 'hyped', raftX - 6, raftY - 6, 44, {
+      drawCastPuppet(g, 'alpaca', snap.isFakeout ? 'smug' : 'hyped', -6, -5, 42, {
         sticker: true,
         rot: snap.isFakeout ? Math.sin(t * 16) * 0.14 : 0,
       });
       g.restore();
+      if (snap.isFakeout) {
+        SCENES.drawComicPill(g, '😈 FAKE?!', raftX + 18, raftY - 34, PALETTE.magenta, PALETTE.cream, 9.5, -0.08);
+      }
     }
 
     for (const hx of snap.hexes || []) {
@@ -742,6 +761,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         expr: p.stun ? 'shocked' : p.hopZ > 0.04 ? 'hyped' : 'happy',
         dizzy: p.stun,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        isMe: p.id === myPlayerId,
       });
     }
 
@@ -936,22 +956,23 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       drawNamedPuppet(g, p, px, py - lift - 6, Math.min(48, S * 0.12), t, {
         expr: p.hitFlash ? 'shocked' : p.hp === 1 ? 'panic' : p.megaReady ? 'hyped' : 'smug',
         ringColor: p.megaReady ? PALETTE.magenta : p.id === myPlayerId ? PALETTE.yellow : null,
+        isMe: p.id === myPlayerId,
         subLabel: `${p.megaReady ? '💥 ' : ''}${'❤️'.repeat(Math.max(0, p.hp || 0))}`,
       });
 
       if (cdFrac > 0.04) {
         const bw = 38;
         g.save();
-        g.fillStyle = 'rgba(18,16,26,0.7)';
-        g.fillRect(px - bw / 2, py + 24, bw, 6);
+        g.fillStyle = 'rgba(18,16,26,0.8)';
+        g.fillRect(px - bw / 2, py + 38, bw, 6);
         g.fillStyle = PALETTE.cyan;
-        g.fillRect(px - bw / 2 + 1, py + 25, (bw - 2) * (1 - cdFrac), 4);
+        g.fillRect(px - bw / 2 + 1, py + 39, (bw - 2) * (1 - cdFrac), 4);
         g.restore();
       }
     }
     SCENES.drawComicPill(
       g,
-      snap.suddenDeath ? '⚠️ SUDDEN DEATH WALLS — BANK-SHOT KO!!' : '🎯 BANK-SHOT TANKS — CRACK CRATES & PULL TO FIRE!!',
+      snap.suddenDeath ? '⚠️ SUDDEN DEATH — BANK-SHOT KO!' : '🎯 BANK-SHOT TANKS — PULL TO FIRE!',
       w * 0.5,
       22,
       snap.suddenDeath ? PALETTE.magenta : PALETTE.yellow,
@@ -1019,13 +1040,32 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     g.fill();
     g.stroke();
 
-    g.fillStyle = '#F8FAFC';
-    g.strokeStyle = '#38BDF8';
+    // Crisp glacial-blue summit rink with concentric target ring & red-and-white cliff edge warning!
+    g.fillStyle = '#BAE6FD';
+    g.strokeStyle = '#0284C7';
     g.lineWidth = 7;
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
     g.fill();
     g.stroke();
+
+    // Inner ice ring for instant center vs edge spatial read
+    g.fillStyle = '#E0F2FE';
+    g.strokeStyle = '#7DD3FC';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    // Red-and-white alpine cliff hazard ring near drop-off!
+    g.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+    g.lineWidth = 5;
+    g.setLineDash([12, 10]);
+    g.beginPath();
+    g.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
     g.restore();
 
     // Yeti Bowling Pins (+90 YETI STRIKE!!)
@@ -1035,10 +1075,14 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       const wob = Math.sin(t * 5 + px) * 0.08;
       g.save();
       g.translate(px, py);
+      g.fillStyle = 'rgba(15,23,42,0.22)';
+      g.beginPath();
+      g.ellipse(0, 17, 13, 5, 0, 0, Math.PI * 2);
+      g.fill();
       g.rotate(wob);
       g.fillStyle = '#FFFFFF';
       g.strokeStyle = INK;
-      g.lineWidth = 3;
+      g.lineWidth = 3.5;
       g.beginPath();
       g.ellipse(0, 6, 11, 14, 0, 0, Math.PI * 2);
       g.fill();
@@ -1050,32 +1094,45 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.arc(0, -11, 8, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      SCENES.drawCelText(g, '+90', 0, -24, 9.5, '#0284C7');
+      SCENES.drawCelText(g, '+90', 0, -25, 11.5, PALETTE.yellow);
       g.restore();
     }
 
-    // Rolling Giant Avalanche Boulder!
+    // Rolling Giant Avalanche Boulder (high-contrast slate rock + snow cap + fiery crimson danger outline!)
     if (snap.boulder) {
       const bx = sx(snap.boulder.x);
       const by = sy(snap.boulder.y);
       const br = snap.boulder.r * S;
       g.save();
+      g.fillStyle = 'rgba(15,23,42,0.32)';
+      g.beginPath();
+      g.ellipse(bx, by + br * 0.72, br * 0.95, br * 0.34, 0, 0, Math.PI * 2);
+      g.fill();
       g.translate(bx, by);
       g.rotate(t * 7);
-      g.fillStyle = '#E0F2FE';
-      g.strokeStyle = '#0369A1';
-      g.lineWidth = 5;
+      g.fillStyle = '#475569';
+      g.strokeStyle = '#EF4444';
+      g.lineWidth = 6;
       g.beginPath();
       g.arc(0, 0, br, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      g.strokeStyle = '#7DD3FC';
-      g.lineWidth = 4;
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
       g.beginPath();
-      g.arc(0, 0, br * 0.55, 0, Math.PI * 1.4);
+      g.arc(0, 0, br - 3, 0, Math.PI * 2);
       g.stroke();
+      // Jagged snow-cap wedges so spin is unmistakable
+      g.fillStyle = '#E2E8F0';
+      g.beginPath();
+      g.arc(-br * 0.2, -br * 0.22, br * 0.44, 0, Math.PI * 1.35);
+      g.fill();
+      g.fillStyle = '#334155';
+      g.beginPath();
+      g.arc(br * 0.25, br * 0.22, br * 0.24, 0, Math.PI * 2);
+      g.fill();
       g.restore();
-      SCENES.drawComicPill(g, '🏔️ AVALANCHE!!', bx, by - br - 12, PALETTE.magenta, PALETTE.cream, 10.5);
+      SCENES.drawComicPill(g, '🏔️ AVALANCHE!!', bx, by - br - 14, PALETTE.magenta, PALETTE.cream, 11);
     }
 
     for (const b of snap.balls || []) {
@@ -1083,12 +1140,21 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       const by = sy(b.y);
       const br = Math.max(12, b.r * S);
       g.save();
+      g.fillStyle = 'rgba(15,23,42,0.24)';
+      g.beginPath();
+      g.ellipse(bx, by + br * 0.75, br * 0.85, br * 0.3, 0, 0, Math.PI * 2);
+      g.fill();
       g.fillStyle = '#FFFFFF';
-      g.strokeStyle = b.color || '#0284C7';
-      g.lineWidth = 4.5;
+      g.strokeStyle = INK;
+      g.lineWidth = 7;
       g.beginPath();
       g.arc(bx, by, br, 0, Math.PI * 2);
       g.fill();
+      g.stroke();
+      g.strokeStyle = b.color || '#0284C7';
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(bx, by, br - 1, 0, Math.PI * 2);
       g.stroke();
       g.fillStyle = '#BAE6FD';
       g.beginPath();
@@ -1107,7 +1173,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
 
       if (p.stun) {
         g.save();
-        g.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        g.strokeStyle = 'rgba(56, 189, 248, 0.85)';
         g.lineWidth = 4;
         g.beginPath();
         g.arc(px, py + 12, 24 + Math.sin(t * 20) * 4, 0, Math.PI * 2);
@@ -1117,7 +1183,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
 
       if (ch > 0.06) {
         g.save();
-        g.strokeStyle = ch > 0.72 ? PALETTE.magenta : '#38BDF8';
+        g.strokeStyle = ch > 0.72 ? PALETTE.magenta : '#0284C7';
         g.lineWidth = 4.5;
         g.beginPath();
         g.arc(px, py, 24 + ch * 22, 0, Math.PI * 2);
@@ -1125,19 +1191,25 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         for (let s = 0; s < 4; s++) {
           const sa = t * 8 + s * (Math.PI / 2);
           g.fillStyle = '#FFFFFF';
+          g.strokeStyle = INK;
+          g.lineWidth = 1.5;
           g.beginPath();
           g.arc(px + Math.cos(sa) * (24 + ch * 16), py + Math.sin(sa) * (24 + ch * 16), 4 + ch * 3, 0, Math.PI * 2);
           g.fill();
+          g.stroke();
         }
         const mr = (0.026 + ch * 0.048) * S;
         const mx = px + Math.cos(p.ang || 0) * (24 + mr);
         const my = py + Math.sin(p.ang || 0) * (24 + mr);
         g.fillStyle = '#FFFFFF';
-        g.strokeStyle = '#0284C7';
-        g.lineWidth = 4;
+        g.strokeStyle = INK;
+        g.lineWidth = 5;
         g.beginPath();
         g.arc(mx, my, mr, 0, Math.PI * 2);
         g.fill();
+        g.stroke();
+        g.strokeStyle = '#0284C7';
+        g.lineWidth = 2.5;
         g.stroke();
         g.restore();
       }
@@ -1145,11 +1217,12 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         expr: p.stun ? 'shocked' : ch > 0.5 ? 'hyped' : 'happy',
         dizzy: p.stun,
         ringColor: isMe ? PALETTE.yellow : null,
+        isMe,
       });
     }
     SCENES.drawComicPill(
       g,
-      snap.avalancheWarn ? '⚠️ AVALANCHE INCOMING — HOP TO DODGE!!' : '⛄ SNOWBALL BOWL — HIT RIVALS & +90 YETI PINS!!',
+      snap.avalancheWarn ? '⚠️ AVALANCHE! HOP TO DODGE!' : '⛄ SNOWBALL BOWL — +90 YETI PINS!',
       w * 0.5,
       22,
       snap.avalancheWarn ? PALETTE.magenta : PALETTE.yellow,
@@ -1226,9 +1299,12 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
 
     const fuseFrac = Math.max(0, (snap.fuse || 0) / Math.max(1, snap.maxFuse || 7));
     const meHolder = (snap.players || []).find((p) => p.id === myPlayerId && p.hasBomb && p.alive);
-    // Bold "PASS IT! 👉" directional arrow toward nearest rival when YOU hold the bomb!
+    const noBackActive = (snap.noReturnT || 0) > 0 && !!snap.lastPasserId;
+    // Bold "PASS IT! 👉" directional arrow toward nearest VALID rival when YOU hold the bomb!
     if (meHolder && snap.subPhase === 'tag') {
-      const foes = (snap.players || []).filter((o) => o.alive && o.id !== meHolder.id);
+      const allFoes = (snap.players || []).filter((o) => o.alive && o.id !== meHolder.id);
+      const validFoes = noBackActive ? allFoes.filter((o) => o.id !== snap.lastPasserId) : allFoes;
+      const foes = validFoes.length ? validFoes : allFoes;
       if (foes.length) {
         const near = foes.sort((a, b) => Math.hypot(a.x - meHolder.x, a.y - meHolder.y) - Math.hypot(b.x - meHolder.x, b.y - meHolder.y))[0];
         const mx = sx(meHolder.x);
@@ -1251,7 +1327,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.fill();
         g.stroke();
         g.restore();
-        SCENES.drawComicPill(g, 'PASS IT! 👉', sx(near.x), sy(near.y) - 38, PALETTE.magenta, PALETTE.cream, 10.5, 0);
+        SCENES.drawComicPill(g, 'PASS IT! 👉', sx(near.x), sy(near.y) - 52, PALETTE.magenta, PALETTE.cream, 10.5, 0);
       }
     }
 
@@ -1259,6 +1335,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       if (!p.alive && !p.blownUp) continue;
       const px = sx(p.x);
       const py = sy(p.y);
+      const isShielded = snap.subPhase === 'tag' && noBackActive && p.id === snap.lastPasserId && !p.hasBomb;
       if (p.hasBomb && snap.subPhase === 'tag') {
         const pulse = 1 + Math.sin(t * (10 + (1 - fuseFrac) * 26)) * 0.14;
         g.save();
@@ -1268,13 +1345,29 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.arc(px, py, S * 0.11 * pulse, 0, Math.PI * 2);
         g.stroke();
         g.restore();
+      } else if (isShielded) {
+        g.save();
+        g.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        g.strokeStyle = '#0284C7';
+        g.lineWidth = 4;
+        g.setLineDash([7, 5]);
+        g.beginPath();
+        g.arc(px, py, S * 0.105, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.setLineDash([]);
+        g.restore();
       }
       drawNamedPuppet(g, p, px, py, Math.min(54, S * 0.135), t, {
         expr: p.blownUp ? 'shocked' : p.hasBomb ? 'panic' : p.stun ? 'shocked' : 'happy',
         dizzy: p.stun || p.blownUp,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        isMe: p.id === myPlayerId,
         subLabel: p.blownUp ? '💥 BOOM!!' : p.hasBomb ? '' : `${p.score}`,
       });
+      if (isShielded) {
+        SCENES.drawComicPill(g, '🛡️ NO-BACKS!', px, py - 48, '#0284C7', '#FFFFFF', 9.5, 0);
+      }
 
       // Illustrated cel-shaded cartoon Pepper-Bomb with sizzling sparkling wick fuse overhead!
       if (p.hasBomb && snap.subPhase === 'tag') {
@@ -1447,19 +1540,48 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         }
         g.restore();
       }
+      if (p.dashFlash) {
+        g.save();
+        g.strokeStyle = PALETTE.cyan;
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.arc(px, py, S * 0.11, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
       drawNamedPuppet(g, p, px, py, Math.min(54, S * 0.135), t, {
         expr: p.stun ? 'shocked' : p.hasCrown ? 'hyped' : 'happy',
         dizzy: p.stun,
-        ringColor: p.id === myPlayerId ? PALETTE.cyan : null,
-        subLabel: p.hasCrown ? `${p.score}` : `${p.score}`,
+        ringColor: p.hasCrown ? PALETTE.yellow : p.id === myPlayerId ? PALETTE.cyan : null,
+        isMe: p.id === myPlayerId,
+        subLabel: p.hasCrown ? '' : `${p.score}`,
       });
       if (p.hasCrown) {
-        drawRoyalCrown(px, py - Math.min(34, S * 0.088) + Math.sin(t * 10) * 2.5, 0.95);
+        drawRoyalCrown(px, py - Math.min(32, S * 0.084) + Math.sin(t * 10) * 2, 0.92);
       }
     }
 
-    const leaderStr = (snap.players || []).map((p) => `${p.name.slice(0, 5)}:${p.score}`).join(' • ');
-    SCENES.drawComicPill(g, snap.fever ? `🔥 2× FEVER! ${leaderStr}` : `👑 ${leaderStr}`, w * 0.5, 22, snap.fever ? PALETTE.magenta : PALETTE.yellow, snap.fever ? PALETTE.cream : INK, 11.5);
+    const crownHolder = (snap.players || []).find((p) => p.hasCrown);
+    const crownBanner = snap.fever
+      ? `🔥 2× FEVER! ${crownHolder ? `👑 ${crownHolder.name.slice(0, 7)} (${crownHolder.score})` : 'GRAB CROWN!'}`
+      : crownHolder
+        ? `👑 ${crownHolder.name.slice(0, 8)} HOLDS CROWN (${crownHolder.score})`
+        : '👑 GRAB THE GOLDEN CROWN!';
+    SCENES.drawComicPill(g, crownBanner, w * 0.5, 22, snap.fever ? PALETTE.magenta : PALETTE.yellow, snap.fever ? PALETTE.cream : INK, 11.5);
+    const rankedCrown = [...(snap.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+    rankedCrown.forEach((p, idx) => {
+      const sxChip = w * ((idx + 0.5) / Math.max(1, rankedCrown.length));
+      SCENES.drawComicPill(
+        g,
+        `${p.hasCrown ? '👑' : idx === 0 ? '★' : ''}${p.name.slice(0, 5)}:${p.score}`,
+        sxChip,
+        46,
+        p.id === myPlayerId ? '#BAE6FD' : '#FFF7ED',
+        INK,
+        9.5,
+        0
+      );
+    });
     return;
   }
 
@@ -1487,10 +1609,11 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
 
     const me = (snap.players || []).find((p) => p.id === myPlayerId);
     const isReveal = snap.subPhase === 'reveal';
+    const isFinalRound = (snap.roundNum || 1) >= (snap.totalRounds || 5);
     for (const c of snap.chests || []) {
       const cx = sx(c.x);
       const cy = sy(c.y);
-      const cw = S * 0.38;
+      const cw = S * 0.40;
       const ch = S * 0.28;
       const isMyPick = me && me.pick === c.id;
       const opened = isReveal && (c.claimants || []).length > 0;
@@ -1499,7 +1622,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       // Hinged pirate chest arched lid (flips open upward on reveal!)
       const lidH = ch * 0.34;
       const lidY = opened ? cy - ch * 0.5 - lidH * 0.85 : cy - ch * 0.5;
-      g.fillStyle = c.bonked ? '#EF4444' : '#92400E';
+      g.fillStyle = c.bonked ? '#EF4444' : c.steal ? '#A21CAF' : c.mystery ? '#6D28D9' : '#92400E';
       g.strokeStyle = isMyPick ? '#FFFFFF' : INK;
       g.lineWidth = isMyPick ? 5.5 : 4;
       g.beginPath();
@@ -1551,36 +1674,58 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         }
       }
 
-      // Chest icon & point value
-      SCENES.drawCelText(g, c.icon, cx, cy - ch * 0.02, Math.min(30, S * 0.08), INK);
+      // Chest label ribbon + icon + crisp point value
+      if (c.label) {
+        const lblBg = c.steal ? PALETTE.magenta : c.mystery ? '#7C3AED' : '#FFF7ED';
+        const lblFg = c.steal || c.mystery ? '#FFFFFF' : INK;
+        SCENES.drawComicPill(g, c.steal ? `🏴‍☠️ ${c.label}` : c.label, cx, cy + ch * 0.56, lblBg, lblFg, 9, 0);
+      }
+      SCENES.drawCelText(g, c.icon, cx, cy - ch * 0.02, Math.min(28, S * 0.075), INK);
       const valLabel = c.pts === null ? '???' : c.pts > 0 ? `+${c.pts}` : `${c.pts}`;
-      SCENES.drawCelText(g, valLabel, cx, cy + ch * 0.29, Math.min(18, S * 0.048), INK);
+      SCENES.drawCelText(g, valLabel, cx, cy + ch * 0.28, Math.min(18, S * 0.048), c.bonked ? '#991B1B' : INK);
       if (isMyPick && snap.subPhase === 'pick') {
-        SCENES.drawComicPill(g, '✅ YOUR PICK', cx, cy - ch * 0.56, PALETTE.mint, INK, 10.5);
+        SCENES.drawComicPill(g, '✅ YOUR PICK', cx, cy - ch * 0.58, PALETTE.mint, INK, 10);
       }
       if (c.bonked) {
-        SCENES.drawComicPill(g, '💥 BONK!! $0', cx, cy - ch * 0.56, PALETTE.magenta, PALETTE.cream, 11);
+        SCENES.drawComicPill(g, '💥 BONK!! $0', cx, cy + ch * 0.56, PALETTE.magenta, PALETTE.cream, 10.5);
       }
       g.restore();
 
-      // Portrait collision spacing fix: keep avatars neatly inside/centered on chest so top-row never hits bottom-row!
+      // Anchor reveal claimant avatars neatly along the TOP rim so chest point values stay 100% readable!
       if (isReveal && (c.claimants || []).length) {
         const list = c.claimants.map((id) => (snap.players || []).find((p) => p.id === id)).filter(Boolean);
-        const stepX = Math.min(36, cw / Math.max(2, list.length + 0.4));
+        const stepX = Math.min(34, cw / Math.max(2, list.length + 0.35));
         list.forEach((p, idx) => {
           const offX = (idx - (list.length - 1) * 0.5) * stepX;
-          drawNamedPuppet(g, p, cx + offX, cy + ch * 0.06, Math.min(42, S * 0.105), t, {
+          drawNamedPuppet(g, p, cx + offX, cy - ch * 0.44, Math.min(34, S * 0.09), t, {
             expr: c.bonked ? 'shocked' : c.pts > 0 ? 'hyped' : 'shocked',
             dizzy: c.bonked,
+            isMe: p.id === myPlayerId,
             rot: c.bonked ? (idx % 2 === 0 ? -0.22 : 0.22) : 0,
           });
         });
       }
     }
 
+    // Compact top mini-scoreboard crowning #1 so players know who to out-bluff or STEAL from!
+    const rankedTreasure = [...(snap.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+    rankedTreasure.forEach((p, idx) => {
+      const sxChip = w * ((idx + 0.5) / Math.max(1, rankedTreasure.length));
+      SCENES.drawComicPill(
+        g,
+        `${idx === 0 ? '👑' : ''}${p.name.slice(0, 5)}:${p.score}`,
+        sxChip,
+        46,
+        idx === 0 ? PALETTE.yellow : p.id === myPlayerId ? '#BAE6FD' : '#FFF7ED',
+        INK,
+        9.5,
+        0
+      );
+    });
+
     // Bottom live lock-in status tokens during pick phase!
     const pls = snap.players || [];
-    const tokY = Math.min(h - 16, box.top + S - 14);
+    const tokY = Math.min(h - 16, box.top + S - 10);
     pls.forEach((p, idx) => {
       const tx = box.left + S * ((idx + 0.5) / Math.max(1, pls.length));
       const locked = p.pick !== -1;
@@ -1600,20 +1745,26 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g,
       isReveal
         ? `🏝️ ROUND ${snap.roundNum}/${snap.totalRounds} REVEAL!!`
-        : `💰 RD ${snap.roundNum}/${snap.totalRounds} • PICK IN ${Math.ceil(snap.countdown || 1)}s…`,
+        : isFinalRound
+          ? `🔥 FINAL RD • 2× + STEAL! ${Math.ceil(snap.countdown || 1)}s`
+          : `💰 RD ${snap.roundNum}/${snap.totalRounds} • PICK IN ${Math.ceil(snap.countdown || 1)}s…`,
       w * 0.5,
       22,
-      PALETTE.yellow,
-      INK,
-      13
+      isFinalRound ? PALETTE.magenta : PALETTE.yellow,
+      isFinalRound ? PALETTE.cream : INK,
+      12.5
     );
     return;
   }
 
   // ===========================================================================
-  // 9. DON'T LOOK LIVE!! (Golden TV Stage + Sweeping Spotlight + BUSTED Stamp!)
+  // 9. DON'T LOOK LIVE!! (Golden TV Stage + Role Banner + Control-Safe Framing + Bust Beams!)
   // ===========================================================================
   if (kind === 'look-away-camera') {
+    const safeH = Math.max(240, h - 142);
+    const camY = Math.max(106, safeH * 0.34);
+    const runY = Math.min(safeH - 34, Math.max(camY + 102, safeH * 0.78));
+
     // Bright sunlit golden game-show stage!
     g.save();
     const bg = g.createLinearGradient(0, 0, 0, h);
@@ -1624,23 +1775,23 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     g.fillRect(0, 0, w, h);
     // Theater velvet curtains on left & right edges
     g.fillStyle = '#BE123C';
-    g.fillRect(0, 0, w * 0.06, h);
-    g.fillRect(w * 0.94, 0, w * 0.06, h);
+    g.fillRect(0, 0, w * 0.055, h);
+    g.fillRect(w * 0.945, 0, w * 0.055, h);
 
     // Giant golden studio spotlight beam locking onto Camera Star's direction on SNAP!!
     const dirAng = { up: -Math.PI * 0.5, down: Math.PI * 0.5, left: Math.PI, right: 0 };
     const beamA = snap.subPhase === 'snap' && snap.camDir ? (dirAng[snap.camDir] ?? 0) : Math.sin(t * 2.5) * 0.8 + Math.PI * 0.5;
     g.save();
-    g.translate(w * 0.5, h * 0.24);
+    g.translate(w * 0.5, camY);
     g.rotate(beamA);
-    const beamGrad = g.createLinearGradient(0, 0, h * 0.65, 0);
+    const beamGrad = g.createLinearGradient(0, 0, h * 0.55, 0);
     beamGrad.addColorStop(0, snap.subPhase === 'snap' ? 'rgba(255, 46, 136, 0.52)' : 'rgba(255, 255, 255, 0.28)');
     beamGrad.addColorStop(1, 'rgba(255, 224, 51, 0)');
     g.fillStyle = beamGrad;
     g.beginPath();
     g.moveTo(0, -14);
-    g.lineTo(h * 0.72, -110);
-    g.lineTo(h * 0.72, 110);
+    g.lineTo(h * 0.62, -96);
+    g.lineTo(h * 0.62, 96);
     g.lineTo(0, 14);
     g.closePath();
     g.fill();
@@ -1648,71 +1799,150 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     g.restore();
 
     const dirArrow = { up: '⬆️', down: '⬇️', left: '⬅️', right: '➡️' };
-    const dirRot = { up: 0, down: Math.PI, left: -0.35, right: 0.35 };
+    // Never flip puppets upside-down! Use subtle expressive lean + big crisp arrow badge!
+    const dirLean = { up: 0, down: 0, left: -0.22, right: 0.22 };
+    const dirOffset = {
+      up: [0, -1],
+      down: [0, 1],
+      left: [-1, 0],
+      right: [1, 0],
+    };
+    const drawDirBadge = (bx, by, dir, highlight = false) => {
+      if (!dir || !dirArrow[dir]) return;
+      g.save();
+      g.fillStyle = highlight ? PALETTE.magenta : '#FFF7ED';
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.arc(bx, by, 16, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      SCENES.drawCelText(g, dirArrow[dir], bx, by + 1, 18, INK);
+      g.restore();
+    };
+
     const cam = (snap.players || []).find((p) => p.isCamera);
     const runners = (snap.players || []).filter((p) => !p.isCamera);
+    const iAmCam = Boolean(cam && cam.id === myPlayerId);
 
     SCENES.drawComicPill(
       g,
       snap.subPhase === 'snap'
         ? `📸 SPOTLIGHT SNAP ${dirArrow[snap.camDir] || ''}!!`
         : snap.shotTag
-          ? `RD ${snap.roundNum}/6 • ${snap.shotTag} • ${Math.ceil(snap.countdown || 1)}…`
+          ? `RD ${snap.roundNum}/${snap.totalRounds || 6} • ${snap.shotTag} • ${Math.ceil(snap.countdown || 1)}…`
           : `RD ${snap.roundNum}/${snap.totalRounds} • ${snap.fakingVisible ? '👀 FAKE OUT!' : '🔒 LOCK!'} ${Math.ceil(snap.countdown || 1)}…`,
       w * 0.5,
       22,
       snap.subPhase === 'snap' || snap.shotMult >= 1.5 ? PALETTE.magenta : PALETTE.yellow,
       snap.subPhase === 'snap' || snap.shotMult >= 1.5 ? PALETTE.cream : INK,
-      12.5
+      12
     );
 
-    if (cam) {
-      drawNamedPuppet(g, cam, w * 0.5, h * 0.24, Math.min(76, h * 0.20), t, {
-        expr: snap.subPhase === 'snap' ? 'hyped' : 'smug',
-        rot: cam.dir ? (dirRot[cam.dir] || 0) * (snap.fakingVisible ? 0.55 : 1) : 0,
-        ringColor: PALETTE.magenta,
-        subLabel: `🎥 CAM ${cam.dir ? (snap.fakingVisible ? `👀${dirArrow[cam.dir]}` : dirArrow[cam.dir]) : '❓'}`,
+    // Explicit role banner so you know immediately whether to MATCH or DODGE!
+    SCENES.drawComicPill(
+      g,
+      iAmCam ? '🎥 YOU ARE THE CAMERA — MATCH RIVALS!' : '🏃 DODGE THE CAMERA — LOOK AWAY!',
+      w * 0.5,
+      48,
+      iAmCam ? PALETTE.magenta : '#0284C7',
+      '#FFFFFF',
+      10.5,
+      0
+    );
+
+    // Draw crimson BUSTED laser beams from Camera Star to every busted runner on SNAP!
+    if (cam && snap.subPhase === 'snap') {
+      runners.forEach((p, i) => {
+        if (!p.busted) return;
+        const px = w * ((i + 0.5) / Math.max(1, runners.length));
+        g.save();
+        g.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+        g.lineWidth = 7;
+        g.setLineDash([12, 8]);
+        g.beginPath();
+        g.moveTo(w * 0.5, camY + 12);
+        g.lineTo(px, runY - 12);
+        g.stroke();
+        g.setLineDash([]);
+        g.restore();
       });
+    }
+
+    if (cam) {
+      const camSize = Math.min(68, safeH * 0.24);
+      const camShift = cam.dir && dirOffset[cam.dir] ? dirOffset[cam.dir] : [0, 0];
+      drawNamedPuppet(g, cam, w * 0.5 + camShift[0] * 6, camY + camShift[1] * 4, camSize, t, {
+        expr: snap.subPhase === 'snap' ? 'hyped' : 'smug',
+        rot: cam.dir ? (dirLean[cam.dir] || 0) * (snap.fakingVisible ? 0.65 : 1) : 0,
+        ringColor: PALETTE.magenta,
+        isMe: cam.id === myPlayerId,
+        subLabel: `🎥 CAM (${cam.score || 0})`,
+      });
+      if (cam.dir) {
+        drawDirBadge(w * 0.5 + camSize * 0.64, camY - 2, cam.dir, snap.subPhase === 'snap');
+      } else {
+        SCENES.drawComicPill(g, '❓ AIMING…', w * 0.5 + camSize * 0.72, camY, '#FFF7ED', INK, 9.5, 0);
+      }
     }
 
     runners.forEach((p, i) => {
       const px = w * ((i + 0.5) / Math.max(1, runners.length));
-      const py = h * 0.53;
+      const py = runY;
+      const runSize = Math.min(56, w * 0.16, safeH * 0.22);
+      const shift = p.dir && dirOffset[p.dir] ? dirOffset[p.dir] : [0, 0];
+
       g.save();
-      g.fillStyle = '#FFF7ED';
-      g.strokeStyle = INK;
+      g.fillStyle = p.busted ? '#FEE2E2' : '#FFF7ED';
+      g.strokeStyle = p.busted ? '#EF4444' : INK;
       g.lineWidth = 4;
       g.beginPath();
-      g.roundRect(px - 38, py + 16, 76, 36, 10);
+      g.roundRect(px - 38, py + 16, 76, 32, 10);
       g.fill();
       g.stroke();
+      SCENES.drawCelText(g, `${p.score || 0} pts`, px, py + 34, 10.5, INK);
+
       if (p.dir && snap.subPhase === 'snap') {
-        g.fillStyle = p.busted ? 'rgba(239,68,68,0.35)' : 'rgba(46,232,158,0.38)';
+        g.fillStyle = p.busted ? 'rgba(239,68,68,0.38)' : 'rgba(46,232,158,0.42)';
         g.beginPath();
-        g.arc(px, py, 40, 0, Math.PI * 2);
+        g.arc(px, py, 36, 0, Math.PI * 2);
         g.fill();
       }
       g.restore();
 
-      const streakTxt = (p.streak || 0) >= 2 ? ` 🔥×${p.streak}` : '';
-      drawNamedPuppet(g, p, px, py, Math.min(64, w * 0.18), t, {
+      const streakTxt = (p.streak || 0) >= 2 ? `🔥×${p.streak}` : '';
+      drawNamedPuppet(g, p, px + shift[0] * 5, py + shift[1] * 4, runSize, t, {
         expr: p.busted ? 'shocked' : 'happy',
-        rot: p.dir ? (dirRot[p.dir] || 0) * (snap.fakingVisible ? 0.55 : 1) : 0,
+        rot: p.dir ? (dirLean[p.dir] || 0) * (snap.fakingVisible ? 0.65 : 1) : 0,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `${p.dir ? dirArrow[p.dir] : '❓'}${streakTxt}`,
+        isMe: p.id === myPlayerId,
+        subLabel: streakTxt,
       });
 
-      if (p.busted) {
-        SCENES.drawComicPill(g, '📸 BUSTED!!', px, py + 4, '#EF4444', PALETTE.cream, 11.5, -0.18);
+      if (p.dir) {
+        drawDirBadge(px + runSize * 0.56, py - 8, p.dir, p.busted);
+      }
+
+      if (snap.subPhase === 'snap') {
+        if (p.busted) {
+          SCENES.drawComicPill(g, '📸 BUSTED!!', px, py + 2, '#EF4444', PALETTE.cream, 11, -0.15);
+        } else {
+          SCENES.drawComicPill(g, '✅ SAFE!', px, py + 4, PALETTE.mint, INK, 10.5, 0);
+        }
       }
     });
     return;
   }
 
   // ===========================================================================
-  // 10. COOKIE SABOTAGE!! (Sunny Bakery + Olga Rolling Pin + Target Crosshair + Hearts!)
+  // 10. COOKIE SABOTAGE!! (Sunny Bakery + Global Awake Red Alert + Peeking Boxes + Safe Hearts!)
   // ===========================================================================
   if (kind === 'sneak-n-snore-olga') {
+    const olgaX = w * 0.5;
+    const olgaY = Math.max(76, h * 0.14);
+    const vaultY = Math.max(olgaY + 46, h * 0.24);
+    const startY = Math.max(vaultY + 120, h - 118);
+
     // Bright sunlit pastel cream & mint checkered bakery floor!
     const tile = 32;
     g.save();
@@ -1723,9 +1953,19 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.fillRect(x, y, tile, tile);
       }
     }
+
+    // Truthful GLOBAL red-alert vignette whenever Olga is AWAKE (she spots ANY mover anywhere!)
+    if (snap.olgaState === 'awake') {
+      const pulseA = 0.18 + Math.sin(t * 22) * 0.06;
+      g.fillStyle = `rgba(239, 68, 68, ${pulseA})`;
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+      g.lineWidth = 10;
+      g.strokeRect(5, 5, w - 10, h - 10);
+    }
+
     // Golden Cookie Vault red-velvet finish banner at top!
-    const vaultY = h * 0.22;
-    g.fillStyle = 'rgba(255,224,51,0.55)';
+    g.fillStyle = 'rgba(255,224,51,0.62)';
     g.fillRect(0, vaultY - 12, w, 24);
     g.strokeStyle = '#D97706';
     g.lineWidth = 4;
@@ -1735,18 +1975,17 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
     g.lineTo(w, vaultY);
     g.stroke();
     g.setLineDash([]);
+    SCENES.drawCelText(g, '🍪 FINISH LINE 🍪', w * 0.5, vaultY + 1, 10.5, '#92400E');
     g.restore();
 
-    const olgaX = w * 0.5;
-    const olgaY = h * 0.13;
     const anyBonked = (snap.players || []).some((p) => p.bonk);
     if (snap.olgaState === 'awake') {
       const ang = snap.coneAngle || Math.PI * 0.5;
       const spread = 0.44;
       g.save();
       const cone = g.createLinearGradient(olgaX, olgaY, olgaX, h);
-      cone.addColorStop(0, 'rgba(239,68,68,0.55)');
-      cone.addColorStop(1, 'rgba(251,191,36,0.16)');
+      cone.addColorStop(0, 'rgba(239,68,68,0.52)');
+      cone.addColorStop(1, 'rgba(251,191,36,0.14)');
       g.fillStyle = cone;
       g.beginPath();
       g.moveTo(olgaX, olgaY);
@@ -1757,11 +1996,18 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.restore();
     }
 
-    drawCastPuppet(g, 'bear', snap.olgaState === 'awake' ? 'angry' : snap.olgaState === 'twitch' ? 'shocked' : 'idle', olgaX, olgaY, Math.min(78, h * 0.18), {
+    drawCastPuppet(g, 'bear', snap.olgaState === 'awake' ? 'angry' : snap.olgaState === 'twitch' ? 'shocked' : 'idle', olgaX, olgaY, Math.min(72, h * 0.16), {
       sticker: true,
       rot: snap.olgaState === 'twitch' ? Math.sin(t * 42) * 0.18 : anyBonked ? Math.sin(t * 32) * 0.22 : 0,
     });
-    SCENES.drawCelText(g, '🍪', olgaX + 46, olgaY + 8, 28, PALETTE.yellow);
+    SCENES.drawCelText(g, '🍪', olgaX + 46, olgaY + 6, 26, PALETTE.yellow);
+
+    // Unmistakable vibrating exclamation marks when Olga's ear twitches!
+    if (snap.olgaState === 'twitch') {
+      const jit = Math.sin(t * 50) * 4;
+      SCENES.drawCelText(g, '❗❗', olgaX - 48 + jit, olgaY - 12, 24, '#EF4444');
+      SCENES.drawCelText(g, '❗❗', olgaX + 52 - jit, olgaY - 16, 24, '#EF4444');
+    }
 
     // Grandma Olga swinging a giant wooden rolling pin whenever she wakes or busts someone!
     if (snap.olgaState === 'awake' || anyBonked) {
@@ -1790,10 +2036,10 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
       g.strokeStyle = '#0284C7';
       g.lineWidth = 3;
       g.beginPath();
-      g.arc(olgaX - 34, olgaY - 10, br, 0, Math.PI * 2);
+      g.arc(olgaX - 36, olgaY - 8, br, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      SCENES.drawCelText(g, 'Zzz', olgaX - 34, olgaY - 8, 12, '#FFFFFF');
+      SCENES.drawCelText(g, 'Zzz', olgaX - 36, olgaY - 6, 12, '#FFFFFF');
       g.restore();
     }
 
@@ -1810,7 +2056,7 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
 
     for (const p of snap.players || []) {
       const px = p.laneX * w;
-      const py = h * (0.84 - (p.progress || 0) * 0.61);
+      const py = startY - (p.progress || 0) * (startY - vaultY);
       const isMe = p.id === myPlayerId;
       const localHiding = isMe ? !localState.holdDown && p.hiding : p.hiding;
 
@@ -1825,38 +2071,46 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localS
         g.arc(px, py, pulseR, 0, Math.PI * 2);
         g.stroke();
         g.setLineDash([]);
-        SCENES.drawComicPill(g, '🐔 TARGET!', px, py - 42, PALETTE.yellow, INK, 9.5, 0);
+        SCENES.drawComicPill(g, '🐔 TARGET!', px, py - 44, PALETTE.yellow, INK, 9.5, 0);
         g.restore();
       }
 
       if (localHiding && !p.finished) {
         const wob = p.rattled ? Math.sin(t * 52) * 6 : snap.olgaState !== 'sleep' ? Math.sin(t * 32 + px) * 2 : 0;
         g.save();
+        // Mini character head peeking slightly over the cardboard box flap!
+        drawCastPuppet(g, p.castId, p.rattled ? 'shocked' : 'idle', px + wob, py - 22, 26, { sticker: true });
         g.fillStyle = p.rattled ? '#FDE047' : '#D99B52';
         g.strokeStyle = p.rattled ? '#EF4444' : isMe ? '#0284C7' : INK;
         g.lineWidth = p.rattled || isMe ? 5 : 3.5;
         g.beginPath();
-        g.roundRect(px - 26 + wob, py - 24, 52, 46, 8);
+        g.roundRect(px - 26 + wob, py - 18, 52, 42, 8);
         g.fill();
         g.stroke();
-        SCENES.drawCelText(g, p.rattled ? '🐔 HONK!' : 'CH 88', px + wob, py - 6, 10, INK);
-        SCENES.drawCelText(g, '👀', px + wob, py + 10, 14, INK);
-        SCENES.drawCelText(g, p.name.slice(0, 7), px, py + 32, 11, INK);
+        SCENES.drawCelText(g, p.rattled ? '🐔 HONK!' : 'CH 88', px + wob, py - 2, 10, INK);
+        SCENES.drawCelText(g, '👀', px + wob, py + 13, 13, INK);
+        SCENES.drawCelText(g, p.name.slice(0, 7), px, py + 34, 11, INK);
         g.restore();
+        if (p.rattled) {
+          SCENES.drawComicPill(g, '⚠️ RATTLED!!', px, py - 42, '#EF4444', '#FFFFFF', 9.5, 0);
+        } else if (isMe) {
+          SCENES.drawComicPill(g, '▼ YOU', px, py - 42 + Math.sin(t * 9) * 2, '#06B6D4', '#FFFFFF', 9.5, 0);
+        }
       } else {
         drawNamedPuppet(g, p, px, py, Math.min(54, w * 0.14), t, {
           expr: p.bonk ? 'shocked' : p.finished ? 'hyped' : 'smug',
           bob: p.holding ? Math.sin(t * 22) * 5 : 0,
           ringColor: isMe ? '#10B981' : null,
+          isMe,
           subLabel: p.bonk ? 'BONK!!' : p.rattled ? '🐔 HONK!' : p.finished ? '🍪 WIN!' : '',
         });
       }
 
-      // 3 crisp heart/strike pips neatly pinned under each player's lane!
+      // 3 crisp heart/strike pips pinned cleanly ABOVE the bottom touch controls!
       const maxS = p.maxStrikes || 3;
       const leftH = Math.max(0, maxS - (p.strikes || 0));
       const hearts = '❤️'.repeat(leftH) + '🖤'.repeat(Math.max(0, maxS - leftH));
-      SCENES.drawCelText(g, hearts, px, h - 18, 12, INK);
+      SCENES.drawComicPill(g, hearts, px, h - 78, 'rgba(255,255,255,0.88)', INK, 10.5, 0);
     }
 
     SCENES.drawComicPill(

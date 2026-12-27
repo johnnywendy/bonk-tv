@@ -502,7 +502,7 @@ function createPathsOfPeril(ctx) {
         chests: chests.map((c) => ({
           id: c.id, label: c.label, icon: c.icon,
           pts: c.mystery && subPhase === 'pick' ? null : c.pts,
-          mystery: c.mystery, color: c.color, x: c.x, y: c.y,
+          mystery: c.mystery, steal: Boolean(c.steal), color: c.color, x: c.x, y: c.y,
           claimants: subPhase === 'reveal' ? c.claimants : [],
           bonked: c.bonked,
         })),
