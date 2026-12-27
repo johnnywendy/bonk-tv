@@ -32,9 +32,27 @@ export const capybaraSpa = {
     let swingPhase = 0;
     const swingSpeed = pCfg.swingSpeed;
     let dropping = null; // { x, y, vy }
+    let clawOpen = 0; // 0 = gripping yuzu, 1 = wide open after drop
     let done = false;
     let won = false;
     const mochiSpring = ctx.spring(1, 300, 13);
+
+    function getLayout(w, h) {
+      const headX = w * 0.5;
+      const mochiSize = Math.min(180, w * 0.42);
+      const mochiY = h * 0.73;
+      const yuzuSize = Math.min(58, mochiSize * 0.34);
+      const stackStep = yuzuSize * 0.68;
+      // Anchor first yuzu directly atop Mochi's head crown
+      const baseStackY = mochiY - mochiSize * 0.38;
+      const splashY = mochiY + mochiSize * 0.08;
+      return { headX, mochiSize, mochiY, yuzuSize, stackStep, baseStackY, splashY };
+    }
+
+    function getTargetX(w) {
+      const headX = w * 0.5;
+      return stacked.length > 0 ? headX + stacked[stacked.length - 1].dx : headX;
+    }
 
     function getSwingX(w) {
       return w * 0.5 + Math.sin(swingPhase) * Math.min(145, w * 0.34);
@@ -43,15 +61,17 @@ export const capybaraSpa = {
     function dropYuzu() {
       if (done || dropping) return;
       dropping = { x: getSwingX(ctx.w), y: ctx.h * 0.19, vy: ctx.h * 0.35 };
+      clawOpen = 1;
       ctx.sound.pop(1.0);
     }
 
     return {
-      _debugState: () => ({ swingX: getSwingX(ctx.w), headX: ctx.w * 0.5, dropping, stacked: stacked.length, goal, done, won }),
+      _debugState: () => ({ swingX: getSwingX(ctx.w), headX: getTargetX(ctx.w), targetX: getTargetX(ctx.w), dropping, stacked: stacked.length, goal, done, won }),
       onPointerDown() { dropYuzu(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') dropYuzu(); },
       update(dt, _t, w, h) {
         mochiSpring.step(dt);
+        clawOpen += ((dropping ? 1 : 0) - clawOpen) * Math.min(1, dt * 16);
         if (done) return;
         swingPhase += swingSpeed * dt;
 
@@ -59,26 +79,29 @@ export const capybaraSpa = {
           dropping.vy += h * 3.6 * dt;
           dropping.y += dropping.vy * dt;
 
-          const headX = w * 0.5;
-          const stackTopY = h * 0.57 - stacked.length * 40;
+          const { headX, baseStackY, stackStep, splashY } = getLayout(w, h);
+          const prevX = getTargetX(w);
+          const stackTopY = baseStackY - stacked.length * stackStep;
           if (dropping.y >= stackTopY) {
-            const offset = dropping.x - headX;
-            const tolerance = Math.max(34, pCfg.toleranceBase - stacked.length * 4);
-            if (Math.abs(offset) <= tolerance) {
-              stacked.push({ dx: offset * 0.55, rot: offset * 0.005 });
+            const relOffset = dropping.x - prevX;
+            const tolerance = Math.max(32, pCfg.toleranceBase - stacked.length * 4);
+            if (Math.abs(relOffset) <= tolerance) {
+              const prevDx = stacked.length > 0 ? stacked[stacked.length - 1].dx : 0;
+              const newDx = prevDx + relOffset * 0.65;
+              stacked.push({ dx: newDx, rot: relOffset * 0.005 });
               dropping = null;
               mochiSpring.impulse(7);
               ctx.sound.combo(stacked.length * 2);
               ctx.juice.hitstop(0.04);
               ctx.juice.punch(0, 8, 0.05, 8);
-              ctx.juice.burst(headX + offset * 0.5, stackTopY, {
+              ctx.juice.burst(headX + newDx, stackTopY, {
                 count: 14,
                 shape: 'star',
                 colors: [ctx.palette.yellow, ctx.palette.mint, '#FFFFFF'],
                 speed: 230,
                 size: 11,
               });
-              ctx.juice.popWord(stacked.length === 1 ? 'ZEN!' : stacked.length === 2 ? 'CHILL!!' : 'NIRVANA!!', headX, stackTopY - 34, ctx.palette.yellow, 30);
+              ctx.juice.popWord(stacked.length === 1 ? 'ZEN!' : stacked.length === 2 ? 'CHILL!!' : 'NIRVANA!!', headX + newDx, stackTopY - 34, ctx.palette.yellow, 30);
               ctx.progress((stacked.length / goal) * 100);
 
               if (stacked.length >= goal) {
@@ -88,19 +111,19 @@ export const capybaraSpa = {
                 ctx.juice.mangaFlash(3, ctx.palette.yellow);
                 ctx.complete(true, 135);
               }
-            } else if (dropping.y >= h * 0.72) {
+            } else if (dropping.y >= splashY) {
               done = true;
               won = false;
               ctx.sound.bonk();
               ctx.juice.punch(0, 12, 0.08, 14);
-              ctx.juice.burst(dropping.x, h * 0.72, {
+              ctx.juice.burst(dropping.x, splashY, {
                 count: 20,
                 shape: 'bubble',
                 colors: [ctx.palette.cyan, '#FFFFFF', ctx.palette.yellow],
                 speed: 280,
                 size: 12,
               });
-              ctx.juice.popWord('SPLASH!!', dropping.x, h * 0.56, ctx.palette.cyan, 34);
+              ctx.juice.popWord('SPLASH!!', dropping.x, splashY - 40, ctx.palette.cyan, 34);
               ctx.complete(false, 0);
             }
           }
@@ -123,13 +146,13 @@ export const capybaraSpa = {
 
         // Sleepy Capybara Mochi soaking blissfully in the hot spring!
         const ms = mochiSpring.v;
-        const headX = w * 0.5;
-        const mochiY = h * 0.73;
+        const { headX, mochiSize, mochiY, yuzuSize, stackStep, baseStackY } = getLayout(w, h);
+        const bob = Math.sin(t * 2.8) * 3;
         const expr = won ? 'hyped' : done ? 'shocked' : 'idle';
-        ctx.drawPuppet(g, 'capybara', expr, headX, mochiY, Math.min(180, w * 0.42), {
+        ctx.drawPuppet(g, 'capybara', expr, headX, mochiY, mochiSize, {
           sx: 1 + (ms - 1) * 0.14,
           sy: 1 - (ms - 1) * 0.12,
-          bob: Math.sin(t * 2.8) * 3,
+          bob,
         });
 
         // Water shimmer ripple ring around Mochi's shoulders
@@ -141,37 +164,82 @@ export const capybaraSpa = {
         g.stroke();
         g.restore();
 
-        // Stacked gleaming golden yuzu fruits on Mochi's head!
+        // Stacked gleaming golden yuzu fruits anchored directly to Mochi's head top!
         for (let i = 0; i < stacked.length; i++) {
           const st = stacked[i];
-          const sy = h * 0.57 - i * 42 + Math.sin(t * 2.8) * 3;
-          ctx.drawProp(g, 'yuzu', headX + st.dx, sy, 58, 58, st.rot);
+          const sy = baseStackY - i * stackStep + bob;
+          ctx.drawProp(g, 'yuzu', headX + st.dx, sy, yuzuSize, yuzuSize, st.rot);
         }
 
-        // Swinging bamboo drop-claw & next golden yuzu!
-        if (!done && !dropping) {
-          const sx = getSwingX(w);
-          const sy = h * 0.19;
+        // Articulated Bamboo Crane Claw (opens wide on drop!)
+        const sx = getSwingX(w);
+        const sy = h * 0.19;
+        if (!done) {
+          const nextStackY = baseStackY - stacked.length * stackStep;
+          if (!dropping) {
+            // Vertical dotted aim guide down to current top of stack
+            g.save();
+            g.strokeStyle = 'rgba(255, 224, 51, 0.52)';
+            g.lineWidth = 3;
+            g.setLineDash([6, 8]);
+            g.beginPath();
+            g.moveTo(sx, sy + 28);
+            g.lineTo(sx, nextStackY);
+            g.stroke();
+            g.setLineDash([]);
+            g.restore();
+            ctx.drawProp(g, 'yuzu', sx, sy, yuzuSize + 4, yuzuSize + 4, Math.sin(swingPhase) * 0.18);
+          }
+
+          // Bamboo shaft + hinged curved bamboo crane prongs
           g.save();
+          g.translate(sx, sy - 26);
+          // Segmented green bamboo vertical pole
+          g.fillStyle = '#58B368';
           g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4;
+          g.lineWidth = 3.5;
+          g.fillRect(-6, -(sy - 20), 12, sy - 20);
+          g.strokeRect(-6, -(sy - 20), 12, sy - 20);
+          // Bamboo node rings
+          g.fillStyle = '#8FE388';
+          for (let ny = -24; ny > -(sy - 20); ny -= 34) {
+            g.beginPath();
+            g.roundRect(-9, ny, 18, 7, 3);
+            g.fill();
+            g.stroke();
+          }
+          // Bamboo collar joint
+          g.fillStyle = '#D9A05B';
           g.beginPath();
-          g.moveTo(sx, 0);
-          g.lineTo(sx, sy - 22);
+          g.roundRect(-16, -6, 32, 12, 5);
+          g.fill();
           g.stroke();
-          // Vertical dotted aim guide
-          g.strokeStyle = 'rgba(255, 224, 51, 0.45)';
-          g.lineWidth = 3;
-          g.setLineDash([6, 8]);
-          g.beginPath();
-          g.moveTo(sx, sy + 28);
-          g.lineTo(sx, h * 0.58);
-          g.stroke();
-          g.setLineDash([]);
+          // Left & right hinged bamboo crane claws (open outward as clawOpen -> 1)
+          const spreadAngle = 0.08 + clawOpen * 0.68;
+          for (const side of [-1, 1]) {
+            g.save();
+            g.translate(side * 12, 2);
+            g.rotate(-side * spreadAngle);
+            g.fillStyle = '#74C67A';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.lineJoin = 'round';
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.lineTo(side * 16, 16);
+            g.lineTo(side * 8, 34);
+            g.lineTo(side * 1, 29);
+            g.lineTo(side * 7, 16);
+            g.lineTo(-side * 4, 4);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            g.restore();
+          }
           g.restore();
-          ctx.drawProp(g, 'yuzu', sx, sy, 62, 62, Math.sin(swingPhase) * 0.18);
-        } else if (dropping) {
-          ctx.drawProp(g, 'yuzu', dropping.x, dropping.y, 62, 62, t * 8);
+        }
+        if (dropping) {
+          ctx.drawProp(g, 'yuzu', dropping.x, dropping.y, yuzuSize + 4, yuzuSize + 4, t * 8);
         }
 
         if (!done) {

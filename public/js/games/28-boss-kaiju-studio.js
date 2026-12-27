@@ -51,6 +51,7 @@ export const bossKaijuStudio = {
     let clapSpawn = 0.14;
 
     let trophyMashes = 0;
+    let trophyLift = 0;
     const trophyGoal = pCfg.trophyGoal;
     const kaijuSpring = ctx.spring(1, 300, 11);
 
@@ -63,6 +64,14 @@ export const bossKaijuStudio = {
 
     function laneX(l, w) {
       return w * (0.24 + l * 0.26);
+    }
+
+    function setLaneFromX(x) {
+      const nextLane = x < ctx.w * 0.36 ? 0 : x > ctx.w * 0.64 ? 2 : 1;
+      if (nextLane !== lane) {
+        lane = nextLane;
+        ctx.sound.pop(1.2);
+      }
     }
 
     function handlePhase2Tap(x, y) {
@@ -122,13 +131,16 @@ export const bossKaijuStudio = {
       onPointerDown(x, y) {
         if (done) return;
         if (phase === 1) {
-          lane = x < ctx.w * 0.36 ? 0 : x > ctx.w * 0.64 ? 2 : 1;
-          ctx.sound.pop(1.2);
+          setLaneFromX(x);
         } else if (phase === 2) {
           handlePhase2Tap(x, y);
         } else {
           mashTrophy();
         }
+      },
+      onPointerMove(x, _y, _dx, _dy, down) {
+        if (!down || done || phase !== 1) return;
+        setLaneFromX(x);
       },
       onKeyDown(code) {
         if (done) return;
@@ -143,6 +155,10 @@ export const bossKaijuStudio = {
       },
       update(dt, _t, w, h) {
         kaijuSpring.step(dt);
+        if (phase === 3) {
+          const targetLift = Math.min(1, trophyMashes / trophyGoal);
+          trophyLift += (targetLift - trophyLift) * Math.min(1, dt * 12);
+        }
         if (done) return;
 
         if (phase === 1) {
@@ -150,7 +166,7 @@ export const bossKaijuStudio = {
           micTimer -= dt;
           if (micTimer <= 0 && dodged + mics.length < dodgeGoal) {
             const targetLane = rng() < 0.65 ? lane : Math.floor(rng() * 3);
-            mics.push({ lane: targetLane, y: h * 0.2, vy: h * pCfg.micSpeedFrac });
+            mics.push({ lane: targetLane, y: h * 0.16, vy: h * pCfg.micSpeedFrac });
             micTimer = pCfg.micInterval;
           }
           for (let i = mics.length - 1; i >= 0; i--) {
@@ -180,11 +196,12 @@ export const bossKaijuStudio = {
         } else if (phase === 2) {
           clapSpawn -= dt;
           if (clapSpawn <= 0 && clapped + clappers.length < clapGoal) {
+            const dirX = rng() > 0.5 ? 1 : -1;
             clappers.push({
               x: w * (0.2 + rng() * 0.6),
               y: h * 0.32,
-              vx: (rng() - 0.5) * 140,
-              vy: h * 0.38,
+              vx: dirX * (75 + rng() * 90),
+              vy: h * 0.34,
               rot: 0,
             });
             clapSpawn = pCfg.clapInterval;
@@ -194,10 +211,11 @@ export const bossKaijuStudio = {
             cl.x += cl.vx * dt;
             cl.y += cl.vy * dt;
             cl.rot += 5 * dt;
-            if (cl.x < 60 || cl.x > w - 60) cl.vx *= -1;
-            if (cl.y > h * 0.88) {
-              cl.y = h * 0.32; // Bounce back so player can keep slapping!
-            }
+            // Smooth wall-to-wall bouncing (no jarring teleport resets!)
+            if (cl.x < 56) { cl.x = 56; cl.vx = Math.abs(cl.vx); }
+            if (cl.x > w - 56) { cl.x = w - 56; cl.vx = -Math.abs(cl.vx); }
+            if (cl.y > h * 0.84) { cl.y = h * 0.84; cl.vy = -Math.abs(cl.vy); }
+            if (cl.y < h * 0.28) { cl.y = h * 0.28; cl.vy = Math.abs(cl.vy); }
           }
         }
       },
@@ -223,40 +241,116 @@ export const bossKaijuStudio = {
         g.fill();
         ctx.scenes.drawCelText(g, `KAIJU DIRECTOR • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
 
-        // Colossal 50-foot Kaiju Director Mikan looming at center-top!
+        // Colossal 50-foot Kaiju Director Mikan looming at center-top (with crisp sticker: true!)
         const ks = kaijuSpring.v;
         const kExpr = won ? 'happy' : phase === 3 ? 'hyped' : 'shocked';
-        ctx.drawPuppet(g, 'calico', kExpr, w * 0.5, h * 0.38, Math.min(220, w * 0.48), {
+        ctx.drawPuppet(g, 'calico', kExpr, w * 0.5, h * 0.36, Math.min(212, w * 0.46), {
           sx: 1 + (ks - 1) * 0.14,
           sy: 1 - (ks - 1) * 0.12,
           armWave: t * 14,
+          sticker: true,
           speech: won ? 'MASTERPIECE!! 😭🏆' : phase === 1 ? 'CUT!! DO IT AGAIN!!' : phase === 2 ? 'TAKE TWO!!' : 'GIVE ME MY OSCAR!!',
           speechSide: 'right',
         });
 
         if (phase === 1) {
-          // Falling Giant Fuzzy Boom-Mics!
-          for (const m of mics) {
-            const mx = laneX(m.lane, w);
+          const dangerLanes = new Set(mics.map((m) => m.lane));
+          const padY = h * 0.86;
+          const padRx = Math.min(54, w * 0.12);
+
+          // 3 Glowing Floor Lane Pads + Overhead Danger Beams!
+          for (let l = 0; l < 3; l++) {
+            const lx = laneX(l, w);
+            const isDanger = dangerLanes.has(l);
+            const isPlayer = l === lane;
+
             g.save();
-            g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 10;
+            if (isDanger) {
+              const pulse = 0.18 + Math.abs(Math.sin(t * 16)) * 0.16;
+              const beamGrad = g.createLinearGradient(lx, h * 0.08, lx, padY);
+              beamGrad.addColorStop(0, `rgba(255, 46, 136, ${pulse + 0.14})`);
+              beamGrad.addColorStop(1, `rgba(255, 224, 51, ${pulse})`);
+              g.fillStyle = beamGrad;
+              g.fillRect(lx - padRx * 0.85, h * 0.08, padRx * 1.7, padY - h * 0.08);
+
+              g.strokeStyle = 'rgba(255, 46, 136, 0.72)';
+              g.lineWidth = 3;
+              g.setLineDash([8, 6]);
+              g.beginPath();
+              g.moveTo(lx - padRx * 0.85, h * 0.08);
+              g.lineTo(lx - padRx * 0.85, padY);
+              g.moveTo(lx + padRx * 0.85, h * 0.08);
+              g.lineTo(lx + padRx * 0.85, padY);
+              g.stroke();
+              g.setLineDash([]);
+              ctx.scenes.drawCelText(g, '⚠', lx, h * 0.14, 20, ctx.palette.yellow);
+            }
+
+            // Glowing studio floor pad
+            g.fillStyle = isDanger
+              ? 'rgba(255, 46, 136, 0.45)'
+              : isPlayer
+              ? 'rgba(46, 232, 158, 0.48)'
+              : 'rgba(29, 233, 233, 0.24)';
+            g.strokeStyle = isDanger ? ctx.palette.magenta : isPlayer ? ctx.palette.mint : ctx.palette.cyan;
+            g.lineWidth = isPlayer || isDanger ? 4.5 : 3;
             g.beginPath();
-            g.moveTo(mx, m.y - 70);
-            g.lineTo(mx, m.y);
-            g.stroke();
-            g.fillStyle = '#4B5270';
-            g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 4.5;
-            g.beginPath();
-            g.roundRect(mx - 22, m.y - 16, 44, 34, 16);
+            g.ellipse(lx, padY, padRx, 18, 0, 0, Math.PI * 2);
             g.fill();
             g.stroke();
             g.restore();
           }
+
+          // Falling Giant Yellow/Black Hazard-Striped Boom-Mics!
+          for (const m of mics) {
+            const mx = laneX(m.lane, w);
+            g.save();
+            // Striped boom pole
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 12;
+            g.beginPath();
+            g.moveTo(mx, m.y - 78);
+            g.lineTo(mx, m.y - 12);
+            g.stroke();
+            g.strokeStyle = ctx.palette.yellow;
+            g.lineWidth = 6;
+            g.setLineDash([9, 9]);
+            g.beginPath();
+            g.moveTo(mx, m.y - 78);
+            g.lineTo(mx, m.y - 12);
+            g.stroke();
+            g.setLineDash([]);
+
+            // Striped fuzzy hazard boom-mic head
+            const mw = 48;
+            const mh = 36;
+            g.save();
+            g.beginPath();
+            g.roundRect(mx - mw / 2, m.y - mh / 2, mw, mh, 16);
+            g.fillStyle = ctx.palette.yellow;
+            g.fill();
+            g.clip();
+            g.fillStyle = ctx.palette.ink;
+            for (let sx = -mw; sx <= mw; sx += 16) {
+              g.beginPath();
+              g.moveTo(mx + sx, m.y - mh / 2);
+              g.lineTo(mx + sx + 8, m.y - mh / 2);
+              g.lineTo(mx + sx - 4, m.y + mh / 2);
+              g.lineTo(mx + sx - 12, m.y + mh / 2);
+              g.closePath();
+              g.fill();
+            }
+            g.restore();
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4.5;
+            g.beginPath();
+            g.roundRect(mx - mw / 2, m.y - mh / 2, mw, mh, 16);
+            g.stroke();
+            g.restore();
+          }
           // Player star dodging on floor!
-          ctx.drawPuppet(g, ctx.myCastId, 'panic', heroX, h * 0.8, 108, { armWave: t * 18 });
-          ctx.scenes.drawCelText(g, `PHASE 1: TAP LANES TO DODGE (${dodged}/${dodgeGoal})`, w * 0.5, h * 0.94, 15, ctx.palette.yellow);
+          ctx.drawPuppet(g, ctx.myCastId, 'panic', heroX, h * 0.8, 106, { armWave: t * 18 });
+          ctx.scenes.drawCelText(g, `PHASE 1: TAP OR SWIPE LANES (${dodged}/${dodgeGoal})`, w * 0.5, h * 0.94, 14, ctx.palette.yellow);
         } else if (phase === 2) {
           for (const cl of clappers) {
             g.save();
@@ -271,7 +365,34 @@ export const bossKaijuStudio = {
           ctx.scenes.drawCelText(g, `PHASE 2: TAP CLAPPERBOARDS! (${clapped}/${clapGoal})`, w * 0.5, h * 0.93, 16, ctx.palette.yellow);
         } else {
           ctx.scenes.drawSpeedlines(g, w, h, 0.26, ctx.palette.yellow);
-          ctx.drawProp(g, 'trophy', w * 0.5, h * 0.64, 126, 136, Math.sin(t * 10) * 0.12);
+
+          // Rising Golden Trophy Presentation animating upward to Kaiju Mikan!
+          const lift = won ? 1 : trophyLift;
+          const trophyY = h * (0.74 - lift * 0.25);
+          const trophyScale = 0.84 + lift * 0.36;
+          g.save();
+          // Golden presentation pedestal glow rays
+          const glowR = 54 + lift * 52 + Math.sin(t * 14) * 6;
+          const aura = g.createRadialGradient(w * 0.5, trophyY, 8, w * 0.5, trophyY, glowR);
+          aura.addColorStop(0, 'rgba(255, 240, 120, 0.78)');
+          aura.addColorStop(0.6, 'rgba(255, 224, 51, 0.32)');
+          aura.addColorStop(1, 'rgba(255, 224, 51, 0)');
+          g.fillStyle = aura;
+          g.beginPath();
+          g.arc(w * 0.5, trophyY, glowR, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+
+          ctx.drawProp(
+            g,
+            'trophy',
+            w * 0.5,
+            trophyY,
+            122 * trophyScale,
+            132 * trophyScale,
+            Math.sin(t * 10) * (won ? 0.06 : 0.14)
+          );
+
           if (!won) {
             const bw = Math.min(310, w - 36);
             const bh = 74;

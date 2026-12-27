@@ -11,8 +11,8 @@ const scalingSpec = {
   params(lvl) {
     const l = DS.clampLvl(lvl);
     return {
-      sweepSpeed: DS.lerpLvl(l, 1.55, 3.85),
-      zoneHalfWidth: DS.lerpLvl(l, 0.16, 0.068),
+      sweepSpeed: DS.lerpLvl(l, 1.55, 3.15),
+      zoneHalfWidth: DS.lerpLvl(l, 0.17, 0.098),
       speedPulse: l >= 8,
       twist: DS.hasTwist(l),
     };
@@ -29,7 +29,8 @@ export const shrinkRay = {
     const p = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
     let phase = rng() > 0.5 ? -1.1 : 1.1; // starts off-center
-    let dial = 0.2; // 0..1 (target is 0.5 = 100%!)
+    // Compute initial dial directly from phase to prevent frame-1 teleport!
+    let dial = 0.5 + Math.sin(phase) * 0.46; // 0..1 (target is 0.5 = 100%!)
     let done = false;
     let won = false;
     let resultKind = ''; // ant | giant | perfect
@@ -63,7 +64,7 @@ export const shrinkRay = {
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') fireRay(); },
       update(dt, t) {
         if (done) return;
-        const mult = p.speedPulse ? 1 + 0.28 * Math.sin(t * 6.5) : 1;
+        const mult = p.speedPulse ? 1 + 0.18 * Math.sin(t * 5.8) : 1;
         phase += p.sweepSpeed * mult * dt;
         dial = 0.5 + Math.sin(phase) * 0.46;
         ctx.progress(Math.round((1 - Math.abs(dial - 0.5) * 2) * 80));
@@ -85,23 +86,63 @@ export const shrinkRay = {
           14
         );
 
-        // Dr. Squeaks aiming the Shrink-O-Matic Ray from left!
-        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : done ? 'shocked' : 'smug', w * 0.18, h * 0.56, 120, { armWave: t * 12 });
+        const squeaksX = w * 0.18;
+        const alfonsoX = w * 0.65;
+        const beamY = h * 0.53;
 
-        // Neon Shrink Ray Beam shooting at Alfonso!
+        // Neon Shrink Ray Beam shooting at Alfonso (with oscillating energy rings)!
         g.save();
         g.strokeStyle = inZone ? ctx.palette.mint : ctx.palette.cyan;
-        g.lineWidth = 8;
+        g.lineWidth = inZone ? 11 : 8;
+        g.lineCap = 'round';
         g.beginPath();
-        g.moveTo(w * 0.28, h * 0.54);
-        g.lineTo(w * 0.62, h * 0.54);
+        g.moveTo(squeaksX + 36, beamY);
+        g.lineTo(alfonsoX, beamY);
         g.stroke();
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 3;
+        g.stroke();
+        for (let r = 0; r < 3; r++) {
+          const u = ((t * 2.2 + r / 3) % 1);
+          const rx = squeaksX + 42 + (alfonsoX - squeaksX - 60) * u;
+          g.strokeStyle = inZone ? ctx.palette.mint : ctx.palette.yellow;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.ellipse(rx, beamY, 6, 15 + u * 10, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
         g.restore();
 
-        // Scaling Alfonso!
-        const alSize = Math.max(36, Math.min(240, 36 + dial * 204));
-        ctx.drawPuppet(g, 'alpaca', won ? 'happy' : done ? 'shocked' : 'panic', w * 0.62, h * 0.54, alSize, {
+        // Dr. Squeaks aiming the Shrink-O-Matic Ray from left!
+        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : done ? 'shocked' : 'smug', squeaksX, h * 0.56, Math.min(118, w * 0.26), {
+          armWave: t * 12,
+          sticker: true,
+        });
+
+        // Cap Alfonso's max scale on 390px so he never covers Dr. Squeaks!
+        const minSize = 36;
+        const maxSize = Math.min(220, w * 0.44, h * 0.52);
+        const idealSize = minSize + 0.5 * (maxSize - minSize);
+        const alSize = Math.max(minSize, Math.min(maxSize, minSize + dial * (maxSize - minSize)));
+
+        // Crisp dashed 100% ideal silhouette target ring around Alfonso!
+        g.save();
+        const idealR = idealSize * 0.54;
+        g.strokeStyle = inZone || won ? ctx.palette.mint : 'rgba(255, 224, 51, 0.85)';
+        g.lineWidth = inZone ? 5 : 3.5;
+        g.setLineDash([10, 7]);
+        g.lineDashOffset = -t * 28;
+        g.beginPath();
+        g.arc(alfonsoX, beamY, idealR, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+        ctx.scenes.drawCelText(g, '100% TARGET', alfonsoX, beamY - idealR - 14, 13, inZone || won ? ctx.palette.mint : ctx.palette.yellow);
+        g.restore();
+
+        // Scaling Alfonso with white sticker pop!
+        ctx.drawPuppet(g, 'alpaca', won ? 'happy' : done ? 'shocked' : 'panic', alfonsoX, beamY, alSize, {
           armWave: t * 14,
+          sticker: true,
         });
 
         // Horizontal Size Dial Bar at bottom!
@@ -122,6 +163,10 @@ export const shrinkRay = {
         const zw = p.zoneHalfWidth * 2 * bw;
         g.fillStyle = ctx.palette.mint;
         g.fillRect(zx, by + 4, zw, 22);
+
+        // Center 100% tick mark
+        g.fillStyle = '#FFFFFF';
+        g.fillRect(bx + bw * 0.5 - 1.5, by + 2, 3, 26);
 
         // Sweeping needle
         const nx = bx + dial * bw;

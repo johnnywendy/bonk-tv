@@ -15,8 +15,8 @@ const scalingSpec = {
       goal: DS.stepLvl(l, [2, 2, 3, 3, 4, 4, 4, 4, 4, 4]),
       maxInFlight: l >= 5 ? 1 : 2,
       reloadSec: DS.lerpLvl(l, 0.28, 0.18),
-      missPenaltySec: l >= 4 ? DS.lerpLvl(l, 0.25, 0.38) : 0,
-      hitRadiusRef: DS.lerpLvl(l, 66, 48),
+      missPenaltySec: l >= 4 ? DS.lerpLvl(l, 0.42, 0.58) : 0,
+      hitRadiusRef: DS.lerpLvl(l, 64, 46),
       homingRangeRef: l <= 2 ? 52 : l <= 3 ? 20 : 0,
       pidgeSpeedFrac: DS.lerpLvl(l, 0.28, 0.54), // fraction of canvas width/sec
       figureEight: l >= 6,
@@ -39,15 +39,24 @@ export const pigeonMail = {
     const rng = DS.createRng(ctx.seed);
 
     let delivered = 0;
-    let pidgeX = ctx.w * 0.5;
-    let pidgeY = ctx.h * 0.28;
     let pidgeDir = rng() > 0.5 ? 1 : -1;
+    let pidgeX = ctx.w * (pidgeDir > 0 ? 0.22 : 0.78);
+    let pidgeY = ctx.h * 0.28;
     let pidgeRoll = 0;
     let done = false;
     let reloadLeft = 0;
     let stackRecoil = 0;
+    let flick = { active: false, startX: 0, startY: 0, curX: 0, curY: 0 };
     const mailShots = [];
     const pidgeSpring = ctx.spring(1, 300, 12);
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const vx = x2 - x1;
+      const vy = y2 - y1;
+      const lenSq = vx * vx + vy * vy;
+      const u = lenSq > 0.0001 ? Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq)) : 0;
+      return Math.hypot(px - (x1 + vx * u), py - (y1 + vy * u));
+    }
 
     const clouds = Array.from({ length: p.cloudCount }, (_, i) => ({
       x: ctx.w * (i === 0 ? 0.32 : 0.72),
@@ -86,6 +95,22 @@ export const pigeonMail = {
       });
     }
 
+    function fireFromFlick(endX, endY) {
+      const sx = ctx.w * 0.5;
+      const sy = ctx.h * 0.84;
+      const fdx = endX - flick.startX;
+      const fdy = endY - flick.startY;
+      if (fdy < -12) {
+        // Extrapolate upward flick vector to Pidge's altitude
+        const targetY = ctx.h * 0.28;
+        const scale = (sy - targetY) / Math.max(24, -fdy);
+        const aimX = Math.max(ctx.w * 0.05, Math.min(ctx.w * 0.95, sx + fdx * scale));
+        fireEnvelope(aimX, targetY);
+      } else {
+        fireEnvelope(sx, ctx.h * 0.28);
+      }
+    }
+
     return {
       _debugState: () => ({
         pidgeX,
@@ -99,12 +124,28 @@ export const pigeonMail = {
         done,
       }),
       onPointerDown(x, y) {
-        fireEnvelope(x, y);
-      },
-      onPointerMove(x, y, _dx, dy, down) {
-        if (down && dy < -20) {
-          fireEnvelope(x, Math.min(y, ctx.h * 0.30));
+        if (done) return;
+        // Lower envelope zone starts flick-drag mode; tapping above fires instant tap-aim!
+        if (y >= ctx.h * 0.66) {
+          flick = { active: true, startX: x, startY: y, curX: x, curY: y };
+        } else {
+          flick.active = false;
+          fireEnvelope(x, y);
         }
+      },
+      onPointerMove(x, y, _dx, _dy, down) {
+        if (!down || !flick.active || done) return;
+        flick.curX = x;
+        flick.curY = y;
+        if (flick.startY - y >= 42) {
+          fireFromFlick(x, y);
+          flick.active = false;
+        }
+      },
+      onPointerUp(x, y) {
+        if (!flick.active || done) return;
+        fireFromFlick(x, y);
+        flick.active = false;
       },
       onKeyDown(code) {
         if (code === 'Space' || code === 'Enter' || code === 'ArrowUp') {
@@ -136,11 +177,14 @@ export const pigeonMail = {
 
         const hitR = p.hitRadiusRef * Math.max(0.75, vs);
         const homeR = p.homingRangeRef * Math.max(0.75, vs);
+        const cloudR = 38 * Math.max(0.75, vs);
 
         for (let i = mailShots.length - 1; i >= 0; i--) {
           const m = mailShots[i];
-          const dist = Math.hypot(m.x - pidgeX, m.y - pidgeY);
-          if (homeR > 0 && dist < homeR) {
+          const prevX = m.x;
+          const prevY = m.y;
+          const preDist = Math.hypot(m.x - pidgeX, m.y - pidgeY);
+          if (homeR > 0 && preDist < homeR) {
             m.vx += (pidgeX - m.x) * 3.2 * dt;
             m.vy += (pidgeY - m.y) * 3.2 * dt;
           }
@@ -148,10 +192,10 @@ export const pigeonMail = {
           m.y += m.vy * dt;
           m.rot += 5 * dt;
 
-          // Check storm cloud intercept!
+          // Segment-vs-circle anti-tunneling check for storm cloud intercept!
           let blocked = false;
           for (const c of clouds) {
-            if (Math.hypot(m.x - c.x, m.y - c.y) < 38 * Math.max(0.75, vs)) {
+            if (distToSegment(c.x, c.y, prevX, prevY, m.x, m.y) < cloudR) {
               mailShots.splice(i, 1);
               blocked = true;
               ctx.sound.bonk();
@@ -161,7 +205,8 @@ export const pigeonMail = {
           }
           if (blocked) continue;
 
-          if (dist < hitR) {
+          // Segment-vs-circle anti-tunneling check so fast envelopes never skip past Pidge!
+          if (distToSegment(pidgeX, pidgeY, prevX, prevY, m.x, m.y) < hitR) {
             mailShots.splice(i, 1);
             delivered++;
             pidgeRoll = 1;
@@ -184,6 +229,7 @@ export const pigeonMail = {
               ctx.sound.airhorn();
               ctx.juice.mangaFlash(3, ctx.palette.cyan);
               ctx.complete(true, 140);
+              break;
             }
           } else if (m.y < -60 || m.x < -60 || m.x > w + 60) {
             mailShots.splice(i, 1);
@@ -284,12 +330,29 @@ export const pigeonMail = {
 
         if (!done) {
           const canShoot = reloadLeft <= 0 && mailShots.length < p.maxInFlight;
+          // Show subtle aiming line while dragging upward from envelope zone
+          if (flick.active && canShoot) {
+            const sx = w * 0.5;
+            const sy = h * 0.84;
+            const fdx = flick.curX - flick.startX;
+            const fdy = Math.min(-24, flick.curY - flick.startY);
+            g.save();
+            g.strokeStyle = ctx.palette.yellow;
+            g.lineWidth = 4;
+            g.setLineDash([8, 8]);
+            g.beginPath();
+            g.moveTo(sx, sy);
+            g.lineTo(sx + fdx * 3, sy + fdy * 3);
+            g.stroke();
+            g.setLineDash([]);
+            g.restore();
+          }
           const recScale = 1 - stackRecoil * 0.22;
           g.save();
           g.globalAlpha = canShoot ? 1 : 0.45;
           ctx.drawProp(g, 'envelope', w * 0.5, h * 0.84 + stackRecoil * 10, 82 * recScale, 62 * recScale, Math.sin(t * 4) * 0.05);
           g.restore();
-          ctx.scenes.drawCelText(g, canShoot ? '▲ LEAD YOUR SHOT & TAP! ▲' : 'RELOADING…', w * 0.5, h * 0.94, 15, canShoot ? ctx.palette.yellow : ctx.palette.cream);
+          ctx.scenes.drawCelText(g, canShoot ? '▲ FLICK UP OR TAP TO AIM! ▲' : 'RELOADING…', w * 0.5, h * 0.94, 15, canShoot ? ctx.palette.yellow : ctx.palette.cream);
         }
       },
       onTimeout() {

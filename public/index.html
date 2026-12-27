@@ -35,7 +35,7 @@
       <section class="hero-card">
         <div class="hero-tag">📺 v4 • MICRO-BLITZ 60 • 16 CAST STARS • LVL 1–10 KAIZO • 2–8 PLAYERS</div>
         <h1 class="hero-logo">BONK TV!!</h1>
-        <p class="hero-sub">95 illustrated games across 7 party modes! 60 BONK BLITZ micro-games &amp; bosses (LVL 1–10), 25 kid-friendly Super BONK Party brawls, and 10 Late Night bluffing &amp; sabotage trivia shows!</p>
+        <p class="hero-sub">80 illustrated games across 7 party modes! 60 BONK BLITZ micro-games &amp; bosses (LVL 1–10), 10 pure-PvP Super BONK Party brawls, and 10 Late Night bluffing &amp; sabotage trivia shows!</p>
 
         <!-- Interactive Bouncing Cast Parade -->
         <div id="title-cast-parade" class="cast-parade"></div>
@@ -66,7 +66,7 @@
           <div class="join-row">
             <input id="input-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
             <button id="btn-join" class="btn btn-yellow">JOIN SHOW!</button>
-            <button id="btn-arcade" class="btn btn-magenta">🕹️ ARCADE (95)</button>
+            <button id="btn-arcade" class="btn btn-magenta">🕹️ ARCADE (80)</button>
             <button id="btn-modes-guide" class="btn btn-dark">📖 MODES</button>
           </div>
           <div id="title-error" class="error-banner hidden"></div>
@@ -76,82 +76,96 @@
 
     <!-- SCREEN 2: GREEN ROOM / WAITING ROOM -->
     <main id="screen-lobby" class="screen">
-      <div class="lobby-grid">
-        <section class="comic-panel lobby-left">
-          <!-- Channel Banner + TV Status -->
-          <div class="code-banner">
-            <div style="min-width:0">
-              <div class="mini-label">CHANNEL CODE</div>
+      <!-- PINNED TOP COMMAND BAR: Channel Code + Host Launch / Ready Buttons ALWAYS VISIBLE ABOVE THE FOLD! -->
+      <div class="lobby-command-bar comic-panel">
+        <div class="lobby-cmd-left">
+          <div id="lobby-qr" class="qr-box qr-mini"></div>
+          <div class="lobby-cmd-code">
+            <div class="mini-label">CHANNEL CODE</div>
+            <div class="lobby-code-line">
               <div id="lobby-code" class="giant-code">----</div>
               <div class="lobby-badges-row">
-                <div id="lobby-tv-tag" class="tv-badge hidden">📺 BIG-SCREEN TV HOST</div>
-                <div id="lobby-tv-connected" class="tv-connected-badge hidden">📺 TV SCREEN CONNECTED</div>
+                <div id="lobby-tv-tag" class="tv-badge hidden">📺 TV HOST</div>
+                <div id="lobby-tv-connected" class="tv-connected-badge hidden">📺 TV LIVE</div>
               </div>
             </div>
-            <div id="lobby-qr" class="qr-box"></div>
           </div>
-
           <div class="share-row">
-            <button id="btn-copy-link" class="btn btn-small btn-cyan">📋 COPY LINK</button>
+            <button id="btn-copy-link" class="btn btn-small btn-cyan">📋 COPY</button>
             <button id="btn-lobby-guide" class="btn btn-small btn-yellow">📖 MODES</button>
             <button id="btn-leave" class="btn btn-small btn-dark">🚪 LEAVE</button>
           </div>
+        </div>
 
-          <!-- FRONT-AND-CENTER 8-SEAT STUDIO WAITING STAGE (ABOVE THE FOLD!) -->
+        <div class="lobby-cmd-right">
+          <div id="host-controls" class="host-actions">
+            <button id="btn-add-bot" class="btn btn-small btn-dark">+ BOT</button>
+            <button id="btn-fill-bots" class="btn btn-small btn-yellow">⚡ FILL TO 8</button>
+            <button id="btn-start-show" class="btn btn-primary btn-launch">🎬 GO LIVE!!</button>
+          </div>
+          <div id="guest-wait" class="guest-wait hidden">
+            <button id="btn-ready-toggle" class="btn btn-yellow hidden" type="button">⬜ READY UP</button>
+            <span class="guest-wait-txt">Pick your star &amp; wait for Host! 🎬</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="lobby-notice" class="notice-banner hidden"></div>
+      <div id="lobby-error" class="error-banner hidden"></div>
+
+      <div class="lobby-grid">
+        <section class="comic-panel lobby-left">
+          <!-- COMPACT STUDIO WAITING STAGE (4 Seats for Party Mode / 8 Seats for Micro & Late Night) -->
           <div class="waiting-head-row">
-            <div class="section-head">🛋️ GREEN ROOM WAITING STAGE (<span id="lobby-count">0</span>/8)</div>
+            <div class="section-head">🛋️ GREEN ROOM (<span id="lobby-count">0</span>/<span id="lobby-max">8</span>)</div>
             <span id="lobby-ready-count" class="ready-counter-pill">0/0 READY</span>
           </div>
           <div id="lobby-players" class="waiting-stage-grid"></div>
 
-          <!-- Always-Accessible Live Stage Name Editor + Guest Ready Toggle -->
-          <div id="lobby-name-editor" class="lobby-name-editor">
-            <input id="lobby-name-input" type="text" maxlength="14" placeholder="Your Stage Name" autocomplete="off" />
-            <button id="btn-lobby-save-name" class="btn btn-small btn-cyan" type="button">SAVE</button>
-            <button id="btn-lobby-random-name" class="btn btn-small btn-yellow" type="button">🎲 RANDOM</button>
-            <button id="btn-ready-toggle" class="btn btn-small btn-dark hidden" type="button">⬜ READY UP</button>
-          </div>
-
-          <!-- Green Room Sticker & Bark Bar -->
-          <div class="lobby-sticker-bar">
-            <span class="sticker-label">BARK:</span>
-            <button class="sticker-btn" data-sticker="BONK!! 💥">💥 BONK</button>
-            <button class="sticker-btn" data-sticker="READY!! 🎬">🎬 READY</button>
-            <button class="sticker-btn" data-sticker="HYPED!! 🔥">🔥 HYPED</button>
-            <button class="sticker-btn" data-sticker="SCREW U 🔩">🔩 SCREW</button>
-            <button class="sticker-btn" id="btn-lobby-my-sticker" data-sticker="LIVE!! 📺">📺 MINE</button>
-          </div>
-
-          <div id="lobby-notice" class="notice-banner hidden"></div>
-          <div id="lobby-error" class="error-banner hidden"></div>
-
-          <!-- Mode Selector (Grouped: Super BONK Party / Late Night BONK / 5 Micro-Game Modes) -->
-          <div class="section-head">CHOOSE SHOW FORMAT (7 MODES)</div>
+          <!-- Show Format Picker -->
+          <div class="section-head">CHOOSE SHOW FORMAT</div>
           <div id="mode-selector" class="mode-groups-wrap"></div>
           <div id="mode-detail-box" class="mode-detail-box"></div>
 
-          <!-- Micro-Game Ramp Selector OR Party Preset Selector -->
-          <div id="ramp-section">
-            <div class="section-head">SPEED &amp; DIFFICULTY RAMP</div>
-            <div id="ramp-selector" class="ramp-grid"></div>
+          <!-- Compact Settings Row: Ramp/Length + Bot Difficulty side-by-side -->
+          <div class="lobby-settings-row">
+            <div id="ramp-section" class="lobby-setting-col">
+              <div class="section-head">SPEED RAMP</div>
+              <div id="ramp-selector" class="ramp-grid"></div>
+            </div>
+            <div id="party-preset-section" class="lobby-setting-col hidden">
+              <div class="section-head" id="party-preset-head">EPISODE LENGTH</div>
+              <div id="party-preset-selector" class="ramp-grid"></div>
+            </div>
+            <div id="bot-difficulty-section" class="lobby-setting-col">
+              <div class="section-head">BOT DIFFICULTY</div>
+              <div id="bot-difficulty-selector" class="ramp-grid"></div>
+            </div>
           </div>
-          <div id="party-preset-section" class="hidden">
-            <div class="section-head" id="party-preset-head">EPISODE LENGTH</div>
-            <div id="party-preset-selector" class="ramp-grid"></div>
-          </div>
-
-          <!-- Sticky Host Launch Bar -->
-          <div id="host-controls" class="host-actions">
-            <button id="btn-add-bot" class="btn btn-small btn-dark">+ ADD BOT</button>
-            <button id="btn-fill-bots" class="btn btn-small btn-yellow">⚡ FILL TO 8</button>
-            <button id="btn-start-show" class="btn btn-primary btn-launch">🎬 GO LIVE!!</button>
-          </div>
-          <div id="guest-wait" class="guest-wait hidden">Tap READY UP &amp; pick your star while the Studio Director sets up the show! 🎬</div>
         </section>
 
         <section id="cast-picker-panel" class="comic-panel lobby-right">
+          <!-- Stage Name Editor + Big Chunky Sticker Bar -->
+          <div id="lobby-name-editor" class="lobby-name-editor">
+            <input id="lobby-name-input" type="text" maxlength="14" placeholder="Your Stage Name" autocomplete="off" />
+            <button id="btn-lobby-save-name" class="btn btn-small btn-cyan" type="button">SAVE</button>
+            <button id="btn-lobby-random-name" class="btn btn-small btn-yellow" type="button">🎲</button>
+          </div>
+
+          <!-- BIG CHUNKY GREEN ROOM STICKERS! -->
+          <div class="lobby-sticker-wrap">
+            <div class="section-head">📣 THROW A STICKER!!</div>
+            <div class="lobby-sticker-bar">
+              <button class="sticker-btn sticker-lg" data-sticker="BONK!! 💥">💥 BONK!</button>
+              <button class="sticker-btn sticker-lg" data-sticker="READY!! 🎬">🎬 READY!</button>
+              <button class="sticker-btn sticker-lg" data-sticker="HYPED!! 🔥">🔥 HYPED!</button>
+              <button class="sticker-btn sticker-lg" data-sticker="SCREW U 🔩">🔩 SCREW!</button>
+              <button class="sticker-btn sticker-lg" id="btn-lobby-my-sticker" data-sticker="LIVE!! 📺">📺 MINE!</button>
+            </div>
+          </div>
+
           <div class="waiting-head-row">
-            <div class="section-head">PICK YOUR UNIQUE STAR (16 CAST)</div>
+            <div class="section-head">PICK YOUR STAR (16 CAST)</div>
             <span class="cast-legend-pill">NO DUPLICATES!</span>
           </div>
           <div id="cast-banter-toast" class="cast-banter-toast">Tap an open star (or steal one from a Bot!) 🎙️</div>
@@ -166,6 +180,7 @@
         <div class="hud-left">
           <span id="hud-round" class="hud-chip chip-yellow">SEG 1/12</span>
           <span id="hud-speed" class="hud-chip chip-cyan">LVL 1 • CHILL</span>
+          <span id="hud-mutator" class="hud-chip chip-magenta hidden">⚡ MUTATOR</span>
           <span id="hud-lives" class="hud-chip chip-magenta hidden">❤️❤️❤️❤️</span>
         </div>
         <div class="hud-timer-wrap">
@@ -244,13 +259,13 @@
       </section>
     </main>
 
-    <!-- SCREEN 5: SOLO PRACTICE ARCADE (ALL 95 GAMES!) -->
+    <!-- SCREEN 5: SOLO PRACTICE ARCADE (ALL 80 GAMES!) -->
     <main id="screen-arcade" class="screen">
       <section class="comic-panel arcade-card">
         <div class="arcade-top">
           <div>
-            <div class="hero-tag">🕹️ SOLO PRACTICE ARCADE • LVL 1–10 MASTERY LAB!</div>
-            <h2 id="arcade-heading" class="arcade-title">ALL 95 CHANNEL 88 GAMES</h2>
+            <div class="hero-tag">🕹️ SOLO PRACTICE ARCADE • LVL 1–10 + OVERCLOCK &amp; MUTATOR LAB!</div>
+            <h2 id="arcade-heading" class="arcade-title">ALL 80 CHANNEL 88 GAMES</h2>
           </div>
           <button id="btn-arcade-back" class="btn btn-small btn-dark">◀ TITLE</button>
         </div>
@@ -258,7 +273,7 @@
         <!-- Top-Level 3-Tab Arcade Switcher -->
         <div class="arcade-tabs">
           <button class="arcade-tab active" data-tab="micro">⚡ MICRO-BLITZ (60)</button>
-          <button class="arcade-tab" data-tab="bonkparty">🎲 SUPER BONK PARTY (25)</button>
+          <button class="arcade-tab" data-tab="bonkparty">🎲 SUPER BONK PARTY (10)</button>
           <button class="arcade-tab" data-tab="latenight">🎙️ LATE NIGHT BONK (10)</button>
         </div>
 
@@ -270,16 +285,28 @@
           </div>
           <div class="lvl-picker" id="arcade-lvl-picker">
             <span class="lvl-label">DIFFICULTY:</span>
-            <button class="lvl-pill band-party active" data-lvl="1">LVL 1</button>
-            <button class="lvl-pill band-party" data-lvl="2">2</button>
-            <button class="lvl-pill band-party" data-lvl="3">3</button>
-            <button class="lvl-pill band-party" data-lvl="4">4</button>
-            <button class="lvl-pill band-party" data-lvl="5">5</button>
-            <button class="lvl-pill band-arcade" data-lvl="6">6 ⚡</button>
-            <button class="lvl-pill band-arcade" data-lvl="7">7</button>
-            <button class="lvl-pill band-arcade" data-lvl="8">8 🔥</button>
-            <button class="lvl-pill band-kaizo" data-lvl="9">9 ☠️</button>
-            <button class="lvl-pill band-kaizo" data-lvl="10">10 💀</button>
+            <button class="lvl-pill band-party active" data-lvl="1" data-oc="0">LVL 1</button>
+            <button class="lvl-pill band-party" data-lvl="2" data-oc="0">2</button>
+            <button class="lvl-pill band-party" data-lvl="3" data-oc="0">3</button>
+            <button class="lvl-pill band-party" data-lvl="4" data-oc="0">4</button>
+            <button class="lvl-pill band-party" data-lvl="5" data-oc="0">5</button>
+            <button class="lvl-pill band-arcade" data-lvl="6" data-oc="0">6 ⚡</button>
+            <button class="lvl-pill band-arcade" data-lvl="7" data-oc="0">7</button>
+            <button class="lvl-pill band-arcade" data-lvl="8" data-oc="0">8 🔥</button>
+            <button class="lvl-pill band-kaizo" data-lvl="9" data-oc="0">9 ☠️</button>
+            <button class="lvl-pill band-kaizo" data-lvl="10" data-oc="0">10 💀</button>
+            <button class="lvl-pill band-kaizo" data-lvl="10" data-oc="1">OC+1 ⚡</button>
+            <button class="lvl-pill band-kaizo" data-lvl="10" data-oc="3">OC+3 ⚡⚡</button>
+          </div>
+          <div class="lvl-picker" id="arcade-mutator-picker">
+            <span class="lvl-label">MUTATOR:</span>
+            <button class="mut-pill filter-pill active" data-mut="none">NONE</button>
+            <button class="mut-pill filter-pill" data-mut="random">🎲 RANDOM</button>
+            <button class="mut-pill filter-pill" data-mut="turbo">⚡ TURBO</button>
+            <button class="mut-pill filter-pill" data-mut="blind_intro">🙈 BLIND</button>
+            <button class="mut-pill filter-pill" data-mut="blackout">🔦 BLACKOUT</button>
+            <button class="mut-pill filter-pill" data-mut="drunk_cam">🎥 WOBBLE</button>
+            <button class="mut-pill filter-pill" data-mut="hidden_clock">❓ NO CLOCK</button>
           </div>
         </div>
         <div id="arcade-party-note" class="arcade-party-note hidden"></div>

@@ -13,7 +13,7 @@ const scalingSpec = {
     return {
       goal: DS.stepLvl(l, [3, 3, 4, 4, 5, 5, 6, 6, 7, 7]),
       popDur: DS.lerpLvl(l, 1.5, 0.68),
-      crewChance: l >= 3 ? DS.lerpLvl(l, 0.2, 0.36) : 0,
+      crewChance: l >= 3 ? DS.lerpLvl(l, 0.2, 0.42) : 0,
       twist: DS.hasTwist(l),
     };
   },
@@ -30,24 +30,32 @@ export const pieCatapult = {
     const rng = DS.createRng(ctx.seed);
     const slots = [0, 1, 2, 3].map((i) => ({
       id: i,
-      nx: 0.18 + i * 0.213,
+      nx: 0.16 + i * 0.226,
       kind: 'none', // none | heckler | crew
       timer: 0,
+      popAnim: 0,
     }));
     let pied = 0;
+    let swapGraceT = 0;
     let done = false;
     let won = false;
-    const pies = [];
+    const pies = []; // Parabolic flying pies + splats
 
     function refreshPopups() {
-      slots.forEach((s) => { s.kind = 'none'; s.timer = 0; });
+      slots.forEach((s) => { s.kind = 'none'; s.timer = 0; s.popAnim = 0; });
       const idxs = [0, 1, 2, 3].sort(() => rng() - 0.5);
       slots[idxs[0]].kind = 'heckler';
       slots[idxs[0]].timer = p.popDur;
       if (rng() < p.crewChance) {
         slots[idxs[1]].kind = 'crew';
         slots[idxs[1]].timer = p.popDur;
+        // LVL 7-10 twist: extra studio crew decoy pops up too!
+        if (p.twist >= 1 && rng() < (p.twist >= 2 ? 0.65 : 0.4)) {
+          slots[idxs[2]].kind = 'crew';
+          slots[idxs[2]].timer = p.popDur;
+        }
       }
+      swapGraceT = 0.18; // Post-swap grace avoids punishing a mid-tap booth swap!
     }
     refreshPopups();
 
@@ -55,14 +63,24 @@ export const pieCatapult = {
       if (done || !slots[slotIdx]) return;
       const sl = slots[slotIdx];
       const tx = sl.nx * ctx.w;
-      const ty = ctx.h * 0.48;
-      pies.push({ x: tx, y: ty, life: 0.35 });
+      const ty = ctx.h * 0.50;
+      pies.push({
+        sx: ctx.w * 0.5,
+        sy: ctx.h * 0.87,
+        tx,
+        ty,
+        elapsed: 0,
+        flightDur: 0.18,
+        splatDur: 0.28,
+        splatted: false,
+      });
+
       if (sl.kind === 'heckler') {
         pied++;
         ctx.sound.pieSplat();
         ctx.sound.combo(pied * 2);
         ctx.juice.burst(tx, ty, { count: 16, shape: 'circle', colors: ['#FFFFFF', ctx.palette.cream, ctx.palette.yellow], speed: 260, size: 12 });
-        ctx.juice.popWord('SPLAT!! 🥧', tx, ty - 34, ctx.palette.yellow, 30);
+        ctx.juice.popWord('SPLAT!! 🥧', tx, ty - 38, ctx.palette.yellow, 30);
         ctx.progress((pied / p.goal) * 100);
         if (pied >= p.goal) {
           done = true;
@@ -74,20 +92,65 @@ export const pieCatapult = {
           refreshPopups();
         }
       } else if (sl.kind === 'crew') {
+        if (swapGraceT > 0) {
+          ctx.sound.pop(0.85);
+          ctx.juice.popWord('CLOSE CALL!', tx, ty - 34, ctx.palette.cyan, 22);
+          return;
+        }
         done = true;
         won = false;
         ctx.sound.pieSplat();
         ctx.sound.bonk();
         ctx.juice.mangaFlash(2, ctx.palette.magenta);
-        ctx.juice.popWord('PIED THE CREW!! 🎥', tx, ty - 24, ctx.palette.magenta, 30);
+        ctx.juice.popWord('PIED THE CREW!! 🎥', tx, ty - 28, ctx.palette.magenta, 30);
         ctx.complete(false, 0);
       } else {
         ctx.sound.pop(0.75);
       }
     }
 
+    function drawStudioCamera(g, cx, cy, scale, t) {
+      g.save();
+      g.translate(cx, cy);
+      g.scale(scale, scale);
+      // Camera body
+      g.fillStyle = '#1E1B2E';
+      g.strokeStyle = ctx.palette.ink;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.roundRect(-22, -16, 36, 26, 5);
+      g.fill();
+      g.stroke();
+      // Matte box lens hood pointing left/forward
+      g.fillStyle = '#2F2B46';
+      g.beginPath();
+      g.moveTo(14, -12);
+      g.lineTo(28, -17);
+      g.lineTo(28, 13);
+      g.lineTo(14, 8);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      // Cyan glass lens sheen
+      g.fillStyle = ctx.palette.cyan;
+      g.beginPath();
+      g.ellipse(26, -2, 3, 10, 0, 0, Math.PI * 2);
+      g.fill();
+      // Top studio reels
+      g.fillStyle = '#3B3459';
+      g.beginPath(); g.arc(-12, -22, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(4, -22, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+      // Blinking ON-AIR red tally light!
+      g.fillStyle = Math.sin(t * 14) > 0 ? '#FF2E55' : '#6A1025';
+      g.beginPath();
+      g.arc(14, -18, 4.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
     return {
-      _debugState: () => ({ slots: slots.map((s) => ({ ...s, x: s.nx * ctx.w, y: ctx.h * 0.48 })), pied, goal: p.goal, done, won }),
+      _debugState: () => ({ slots: slots.map((s) => ({ ...s, x: s.nx * ctx.w, y: ctx.h * 0.50 })), swapGraceT, pied, goal: p.goal, done, won }),
       onPointerDown(x) {
         if (done) return;
         let best = 0;
@@ -103,9 +166,15 @@ export const pieCatapult = {
         if (code in map) slingAt(map[code]);
       },
       update(dt) {
+        if (swapGraceT > 0) swapGraceT = Math.max(0, swapGraceT - dt);
+        for (const sl of slots) {
+          if (sl.kind !== 'none') sl.popAnim = Math.min(1, sl.popAnim + dt * 9);
+        }
         for (let i = pies.length - 1; i >= 0; i--) {
-          pies[i].life -= dt;
-          if (pies[i].life <= 0) pies.splice(i, 1);
+          pies[i].elapsed += dt;
+          if (pies[i].elapsed >= pies[i].flightDur + pies[i].splatDur) {
+            pies.splice(i, 1);
+          }
         }
         if (done) return;
         const hk = slots.find((s) => s.kind === 'heckler');
@@ -129,29 +198,111 @@ export const pieCatapult = {
           13
         );
 
-        // 4 Pop-up Comedy Booths!
+        // Scale booths cleanly to w * 0.19 so they NEVER overlap on 390px!
+        const boothW = Math.min(92, w * 0.19);
+        const boothH = 48;
+        const pupSize = Math.min(100, w * 0.22);
+
+        // 1. Draw puppets & studio camera props popping up behind the booths
         for (const sl of slots) {
           const sx = sl.nx * w;
-          const sy = h * 0.52;
+          const sy = h * 0.55;
+          const rise = (1 - sl.popAnim) * 34;
+
           if (sl.kind === 'heckler') {
-            ctx.drawPuppet(g, 'owl', 'smug', sx, sy - 10, 108, { armWave: t * 14, label: 'PIE ME! 🥧' });
+            ctx.drawPuppet(g, 'owl', 'smug', sx, sy - 14 + rise, pupSize, {
+              sticker: true,
+              armWave: t * 14,
+            });
           } else if (sl.kind === 'crew') {
-            ctx.drawPuppet(g, 'calico', 'happy', sx, sy - 10, 104, { label: '🎥 CREW!' });
+            ctx.drawPuppet(g, 'calico', 'happy', sx, sy - 14 + rise, pupSize * 0.96, {
+              sticker: true,
+            });
           }
-          g.fillStyle = '#3B185F';
+
+          // 2. Opaque Comedy Booth Front
+          g.save();
+          g.fillStyle = sl.kind === 'heckler' ? '#4F1B78' : '#3B185F';
           g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4.5;
+          g.lineWidth = 4;
           g.beginPath();
-          g.roundRect(sx - 44, sy + 32, 88, 44, 10);
+          g.roundRect(sx - boothW * 0.5, sy + 24, boothW, boothH, 10);
           g.fill();
           g.stroke();
+
+          // Gold trim ledge on top of booth
+          g.fillStyle = ctx.palette.yellow;
+          g.fillRect(sx - boothW * 0.44, sy + 27, boothW * 0.88, 6);
+          g.restore();
+
+          // Studio Camera Prop perched on the crew's booth ledge!
+          if (sl.kind === 'crew') {
+            drawStudioCamera(g, sx + boothW * 0.18, sy + 24, Math.min(0.95, w / 520), t);
+          }
+
+          // 3. Paint '🥧 PIE ME!' / '🚫 CREW!' badges AFTER the booth & ABOVE character heads!
+          if (sl.kind === 'heckler') {
+            ctx.scenes.drawComicPill(
+              g,
+              '🥧 PIE ME!',
+              sx,
+              sy - pupSize * 0.68 - 10 + Math.sin(t * 14) * 3,
+              ctx.palette.yellow,
+              ctx.palette.ink,
+              w < 420 ? 11 : 13,
+              -0.04
+            );
+          } else if (sl.kind === 'crew') {
+            ctx.scenes.drawComicPill(
+              g,
+              '🚫 CREW!',
+              sx,
+              sy - pupSize * 0.68 - 10,
+              ctx.palette.magenta,
+              ctx.palette.cream,
+              w < 420 ? 11 : 13,
+              0.03
+            );
+          }
         }
 
+        // Parabolic flying cream pies & whipped-cream splat decals!
         for (const pi of pies) {
-          ctx.drawProp(g, 'creamPie', pi.x, pi.y, 110, 88, pi.life * 4);
+          if (pi.elapsed < pi.flightDur) {
+            const u = pi.elapsed / pi.flightDur;
+            const px = pi.sx + (pi.tx - pi.sx) * u;
+            const py = pi.sy + (pi.ty - pi.sy) * u - Math.sin(u * Math.PI) * (h * 0.24);
+            const sc = 1.15 - u * 0.28;
+            ctx.drawProp(g, 'creamPie', px, py, 96 * sc, 76 * sc, u * Math.PI * 2.5);
+          } else {
+            const su = (pi.elapsed - pi.flightDur) / pi.splatDur;
+            const alpha = Math.max(0, 1 - su);
+            g.save();
+            g.globalAlpha = alpha;
+            // Whipped cream splat starburst
+            g.fillStyle = '#FFFDF5';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            const lobes = 9;
+            for (let k = 0; k < lobes * 2; k++) {
+              const a = (k / (lobes * 2)) * Math.PI * 2;
+              const rr = (k % 2 === 0 ? 48 : 26) * (0.85 + su * 0.3);
+              const sx = pi.tx + Math.cos(a) * rr;
+              const sy = pi.ty + Math.sin(a) * rr * 0.86 + su * 10;
+              if (k === 0) g.moveTo(sx, sy);
+              else g.lineTo(sx, sy);
+            }
+            g.closePath();
+            g.fill();
+            g.stroke();
+            ctx.drawProp(g, 'creamPie', pi.tx, pi.ty + su * 10, 86, 68, 0.25);
+            g.restore();
+          }
         }
 
-        ctx.drawProp(g, 'creamPie', w * 0.5, h * 0.86, 86, 68, Math.sin(t * 6) * 0.08);
+        // Catapult ready pie at bottom center
+        ctx.drawProp(g, 'creamPie', w * 0.5, h * 0.87, 84, 66, Math.sin(t * 6) * 0.08);
       },
       onTimeout() {
         if (!done) {

@@ -32,10 +32,21 @@ export const ghostFlashlight = {
     const count = pCfg.count;
     const ghosts = Array.from({ length: count }, (_, i) => {
       const ang = (i / count) * Math.PI * 2 + (ctx.seed % 7);
+      let nx = 0.18 + ((i * 0.29 + (ctx.seed % 11) * 0.06) % 0.64);
+      let ny = 0.20 + ((i * 0.21 + 0.12) % 0.46);
+      // Keep spawned ghosts away from dead center (0.5, 0.5) so no frame-1 auto-zap occurs!
+      const dxC = nx - 0.5;
+      const dyC = ny - 0.5;
+      const distC = Math.hypot(dxC, dyC);
+      if (distC < 0.27) {
+        const pushAng = distC > 0.001 ? Math.atan2(dyC, dxC) : ang;
+        nx = Math.max(0.15, Math.min(0.85, 0.5 + Math.cos(pushAng) * 0.3));
+        ny = Math.max(0.18, Math.min(0.66, 0.46 + Math.sin(pushAng) * 0.24));
+      }
       return {
         id: i,
-        nx: 0.2 + ((i * 0.29 + (ctx.seed % 11) * 0.06) % 0.62),
-        ny: 0.25 + ((i * 0.23 + 0.14) % 0.5),
+        nx,
+        ny: Math.min(0.68, ny),
         vx: Math.cos(ang) * pCfg.ghostSpeed,
         vy: Math.sin(ang) * pCfg.ghostSpeed,
         charge: 0,
@@ -45,20 +56,34 @@ export const ghostFlashlight = {
 
     let beamX = ctx.w * 0.5;
     let beamY = ctx.h * 0.5;
+    let handleX = beamX;
+    let handleY = beamY + 48;
+    let isTouchBeam = false;
+    let beamMoved = false;
     let zappedCount = 0;
     let done = false;
     let won = false;
     const keys = { l: false, r: false, u: false, d: false };
 
+    function setBeamFromPointer(x, y, e) {
+      const yOff = ctx.touchYOffset ? ctx.touchYOffset(e, 48) : 0;
+      isTouchBeam = yOff !== 0;
+      handleX = x;
+      handleY = y;
+      beamX = Math.max(24, Math.min(ctx.w - 24, x));
+      beamY = Math.max(36, Math.min(ctx.h - 36, y + yOff));
+      beamMoved = true;
+    }
+
     return {
-      _debugState: () => ({ ghosts, zappedCount, count, done, won }),
-      onPointerDown(x, y) { beamX = x; beamY = y; },
-      onPointerMove(x, y) { beamX = x; beamY = y; },
+      _debugState: () => ({ ghosts, beamX, beamY, zappedCount, count, done, won }),
+      onPointerDown(x, y, e) { setBeamFromPointer(x, y, e); },
+      onPointerMove(x, y, _dx, _dy, _down, e) { setBeamFromPointer(x, y, e); },
       onKeyDown(code) {
-        if (code === 'ArrowLeft' || code === 'KeyA') keys.l = true;
-        if (code === 'ArrowRight' || code === 'KeyD') keys.r = true;
-        if (code === 'ArrowUp' || code === 'KeyW') keys.u = true;
-        if (code === 'ArrowDown' || code === 'KeyS') keys.d = true;
+        if (code === 'ArrowLeft' || code === 'KeyA') { keys.l = true; beamMoved = true; }
+        if (code === 'ArrowRight' || code === 'KeyD') { keys.r = true; beamMoved = true; }
+        if (code === 'ArrowUp' || code === 'KeyW') { keys.u = true; beamMoved = true; }
+        if (code === 'ArrowDown' || code === 'KeyS') { keys.d = true; beamMoved = true; }
       },
       onKeyUp(code) {
         if (code === 'ArrowLeft' || code === 'KeyA') keys.l = false;
@@ -69,10 +94,10 @@ export const ghostFlashlight = {
       update(dt, _t, w, h) {
         if (done) return;
         const kSpeed = 480;
-        if (keys.l) beamX = Math.max(40, beamX - kSpeed * dt);
-        if (keys.r) beamX = Math.min(w - 40, beamX + kSpeed * dt);
-        if (keys.u) beamY = Math.max(40, beamY - kSpeed * dt);
-        if (keys.d) beamY = Math.min(h - 40, beamY + kSpeed * dt);
+        if (keys.l) { beamX = Math.max(40, beamX - kSpeed * dt); isTouchBeam = false; }
+        if (keys.r) { beamX = Math.min(w - 40, beamX + kSpeed * dt); isTouchBeam = false; }
+        if (keys.u) { beamY = Math.max(40, beamY - kSpeed * dt); isTouchBeam = false; }
+        if (keys.d) { beamY = Math.min(h - 40, beamY + kSpeed * dt); isTouchBeam = false; }
 
         const beamR = pCfg.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
         for (const gh of ghosts) {
@@ -80,14 +105,14 @@ export const ghostFlashlight = {
           gh.nx += gh.vx * dt;
           gh.ny += gh.vy * dt;
           if (gh.nx < 0.14 || gh.nx > 0.86) gh.vx *= -1;
-          if (gh.ny < 0.2 || gh.ny > 0.78) gh.vy *= -1;
+          if (gh.ny < 0.18 || gh.ny > 0.68) gh.vy *= -1;
           gh.nx = Math.max(0.14, Math.min(0.86, gh.nx));
-          gh.ny = Math.max(0.2, Math.min(0.78, gh.ny));
+          gh.ny = Math.max(0.18, Math.min(0.68, gh.ny));
 
           const gx = gh.nx * w;
           const gy = gh.ny * h;
           const dist = Math.hypot(beamX - gx, beamY - gy);
-          if (dist < beamR) {
+          if (beamMoved && dist < beamR) {
             gh.charge += dt * pCfg.chargeRate;
             if (gh.charge >= 1) {
               gh.zapped = true;
@@ -171,6 +196,43 @@ export const ghostFlashlight = {
               g.arc(gx + 10, gy - 4, 4, 0, Math.PI * 2);
               g.fill();
             }
+          }
+
+          // Flashlight beam cone tether & touch handle (keeps thumb clear of ghost!)
+          const srcX = isTouchBeam ? handleX : 96;
+          const srcY = isTouchBeam ? handleY : h - 78;
+          const coneAng = Math.atan2(beamY - srcY, beamX - srcX);
+          const perpX = -Math.sin(coneAng);
+          const perpY = Math.cos(coneAng);
+          const coneGrad = g.createLinearGradient(srcX, srcY, beamX, beamY);
+          coneGrad.addColorStop(0, 'rgba(255, 224, 51, 0.34)');
+          coneGrad.addColorStop(1, 'rgba(255, 224, 51, 0.06)');
+          g.fillStyle = coneGrad;
+          g.beginPath();
+          g.moveTo(srcX + perpX * 8, srcY + perpY * 8);
+          g.lineTo(beamX + perpX * (beamR * 0.78), beamY + perpY * (beamR * 0.78));
+          g.lineTo(beamX - perpX * (beamR * 0.78), beamY - perpY * (beamR * 0.78));
+          g.lineTo(srcX - perpX * 8, srcY - perpY * 8);
+          g.closePath();
+          g.fill();
+
+          if (isTouchBeam) {
+            // Drawn flashlight handle right under thumb!
+            g.save();
+            g.translate(handleX, handleY);
+            g.fillStyle = '#3B425E';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.roundRect(-10, -4, 20, 28, 6);
+            g.fill();
+            g.stroke();
+            g.fillStyle = ctx.palette.yellow;
+            g.beginPath();
+            g.roundRect(-14, -12, 28, 12, 4);
+            g.fill();
+            g.stroke();
+            g.restore();
           }
 
           // Crisp Flashlight Lens Ring

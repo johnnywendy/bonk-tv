@@ -13,7 +13,7 @@ const PartyGameEngine = require('./server/partyGameEngine');
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 const rm = new RoomManager();
 const engine = new GameEngine(rm);
 const partyEngine = new PartyGameEngine(rm);
@@ -39,8 +39,10 @@ app.get('/api/catalog', (_req, res) => {
     partyGames: ALL_PARTY_GAMES,
     modes: CONFIG.MODES,
     ramps: CONFIG.RAMPS,
+    botDifficulties: CONFIG.BOT_DIFFICULTIES,
     partyPresets: CONFIG.PARTY_PRESETS,
     speedTiers: CONFIG.SPEED_TIERS,
+    mutators: CONFIG.BROADCAST_MUTATORS,
     randomNames: CONFIG.RANDOM_NAMES,
   });
 });
@@ -56,6 +58,7 @@ app.get('/api/room/:code', (req, res) => {
 
 wss.on('connection', (ws) => {
   const session = { roomCode: null, playerId: null, tvId: null };
+  ws.on('error', () => {});
 
   const send = (payload) => {
     if (ws.readyState === 1) ws.send(JSON.stringify(payload));
@@ -65,7 +68,9 @@ wss.on('connection', (ws) => {
     const prev = rm.getRoom(session.roomCode);
     if (!prev) return;
     if (session.playerId) {
-      rm.removePlayer(prev, session.playerId);
+      const leavingId = session.playerId;
+      rm.removePlayer(prev, leavingId);
+      partyEngine.handlePlayerLeave(prev, leavingId);
       rm.broadcast(prev, { type: 'room_state', room: rm.serializeRoom(prev) });
     } else if (session.tvId) {
       rm.removeTvClient(prev, session.tvId);
@@ -79,6 +84,7 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
+    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
 
     if (msg.type === 'create_room') {
       leaveCurrentRoom();
@@ -103,7 +109,10 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'join_room') {
-      leaveCurrentRoom();
+      const targetCode = String(msg.code || '').trim().toUpperCase();
+      if (targetCode && targetCode === session.roomCode) {
+        leaveCurrentRoom();
+      }
       const res = rm.joinRoom(msg.code, {
         name: msg.name,
         castId: msg.castId,
@@ -113,6 +122,9 @@ wss.on('connection', (ws) => {
       if (res.error) {
         send({ type: 'error_msg', error: res.error });
         return;
+      }
+      if (session.roomCode && session.roomCode !== res.room.code) {
+        leaveCurrentRoom();
       }
       session.roomCode = res.room.code;
       session.playerId = res.player ? res.player.id : null;
@@ -129,7 +141,7 @@ wss.on('connection', (ws) => {
       return;
     }
 
-    // Instant-launch any of the 35 Super BONK Party or Late Night BONK games in Solo Arcade with AI Bots!
+    // Instant-launch any of the Super BONK Party or Late Night BONK games in Solo Arcade with AI Bots!
     if (msg.type === 'start_arcade_party') {
       const meta = PARTY_BY_ID[msg.gameId];
       if (!meta) {
@@ -169,7 +181,7 @@ wss.on('connection', (ws) => {
     const myActorId = session.playerId || session.tvId;
     const isHost = room.hostId === myActorId;
 
-    if (msg.type === 'update_profile' && session.playerId) {
+    if (msg.type === 'update_profile' && session.playerId && room.phase === 'lobby') {
       const res = rm.updateProfile(room, session.playerId, {
         name: msg.name,
         castId: msg.castId,
@@ -193,13 +205,25 @@ wss.on('connection', (ws) => {
 
     if (msg.type === 'set_mode' && isHost && room.phase === 'lobby') {
       if (CONFIG.MODES[msg.mode]) {
+        const prevMode = room.mode;
         room.mode = msg.mode;
+        if (prevMode !== msg.mode) {
+          room.customGameIds = [];
+          if (room.partyPreset === 'custom') room.partyPreset = 'quick';
+        }
         if (msg.mode === 'bonkparty' && !CONFIG.PARTY_PRESETS.bonkparty[room.partyPreset]) {
           room.partyPreset = 'quick';
         } else if (msg.mode === 'latenight' && !CONFIG.PARTY_PRESETS.latenight[room.partyPreset]) {
           room.partyPreset = 'quick';
         }
+        const capInfo = rm.enforceModePlayerCap(room);
         rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
+        if (capInfo.excessHumans > 0) {
+          send({
+            type: 'error_msg',
+            error: `SUPER BONK PARTY!! is capped at ${capInfo.cap} players max (${room.players.length} humans seated). Switch to an 8-player mode or move extra players to TV View.`,
+          });
+        }
       }
       return;
     }
@@ -207,6 +231,14 @@ wss.on('connection', (ws) => {
     if (msg.type === 'set_ramp' && isHost && room.phase === 'lobby') {
       if (CONFIG.RAMPS[msg.ramp]) {
         room.ramp = msg.ramp;
+        rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
+      }
+      return;
+    }
+
+    if (msg.type === 'set_bot_difficulty' && isHost && room.phase === 'lobby') {
+      if (CONFIG.BOT_DIFFICULTIES[msg.difficulty]) {
+        room.botDifficulty = msg.difficulty;
         rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
       }
       return;
@@ -233,13 +265,17 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'add_bot' && isHost && room.phase === 'lobby') {
-      rm.addBot(room);
+      const added = rm.addBot(room);
+      if (!added) {
+        const cap = rm.getMaxPlayers(room);
+        send({ type: 'error_msg', error: `Lobby is full (${cap}/${cap} players max for this mode)!` });
+      }
       rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
       return;
     }
 
     if (msg.type === 'fill_bots' && isHost && room.phase === 'lobby') {
-      rm.fillBots(room, CONFIG.MAX_PLAYERS);
+      rm.fillBots(room, rm.getMaxPlayers(room));
       rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
       return;
     }
@@ -259,9 +295,17 @@ wss.on('connection', (ws) => {
         return;
       }
       if (room.mode === 'bonkparty' || room.mode === 'latenight') {
-        // Ensure at least 2 players (auto-add AI stars if solo human clicks GO LIVE!)
+        const capInfo = rm.enforceModePlayerCap(room);
+        if (capInfo.excessHumans > 0) {
+          send({
+            type: 'error_msg',
+            error: `SUPER BONK PARTY!! allows at most ${capInfo.cap} players (${room.players.length} humans seated).`,
+          });
+          return;
+        }
+        // Ensure at least 2 players (auto-add AI stars up to 4 if solo human clicks GO LIVE!)
         if (room.players.length < 2) {
-          rm.fillBots(room, 4);
+          rm.fillBots(room, Math.min(4, rm.getMaxPlayers(room)));
           rm.broadcast(room, { type: 'room_state', room: rm.serializeRoom(room) });
         }
         partyEngine.startMatch(room);

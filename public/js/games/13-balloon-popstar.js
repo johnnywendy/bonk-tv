@@ -38,11 +38,15 @@ export const balloonPopstar = {
     let popped = false;
     let done = false;
     let won = false;
+    const hosePulses = [];
+    const leakPuffs = [];
+    let leakEmitTimer = 0;
     const balloonSpring = ctx.spring(1, 320, 11);
 
     function pump() {
       if (done) return;
       pumpPress = 1;
+      hosePulses.push({ p: 0 });
       size += pumpStep;
       balloonSpring.impulse(7);
       ctx.sound.pop(0.85 + size * 0.8);
@@ -76,9 +80,36 @@ export const balloonPopstar = {
       update(dt) {
         balloonSpring.step(dt);
         if (pumpPress > 0) pumpPress = Math.max(0, pumpPress - dt * 5.5);
+        for (let i = hosePulses.length - 1; i >= 0; i--) {
+          hosePulses[i].p += dt * 3.8;
+          if (hosePulses[i].p >= 1) hosePulses.splice(i, 1);
+        }
+        for (let i = leakPuffs.length - 1; i >= 0; i--) {
+          const lp = leakPuffs[i];
+          lp.life -= dt * 2.2;
+          lp.dx += lp.vx * dt;
+          lp.dy += lp.vy * dt;
+          if (lp.life <= 0) leakPuffs.splice(i, 1);
+        }
         if (done) return;
 
+        const prevSize = size;
         size = Math.max(0.14, size - dt * pCfg.leakRate);
+        if (prevSize > 0.18 && pCfg.leakRate > 0) {
+          leakEmitTimer -= dt;
+          if (leakEmitTimer <= 0) {
+            leakEmitTimer = Math.max(0.14, 0.34 - pCfg.leakRate * 1.1);
+            leakPuffs.push({
+              dx: (Math.random() - 0.5) * 14,
+              dy: 0,
+              vx: (Math.random() - 0.5) * 34 - 16,
+              vy: 28 + Math.random() * 24,
+              life: 1,
+              r: 5 + Math.random() * 4,
+              sparkle: Math.random() > 0.45,
+            });
+          }
+        }
         if (size >= zoneMin && size <= 1.02) {
           holdInZone += dt;
           ctx.progress(85 + Math.min(15, (holdInZone / holdNeed) * 15));
@@ -120,29 +151,84 @@ export const balloonPopstar = {
         const by = h * 0.48;
         const maxR = Math.min(w * 0.32, h * 0.27, 138);
 
-        // Diva Cockatoo Koko striking a pose on left!
+        // Diva Cockatoo Koko striking a pose on left (speech bubble shifted clear of balloon edge on 390px!)
         const kokoX = w < 480 ? w * 0.16 : w * 0.18;
-        ctx.drawPuppet(g, 'cockatoo', popped ? 'shocked' : won || inZone ? 'hyped' : 'smug', kokoX, h * 0.68, Math.min(138, w * 0.28), {
+        const kokoY = h * 0.68;
+        const kokoSize = Math.min(138, w * 0.28);
+        ctx.drawPuppet(g, 'cockatoo', popped ? 'shocked' : won || inZone ? 'hyped' : 'smug', kokoX, kokoY, kokoSize, {
           armWave: won ? t * 14 : t * 6,
-          speech: popped ? 'MY HAIR!!' : inZone ? 'PERFECTION!' : 'BIGGER!!',
-          speechSide: 'right',
         });
+        const kokoSpeech = popped ? 'MY HAIR!!' : inZone ? 'PERFECTION!' : 'BIGGER!!';
+        if (w < 540) {
+          ctx.drawSpeech(g, kokoSpeech, Math.max(66, kokoX + 10), Math.min(h - 24, kokoY + kokoSize * 0.58 + 16), 'center');
+        } else {
+          ctx.drawSpeech(g, kokoSpeech, kokoX, Math.max(68, kokoY - kokoSize * 0.62), 'center');
+        }
 
-        // Curved hose connecting air pump to balloon
+        // Curved hose connecting air pump to balloon + traveling air-pulse bulges!
         const pumpX = w < 480 ? w * 0.84 : w * 0.82;
         const pumpY = h * 0.74;
+        const h0x = pumpX - 18;
+        const h0y = pumpY + 18;
+        const h1x = bx + 70;
+        const h1y = h * 0.82;
+        const h2x = bx;
+        const h2y = by + maxR * size * 0.9;
         g.save();
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 12;
         g.lineCap = 'round';
         g.beginPath();
-        g.moveTo(pumpX - 18, pumpY + 18);
-        g.quadraticCurveTo(bx + 70, h * 0.82, bx, by + maxR * size * 0.9);
+        g.moveTo(h0x, h0y);
+        g.quadraticCurveTo(h1x, h1y, h2x, h2y);
         g.stroke();
         g.strokeStyle = ctx.palette.cyan;
         g.lineWidth = 5;
         g.stroke();
+
+        // Air-pulse bulges racing up the hose into the balloon!
+        for (const hp of hosePulses) {
+          const u = hp.p;
+          const inv = 1 - u;
+          const px = inv * inv * h0x + 2 * inv * u * h1x + u * u * h2x;
+          const py = inv * inv * h0y + 2 * inv * u * h1y + u * u * h2y;
+          const bulgeR = 11 + Math.sin(u * Math.PI) * 5;
+          g.fillStyle = ctx.palette.yellow;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.arc(px, py, bulgeR, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#FFFFFF';
+          g.beginPath();
+          g.arc(px - 2.5, py - 2.5, bulgeR * 0.35, 0, Math.PI * 2);
+          g.fill();
+        }
         g.restore();
+
+        // Sparkle leak puffs drifting out from the balloon nozzle while air leaks!
+        if (!popped && leakPuffs.length > 0) {
+          const nozY = by + Math.max(24, maxR * size);
+          for (const lp of leakPuffs) {
+            const px = bx + lp.dx;
+            const py = nozY + lp.dy;
+            g.save();
+            g.globalAlpha = Math.max(0, lp.life * 0.85);
+            if (lp.sparkle) {
+              ctx.scenes.drawCelText(g, '✦', px, py, Math.max(10, lp.r * 2.1), ctx.palette.cyan);
+            } else {
+              g.fillStyle = '#FFFFFF';
+              g.strokeStyle = ctx.palette.cyan;
+              g.lineWidth = 2;
+              g.beginPath();
+              g.arc(px, py, lp.r * (1.2 - lp.life * 0.4), 0, Math.PI * 2);
+              g.fill();
+              g.stroke();
+            }
+            g.restore();
+          }
+        }
 
         // Illustrated Chrome Air Pump on right!
         g.save();

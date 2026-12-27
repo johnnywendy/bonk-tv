@@ -22,10 +22,10 @@ const scalingSpec = {
 };
 
 const COLORS = [
-  { id: 'cyan', name: 'ZAP', hex: '#1DE9E9' },
-  { id: 'magenta', name: 'BOOM', hex: '#FF2E88' },
-  { id: 'yellow', name: 'FIZZ', hex: '#FFE033' },
-  { id: 'mint', name: 'OOZE', hex: '#2EE89E' },
+  { id: 'cyan', name: 'ZAP', icon: '⚡', hex: '#1DE9E9' },
+  { id: 'magenta', name: 'BOOM', icon: '💥', hex: '#FF2E88' },
+  { id: 'yellow', name: 'FIZZ', icon: '✦', hex: '#FFE033' },
+  { id: 'mint', name: 'OOZE', icon: '💧', hex: '#2EE89E' },
 ];
 
 export const beakerMix = {
@@ -37,15 +37,24 @@ export const beakerMix = {
     const formula = Array.from({ length: p.formulaLen }, () => Math.floor(rng() * 4));
     let order = [0, 1, 2, 3];
     let step = 0;
+    let fillVisual = 0.08;
+    let liquidHex = '#38BDF8';
     let done = false;
     let won = false;
     let exploded = false;
     const flaskSpring = ctx.spring(1, 320, 12);
 
+    function shuffleOrder() {
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+    }
+
     function getBeakerRects(w, h) {
-      const pad = 12;
+      const pad = Math.max(8, Math.min(12, w * 0.025));
       const bw = (w - pad * 5) / 4;
-      const bh = 82;
+      const bh = 84;
       const by = h - bh - 12;
       return order.map((cIdx, slot) => ({
         cIdx,
@@ -61,13 +70,14 @@ export const beakerMix = {
       if (done) return;
       flaskSpring.impulse(9);
       if (cIdx === formula[step]) {
+        liquidHex = COLORS[cIdx].hex;
         step++;
         ctx.sound.pop(1.0 + step * 0.16);
-        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 14, shape: 'bubble', colors: [COLORS[cIdx].hex, '#FFFFFF'], speed: 240, size: 11 });
-        ctx.juice.popWord('FIZZ!! 🧪', ctx.w * 0.5, ctx.h * 0.44, COLORS[cIdx].hex, 26);
+        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.48, { count: 14, shape: 'bubble', colors: [COLORS[cIdx].hex, '#FFFFFF'], speed: 240, size: 11 });
+        ctx.juice.popWord('FIZZ!! 🧪', ctx.w * 0.56, ctx.h * 0.40, COLORS[cIdx].hex, 26);
         ctx.progress((step / p.formulaLen) * 100);
         if (p.shuffleAfterPour && step < p.formulaLen) {
-          order.sort(() => rng() - 0.5);
+          shuffleOrder();
         }
         if (step >= p.formulaLen) {
           done = true;
@@ -81,10 +91,11 @@ export const beakerMix = {
       } else {
         done = true;
         exploded = true;
+        liquidHex = '#9B5DE5';
         ctx.sound.bonk();
         ctx.sound.sneeze();
         ctx.juice.mangaFlash(3, ctx.palette.magenta);
-        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 32, shape: 'bubble', colors: ['#9B5DE5', ctx.palette.magenta, '#FFFFFF'], speed: 360, size: 15 });
+        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.50, { count: 32, shape: 'bubble', colors: ['#9B5DE5', ctx.palette.magenta, '#FFFFFF'], speed: 360, size: 15 });
         ctx.juice.popWord('FOAM BLAST!! 💥', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 36);
         ctx.complete(false, 0);
       }
@@ -105,7 +116,11 @@ export const beakerMix = {
         const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
         if (code in map) pour(order[map[code]]);
       },
-      update(dt) { flaskSpring.step(dt); },
+      update(dt) {
+        flaskSpring.step(dt);
+        const targetFill = exploded ? 0.96 : 0.1 + (step / p.formulaLen) * 0.82;
+        fillVisual += (targetFill - fillVisual) * Math.min(1, dt * 10);
+      },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
@@ -121,8 +136,8 @@ export const beakerMix = {
           14
         );
 
-        // Formula Chalkboard Recipe Bar!
-        const rW = Math.min(340, w - 36);
+        // Formula Chalkboard Recipe Bar with colorblind icons & dimmed checkmarked completed dots!
+        const rW = Math.min(344, w - 32);
         const rX = (w - rW) / 2;
         const rY = 56;
         g.save();
@@ -130,35 +145,156 @@ export const beakerMix = {
         g.strokeStyle = ctx.palette.cyan;
         g.lineWidth = 4;
         g.beginPath();
-        g.roundRect(rX, rY, rW, 56, 14);
+        g.roundRect(rX, rY, rW, 58, 14);
         g.fill();
         g.stroke();
         const seg = rW / formula.length;
         for (let i = 0; i < formula.length; i++) {
           const cx = rX + seg * (i + 0.5);
-          const cy = rY + 28;
+          const cy = rY + 29;
           const col = COLORS[formula[i]];
+          const isDone = i < step;
           const isCur = !done && i === step;
-          g.fillStyle = i < step ? '#2EE89E' : col.hex;
-          g.strokeStyle = isCur ? '#FFFFFF' : ctx.palette.ink;
-          g.lineWidth = isCur ? 4.5 : 3;
-          g.beginPath();
-          g.arc(cx, cy, isCur ? 20 : 15, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-          if (i < step) ctx.scenes.drawCelText(g, '✔', cx, cy + 1, 16, ctx.palette.ink);
+          g.save();
+          if (isDone) {
+            // Dimmed neutral slate + crisp checkmark so it NEVER mimics mint OOZE!
+            g.fillStyle = '#2B2542';
+            g.strokeStyle = '#64748B';
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(cx, cy, 14, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(g, '✔', cx, cy + 1, 15, '#CBD5E1');
+          } else {
+            g.fillStyle = col.hex;
+            g.strokeStyle = isCur ? '#FFFFFF' : ctx.palette.ink;
+            g.lineWidth = isCur ? 4.5 : 3;
+            g.beginPath();
+            g.arc(cx, cy, isCur ? 21 : 16, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(g, col.icon, cx, cy + 1, isCur ? 18 : 14, ctx.palette.ink);
+          }
+          g.restore();
         }
         g.restore();
 
-        // Dr. Squeaks & Giant Central Mixing Flask!
-        ctx.drawPuppet(g, 'mouse', exploded ? 'shocked' : won ? 'hyped' : 'smug', w * 0.24, h * 0.52, Math.min(130, w * 0.28), {
+        // Dr. Squeaks with white comic sticker outline!
+        ctx.drawPuppet(g, 'mouse', exploded ? 'shocked' : won ? 'hyped' : 'smug', w * 0.24, h * 0.54, Math.min(130, w * 0.28), {
           armWave: t * 14,
           speech: won ? 'SCIENCE!!' : 'CAREFUL!!',
+          sticker: true,
         });
-        const fs = flaskSpring.v;
-        ctx.drawProp(g, 'beaker', w * 0.56, h * 0.52, 118 * (1 + (fs - 1) * 0.14), 130 * (1 - (fs - 1) * 0.1), Math.sin(t * 6) * 0.06);
 
-        // 4 Interactive Neon Beaker Buttons at bottom!
+        // Animated Central Glass Erlenmeyer Flask with rising bubbling colored liquid!
+        const fs = flaskSpring.v;
+        const fx = w * 0.60;
+        const fy = h * 0.54;
+        g.save();
+        g.translate(fx, fy);
+        g.rotate(Math.sin(t * 5) * 0.04);
+        g.scale(1 + (fs - 1) * 0.14, 1 - (fs - 1) * 0.1);
+
+        const drawFlaskPath = () => {
+          g.beginPath();
+          g.moveTo(-20, -68);
+          g.lineTo(20, -68);
+          g.lineTo(20, -30);
+          g.lineTo(58, 46);
+          g.quadraticCurveTo(64, 62, 46, 66);
+          g.lineTo(-46, 66);
+          g.quadraticCurveTo(-64, 62, -58, 46);
+          g.lineTo(-20, -30);
+          g.closePath();
+        };
+
+        // Ground shadow under flask
+        g.fillStyle = 'rgba(10, 6, 22, 0.4)';
+        g.beginPath();
+        g.ellipse(0, 72, 52, 10, 0, 0, Math.PI * 2);
+        g.fill();
+
+        // Frosted glass body backing
+        drawFlaskPath();
+        g.fillStyle = 'rgba(210, 240, 255, 0.22)';
+        g.fill();
+
+        // Clipped rising wavy bubbling liquid inside flask!
+        g.save();
+        drawFlaskPath();
+        g.clip();
+        const topY = 64 - fillVisual * 116;
+        g.fillStyle = liquidHex;
+        g.beginPath();
+        g.moveTo(-70, 72);
+        for (let x = -70; x <= 70; x += 10) {
+          const wave = Math.sin(t * 9 + x * 0.08) * (4 + (fs - 1) * 8);
+          g.lineTo(x, topY + wave);
+        }
+        g.lineTo(70, 72);
+        g.closePath();
+        g.fill();
+
+        // Lighter liquid foam meniscus on top surface
+        g.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+        g.lineWidth = 4;
+        g.beginPath();
+        for (let x = -65; x <= 65; x += 10) {
+          const wave = Math.sin(t * 9 + x * 0.08) * (4 + (fs - 1) * 8);
+          if (x === -65) g.moveTo(x, topY + wave);
+          else g.lineTo(x, topY + wave);
+        }
+        g.stroke();
+
+        // Rising effervescent bubbles inside liquid
+        for (let b = 0; b < 7; b++) {
+          const phase = (t * (0.7 + (b % 3) * 0.28) + b * 0.23) % 1;
+          const by = 60 - phase * (fillVisual * 105);
+          const bx = Math.sin(t * 4 + b * 2.1) * (12 + (1 - phase) * 24);
+          if (by > topY + 4) {
+            g.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            g.beginPath();
+            g.arc(bx, by, 3 + (b % 3) * 1.8, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        g.restore();
+
+        // Flask glass specular reflection + measurement ticks + ink outline
+        g.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        g.lineWidth = 4;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(-14, -22);
+        g.lineTo(-42, 38);
+        g.stroke();
+
+        g.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+        g.lineWidth = 2.5;
+        for (const ty of [40, 18, -4]) {
+          g.beginPath();
+          g.moveTo(14, ty);
+          g.lineTo(28, ty);
+          g.stroke();
+        }
+
+        drawFlaskPath();
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 5;
+        g.stroke();
+
+        // Flared glass lip at top of neck
+        g.fillStyle = '#E0F2FE';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(-26, -74, 52, 12, 6);
+        g.fill();
+        g.stroke();
+        g.restore();
+
+        // 4 Interactive Neon Beaker Buttons at bottom with colorblind symbols!
         for (const r of getBeakerRects(w, h)) {
           g.save();
           g.fillStyle = ctx.palette.ink;
@@ -172,7 +308,13 @@ export const beakerMix = {
           g.roundRect(r.x, r.y, r.w, r.h, 14);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, r.col.name, r.x + r.w / 2, r.y + r.h / 2 + 1, 17, ctx.palette.ink);
+          // Gloss highlight strip
+          g.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          g.beginPath();
+          g.roundRect(r.x + 6, r.y + 6, r.w - 12, 14, 6);
+          g.fill();
+          ctx.scenes.drawCelText(g, r.col.icon, r.x + r.w / 2, r.y + r.h * 0.36, 22, ctx.palette.ink);
+          ctx.scenes.drawCelText(g, r.col.name, r.x + r.w / 2, r.y + r.h * 0.72, Math.min(15, r.w * 0.22), ctx.palette.ink);
           g.restore();
         }
       },

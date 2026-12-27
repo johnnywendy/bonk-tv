@@ -203,7 +203,7 @@ function createCaptionChaos(ctx) {
     for (const p of players) {
       if (p.votes > 0) {
         const pts = p.votes * 140;
-        const bonklash = totalVotes >= 2 && p.votes >= totalVotes - 1;
+        const bonklash = totalVotes >= 2 && p.votes >= 2 && p.votes >= totalVotes - 1;
         ctx.addPoints(p.id, pts + (bonklash ? 200 : 0), bonklash ? `+${pts + 200} BONK-LASH!!` : `+${pts} VOTES`);
         ctx.recordStat(p.id, 'comedyVotes', p.votes);
       }
@@ -212,6 +212,10 @@ function createCaptionChaos(ctx) {
   }
 
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1) players.splice(idx, 1);
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
       if (!pl) return;
@@ -334,10 +338,12 @@ function createImpostorStar(ctx) {
     }
     let topId = null;
     let topV = 0;
+    let tied = false;
     for (const [id, c] of counts.entries()) {
-      if (c > topV) { topV = c; topId = id; }
+      if (c > topV) { topV = c; topId = id; tied = false; }
+      else if (c === topV && c > 0) { tied = true; }
     }
-    caught = topId === impostor.id;
+    caught = !tied && topV > 0 && topId === impostor.id;
     if (caught) {
       for (const p of players) {
         if (!p.isImpostor && p.accuseId === impostor.id) {
@@ -356,6 +362,10 @@ function createImpostorStar(ctx) {
   }
 
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1 && players[idx].id !== impostor.id) players.splice(idx, 1);
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
       if (!pl) return;
@@ -446,7 +456,13 @@ function createImpostorStar(ctx) {
       };
     },
     finalize() {
-      const winners = caught ? players.filter((p) => !p.isImpostor).slice(0, 2).map((p) => p.id) : [impostor.id];
+      let winners;
+      if (caught) {
+        const catchers = players.filter((p) => !p.isImpostor && p.accuseId === impostor.id).map((p) => p.id);
+        winners = catchers.length ? catchers : players.filter((p) => !p.isImpostor).map((p) => p.id);
+      } else {
+        winners = [impostor.id];
+      }
       return { winners, headline: caught ? `${impostor.name} WAS EXPOSED!!` : `${impostor.name} WAS THE CHAMELEON!!` };
     },
   };
@@ -456,6 +472,29 @@ function createImpostorStar(ctx) {
 function createPitchTank(ctx) {
   const crisis = pickOne(BANK.PITCH_TANK_CRISES);
   const colors = ['#FF5A26', '#FFE033', '#1DE9E9', '#FF2E88'];
+  const allowedStrokeColors = new Set([...colors, '#FFF6E5']);
+
+  function sanitizeStrokes(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const s of raw.slice(0, 24)) {
+      if (!s || typeof s !== 'object' || !Array.isArray(s.pts)) continue;
+      const color = allowedStrokeColors.has(s.color) ? s.color : '#FFE033';
+      const pts = [];
+      for (const pt of s.pts.slice(0, 40)) {
+        if (!Array.isArray(pt) || pt.length < 2) continue;
+        const x = Number(pt[0]);
+        const y = Number(pt[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        pts.push([
+          Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000,
+          Math.round(Math.max(0, Math.min(1, y)) * 1000) / 1000,
+        ]);
+      }
+      if (pts.length >= 2) out.push({ color, pts });
+    }
+    return out;
+  }
 
   function makeBotDoodle() {
     const strokes = [];
@@ -492,13 +531,17 @@ function createPitchTank(ctx) {
   }
 
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1) players.splice(idx, 1);
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
       if (!pl) return;
       if (subPhase === 'create' && act.kind === 'pitch') {
         pl.inventionName = cleanText(act.name, 28) || pickOne(crisis.botPitches).name;
         pl.slogan = cleanText(act.slogan, 56) || pickOne(crisis.botPitches).slogan;
-        pl.strokes = Array.isArray(act.strokes) ? act.strokes.slice(0, 28) : [];
+        pl.strokes = sanitizeStrokes(act.strokes);
         pl.submitted = true;
         ctx.emitEvent({ kind: 'pop', playerId: pl.id });
       } else if (subPhase === 'invest' && act.kind === 'invest') {
@@ -595,11 +638,11 @@ function createPitchTank(ctx) {
 function createMajorityMeltdown(ctx) {
   const herdQ = pickOne(BANK.HERD_QUESTIONS);
   const dilemmaChoices = [...BANK.SPLIT_DILEMMAS].sort(() => Math.random() - 0.5).slice(0, 3);
-  const splitter = pickOne(ctx.players);
   const players = ctx.players.map((p) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
     herdPick: -1, splitPick: -1, roundPts: 0, botAt: 1.0 + Math.random() * 2.2,
   }));
+  const splitter = pickOne(players);
   let act = 1; // 1 = Herd Bonk, 2 = Split the Studio
   let subPhase = 'vote'; // vote | reveal | pickDilemma
   let chosenDilemma = dilemmaChoices[0];

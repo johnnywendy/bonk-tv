@@ -29,15 +29,23 @@ export const octopusSpin = {
     const pCfg = scalingSpec.params(ctx.difficulty);
     const count = pCfg.count;
     const angles = Array.from({ length: count }, (_, i) => -2.55 + (i / Math.max(1, count - 1)) * 5.0);
+    function getWasherCenter(w, h) {
+      return { cx: w * 0.5, cy: h * 0.56, r: Math.min(w, h) * 0.21 };
+    }
+
+    const initWasher = getWasherCenter(ctx.w || 760, ctx.h || 480);
     const tentacles = angles.map((baseAng, idx) => ({
       id: idx,
       baseAng,
+      curAng: baseAng,
       pull: 0,
       freed: false,
       grabbed: false,
       wigglePhase: idx * 1.9,
-      tipX: 0,
-      tipY: 0,
+      tipX: initWasher.cx + Math.cos(baseAng) * (initWasher.r + 36),
+      tipY: initWasher.cy + Math.sin(baseAng) * (initWasher.r + 36),
+      dragX: 0,
+      dragY: 0,
     }));
 
     let activeTentacle = null;
@@ -45,8 +53,9 @@ export const octopusSpin = {
     let done = false;
     const washerSpring = ctx.spring(1, 300, 12);
 
-    function getWasherCenter(w, h) {
-      return { cx: w * 0.5, cy: h * 0.56, r: Math.min(w, h) * 0.21 };
+    function getPullNeeded(w, h, r) {
+      const raw = Math.max(r + 76, Math.min(w, h) * 0.38);
+      return Math.min(raw, w * 0.40);
     }
 
     function releaseTentacle(ten, w, h) {
@@ -58,7 +67,7 @@ export const octopusSpin = {
       washerSpring.impulse(7);
       ctx.sound.yank();
       ctx.juice.hitstop(0.055);
-      ctx.juice.punch(Math.cos(ten.baseAng) * 14, Math.sin(ten.baseAng) * 14, 0.08, 12);
+      ctx.juice.punch(Math.cos(ten.curAng) * 14, Math.sin(ten.curAng) * 14, 0.08, 12);
       ctx.juice.burst(ten.tipX, ten.tipY, {
         count: 16,
         shape: 'bubble',
@@ -83,7 +92,7 @@ export const octopusSpin = {
       onPointerDown(x, y) {
         if (done) return;
         let best = null;
-        let bestD = 78;
+        let bestD = 82;
         for (const ten of tentacles) {
           if (ten.freed) continue;
           const d = Math.hypot(x - ten.tipX, y - ten.tipY);
@@ -95,15 +104,21 @@ export const octopusSpin = {
         if (best) {
           activeTentacle = best;
           best.grabbed = true;
+          best.dragX = x;
+          best.dragY = y;
           ctx.sound.pop(1.0);
         }
       },
       onPointerMove(x, y, _dx, _dy, down) {
         if (!down || !activeTentacle || done) return;
+        activeTentacle.dragX = x;
+        activeTentacle.dragY = y;
         const { cx, cy, r } = getWasherCenter(ctx.w, ctx.h);
-        const dist = Math.hypot(x - cx, y - cy);
-        const pullNeeded = Math.max(r + 88, Math.min(ctx.w, ctx.h) * 0.38);
-        activeTentacle.pull = Math.max(0, Math.min(1, (dist - (r + 22)) / Math.max(40, pullNeeded - (r + 22))));
+        const drumCy = cy + 18;
+        const dist = Math.hypot(x - cx, y - drumCy);
+        const pullNeeded = getPullNeeded(ctx.w, ctx.h, r);
+        const startDist = r + 20;
+        activeTentacle.pull = Math.max(0, Math.min(1, (dist - startDist) / Math.max(36, pullNeeded - startDist)));
         if (activeTentacle.pull >= 0.95) {
           releaseTentacle(activeTentacle, ctx.w, ctx.h);
         }
@@ -120,11 +135,24 @@ export const octopusSpin = {
           if (next) releaseTentacle(next, ctx.w, ctx.h);
         }
       },
-      update(dt) {
+      update(dt, _t, w, h) {
         washerSpring.step(dt);
+        const { cx, cy } = getWasherCenter(w || ctx.w, h || ctx.h);
+        const drumCy = cy + 18;
         for (const ten of tentacles) {
-          if (!ten.grabbed && !ten.freed) {
+          if (ten.freed) continue;
+          if (ten.grabbed) {
+            const targetAng = Math.atan2(ten.dragY - drumCy, ten.dragX - cx);
+            let diff = targetAng - ten.curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            ten.curAng += diff * Math.min(1, dt * 14);
+          } else {
             ten.pull = Math.max(0, ten.pull - dt * pCfg.retractRate);
+            let diff = ten.baseAng - ten.curAng;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            ten.curAng += diff * Math.min(1, dt * 8);
           }
         }
       },
@@ -134,6 +162,7 @@ export const octopusSpin = {
         ctx.scenes.drawLaundromat(g, w, h, t);
 
         const { cx, cy, r } = getWasherCenter(w, h);
+        const pullNeeded = getPullNeeded(w, h, r);
         const ws = washerSpring.v;
         const vibX = done ? 0 : Math.sin(t * 48) * 3.5;
         const vibY = done ? 0 : Math.cos(t * 42) * 2.5;
@@ -245,17 +274,31 @@ export const octopusSpin = {
         }
 
         // Articulated wriggling suction-cupped tentacles to grab & yank!
+        const drumCy = cy + 18;
+        const restLen = Math.min(r + 44, pullNeeded - 22);
+        const stretchSpan = Math.max(32, pullNeeded - restLen + 10);
         for (const ten of tentacles) {
           if (ten.freed) continue;
-          const wig = Math.sin(t * pCfg.wiggleSpeed + ten.wigglePhase) * (ten.grabbed ? 0.08 : 0.28);
-          const ang = ten.baseAng + wig;
-          const baseLen = r + 52 + ten.pull * 76;
+          const wig = Math.sin(t * pCfg.wiggleSpeed + ten.wigglePhase) * (ten.grabbed ? 0.05 : 0.24);
+          const ang = ten.curAng + wig;
+          const baseLen = restLen + ten.pull * stretchSpan;
           const sx = cx + Math.cos(ten.baseAng) * (r * 0.88);
-          const sy = cy + 18 + Math.sin(ten.baseAng) * (r * 0.88);
-          const tx = cx + Math.cos(ang) * baseLen;
-          const ty = cy + 18 + Math.sin(ang) * baseLen;
-          const midX = (sx + tx) / 2 + Math.cos(ang + 1.57) * (18 * (1 - ten.pull * 0.7));
-          const midY = (sy + ty) / 2 + Math.sin(ang + 1.57) * (18 * (1 - ten.pull * 0.7));
+          const sy = drumCy + Math.sin(ten.baseAng) * (r * 0.88);
+          let tx = cx + Math.cos(ang) * baseLen;
+          let ty = drumCy + Math.sin(ang) * baseLen;
+          if (ten.grabbed) {
+            // Smoothly pull tip toward the player's finger while keeping anchored to drum
+            const fdx = ten.dragX - cx;
+            const fdy = ten.dragY - drumCy;
+            const fDist = Math.max(restLen * 0.85, Math.min(pullNeeded + 12, Math.hypot(fdx, fdy)));
+            const fx = cx + Math.cos(Math.atan2(fdy, fdx)) * fDist;
+            const fy = drumCy + Math.sin(Math.atan2(fdy, fdx)) * fDist;
+            tx = tx * 0.25 + fx * 0.75;
+            ty = ty * 0.25 + fy * 0.75;
+          }
+          const bendCtrlDist = r * 0.9 + (baseLen - r * 0.88) * 0.45;
+          const midX = cx + Math.cos(ten.baseAng) * bendCtrlDist + Math.cos(ang + 1.57) * (14 * (1 - ten.pull * 0.7));
+          const midY = drumCy + Math.sin(ten.baseAng) * bendCtrlDist + Math.sin(ang + 1.57) * (14 * (1 - ten.pull * 0.7));
           ten.tipX = tx;
           ten.tipY = ty;
 
@@ -286,13 +329,39 @@ export const octopusSpin = {
             g.stroke();
           }
 
-          // Pulsing outward arrow + grab handle ring at tip
+          // Pulsing grab handle ring at tip
           const pulse = 1 + Math.sin(t * 10 + ten.id) * 0.14;
           g.strokeStyle = ten.grabbed ? ctx.palette.yellow : ctx.palette.cyan;
           g.lineWidth = 4;
           g.beginPath();
-          g.arc(tx, ty, 24 * pulse, 0, Math.PI * 2);
+          g.arc(tx, ty, 22 * pulse, 0, Math.PI * 2);
           g.stroke();
+
+          // Animated outward chevrons (») showing pull direction!
+          const outAng = Math.atan2(ty - drumCy, tx - cx);
+          for (let c = 0; c < 2; c++) {
+            const phase = (t * 2.8 + c * 0.5 + ten.id * 0.17) % 1;
+            const chevDist = 28 + phase * 24;
+            const cxPos = tx + Math.cos(outAng) * chevDist;
+            const cyPos = ty + Math.sin(outAng) * chevDist;
+            g.save();
+            g.translate(cxPos, cyPos);
+            g.rotate(outAng);
+            g.globalAlpha = Math.sin(phase * Math.PI) * 0.95;
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 6;
+            g.lineCap = 'round';
+            g.lineJoin = 'round';
+            g.beginPath();
+            g.moveTo(-6, -8);
+            g.lineTo(4, 0);
+            g.lineTo(-6, 8);
+            g.stroke();
+            g.strokeStyle = ten.grabbed ? ctx.palette.yellow : ctx.palette.cyan;
+            g.lineWidth = 3;
+            g.stroke();
+            g.restore();
+          }
           g.restore();
         }
 

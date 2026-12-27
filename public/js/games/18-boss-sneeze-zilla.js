@@ -53,6 +53,14 @@ export const bossSneezeZilla = {
     let cherryPhase = 0;
     let cherryDrop = null;
 
+    function getP3Layout(h) {
+      const sy = h * 0.75;
+      const sc = Math.min(1, h / 560);
+      const topScoopY = sy - 70 * sc;
+      const cherryTargetY = topScoopY - 26 * sc;
+      return { sy, sc, topScoopY, cherryTargetY };
+    }
+
     function overallPct() {
       const p1 = (caught / scoopGoal) * 40;
       const p2 = (plugs / plugGoal) * 35;
@@ -70,8 +78,8 @@ export const bossSneezeZilla = {
         ctx.sound.slap();
         ctx.juice.hitstop(0.035);
         ctx.juice.punch(0, 8, 0.06, 10);
-        ctx.juice.burst(ctx.w * 0.5, ctx.h * 0.52, { count: 12, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.cyan], speed: 250, size: 11 });
-        ctx.juice.popWord(plugs >= plugGoal ? 'PLUGGED!!' : `BONK ${plugs}/${plugGoal}!`, ctx.w * 0.5 + (Math.random() - 0.5) * 80, ctx.h * 0.42, ctx.palette.yellow, 28);
+        ctx.juice.burst(ctx.w * 0.56, ctx.h * 0.44, { count: 12, shape: 'star', colors: [ctx.palette.yellow, ctx.palette.cyan], speed: 250, size: 11 });
+        ctx.juice.popWord(plugs >= plugGoal ? 'PLUGGED!!' : `BONK ${plugs}/${plugGoal}!`, ctx.w * 0.56 + (Math.random() - 0.5) * 70, ctx.h * 0.38, ctx.palette.yellow, 28);
         ctx.progress(overallPct());
         if (plugs >= plugGoal) {
           phase = 3;
@@ -119,7 +127,7 @@ export const bossSneezeZilla = {
             });
             spawnT = pCfg.spawnInterval;
           }
-          const catchY = h * 0.72;
+          const catchY = h * 0.64;
           for (let i = falling.length - 1; i >= 0; i--) {
             const f = falling[i];
             f.y += f.vy * dt;
@@ -147,20 +155,22 @@ export const bossSneezeZilla = {
           if (cherryDrop) {
             cherryDrop.vy += 1400 * dt;
             cherryDrop.y += cherryDrop.vy * dt;
-            if (cherryDrop.y >= h * 0.56) {
-              if (Math.abs(cherryDrop.x - w * 0.5) < 76) {
+            const { cherryTargetY } = getP3Layout(h);
+            if (cherryDrop.y >= cherryTargetY) {
+              if (Math.abs(cherryDrop.x - w * 0.5) < 72) {
+                cherryDrop.y = cherryTargetY;
                 done = true;
                 won = true;
                 ctx.sound.airhorn();
                 ctx.juice.mangaFlash(4, ctx.palette.yellow);
-                ctx.juice.popWord('SUNDAE SUPREME!!', w * 0.5, h * 0.46, ctx.palette.mint, 38);
+                ctx.juice.popWord('SUNDAE SUPREME!!', w * 0.5, h * 0.44, ctx.palette.mint, 38);
                 ctx.progress(100);
                 ctx.complete(true, 220);
               } else {
                 // Bounce cherry back up so player gets another quick try if time permits!
                 cherryDrop = null;
                 ctx.sound.bonk();
-                ctx.juice.popWord('RETRY!!', w * 0.5, h * 0.48, ctx.palette.magenta, 28);
+                ctx.juice.popWord('RETRY!!', w * 0.5, h * 0.46, ctx.palette.magenta, 28);
               }
             }
           }
@@ -197,10 +207,29 @@ export const bossSneezeZilla = {
             g.arc(f.x, f.y, 26, 0, Math.PI * 2);
             g.fill();
             g.stroke();
+            g.fillStyle = 'rgba(255,255,255,0.45)';
+            g.beginPath();
+            g.arc(f.x - 8, f.y - 8, 7, 0, Math.PI * 2);
+            g.fill();
           }
           ctx.drawPuppet(g, 'shiba', 'hyped', bowlX, h * 0.81, Math.min(116, w * 0.26), { armWave: t * 12 });
-          // Golden Sundae Bowl held cleanly above Banzai's head + caught scoops
+          // Golden Sundae Bowl held cleanly above Banzai's head + caught pyramid scoops
           const bowlY = h * 0.64;
+          const pyramidSlots = [
+            [-24, -10], [0, -12], [24, -10],
+            [-13, -32], [13, -32],
+            [0, -52],
+          ];
+          for (let i = 0; i < Math.min(caught, pyramidSlots.length); i++) {
+            const [ox, oy] = pyramidSlots[i];
+            g.fillStyle = scoopColors[i % scoopColors.length];
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4;
+            g.beginPath();
+            g.arc(bowlX + ox, bowlY + oy, 19, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
           g.fillStyle = ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
@@ -209,64 +238,148 @@ export const bossSneezeZilla = {
           g.closePath();
           g.fill();
           g.stroke();
-          for (let i = 0; i < caught; i++) {
-            g.fillStyle = scoopColors[i % scoopColors.length];
-            g.beginPath();
-            g.arc(bowlX + (i - 1.5) * 18, bowlY - 4 - Math.floor(i / 2) * 16, 19, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
-          }
           ctx.scenes.drawCelText(g, `PHASE 1: CATCH SCOOPS (${caught}/${scoopGoal})`, w * 0.5, h * 0.93, 16, ctx.palette.ink);
         } else if (phase === 2) {
           // Alfonso holding back a colossal sneeze on left!
-          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.2, h * 0.54, Math.min(138, w * 0.3), {
+          ctx.drawPuppet(g, 'alpaca', 'panic', w * 0.2, h * 0.56, Math.min(134, w * 0.3), {
             rot: Math.sin(t * 34) * 0.08,
             speech: 'AH-CHOOO!!',
             speechSide: 'right',
           });
-          // Giant shaking Pepper Shaker center stage!
+          // Giant shaking Pepper Shaker + Cork sliding into nozzle!
           const ss = shakerSpring.v;
+          const shakerX = w * 0.58 + Math.sin(t * 48) * 5;
+          const shakerY = h * 0.58;
           ctx.drawProp(
             g,
             'pepperShaker',
-            w * 0.55 + Math.sin(t * 48) * 6,
-            h * 0.54,
-            144 * (1 + (ss - 1) * 0.14),
-            168 * (1 - (ss - 1) * 0.12),
-            Math.sin(t * 28) * 0.18
+            shakerX,
+            shakerY,
+            142 * (1 + (ss - 1) * 0.14),
+            166 * (1 - (ss - 1) * 0.12),
+            Math.sin(t * 28) * 0.14
           );
-          ctx.scenes.drawComicPill(g, `TAP PEPPER SHAKER! (${plugs}/${plugGoal})`, w * 0.5, h * 0.88, ctx.palette.yellow, ctx.palette.ink, 17);
+
+          // Cork sliding smoothly downward into the shaker cap as plugs progress!
+          const plugRatio = Math.min(1, plugs / plugGoal);
+          const corkStartY = shakerY - 146;
+          const corkEndY = shakerY - 82;
+          const corkY = corkStartY + (corkEndY - corkStartY) * plugRatio + (1 - ss) * 14;
+          g.save();
+          g.translate(shakerX, corkY);
+          // Dashed downward push guide arrows
+          if (plugRatio < 1) {
+            g.strokeStyle = ctx.palette.yellow;
+            g.lineWidth = 3.5;
+            g.setLineDash([6, 6]);
+            g.beginPath();
+            g.moveTo(0, 22);
+            g.lineTo(0, Math.max(24, corkEndY - corkY + 8));
+            g.stroke();
+            g.setLineDash([]);
+          }
+          // Tapered wooden cork
+          g.fillStyle = '#D99B52';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4.5;
+          g.beginPath();
+          g.moveTo(-26, -20);
+          g.lineTo(26, -20);
+          g.lineTo(19, 20);
+          g.lineTo(-19, 20);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          // Cork top highlight & grain dots
+          g.fillStyle = '#F0C07C';
+          g.beginPath();
+          g.ellipse(0, -20, 26, 7, 0, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, '⬇ PLUG!', 0, -38, 13, ctx.palette.yellow);
+          g.restore();
+
+          ctx.scenes.drawComicPill(g, `TAP TO PLUG PEPPER! (${plugs}/${plugGoal})`, w * 0.5, h * 0.88, ctx.palette.yellow, ctx.palette.ink, 16);
         } else {
-          // Giant Completed Sundae Tower waiting for the Cherry!
+          // Giant Completed Sundae Pyramid waiting for the Cherry!
           const sx = w * 0.5;
-          const sy = h * 0.74;
+          const { sy, sc, topScoopY, cherryTargetY } = getP3Layout(h);
+
+          // Clean 3-2-1 Sundae Scoop Pyramid!
+          const towerScoops = [
+            { ox: -34 * sc, oy: -12 * sc, r: 27 * sc, col: scoopColors[0] },
+            { ox: 34 * sc, oy: -12 * sc, r: 27 * sc, col: scoopColors[1] },
+            { ox: 0, oy: -16 * sc, r: 28 * sc, col: scoopColors[2] },
+            { ox: -18 * sc, oy: -42 * sc, r: 25 * sc, col: scoopColors[3] },
+            { ox: 18 * sc, oy: -42 * sc, r: 25 * sc, col: scoopColors[0] },
+            { ox: 0, oy: -70 * sc, r: 25 * sc, col: scoopColors[1] },
+          ];
+          for (const sp of towerScoops) {
+            g.fillStyle = sp.col;
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4.5;
+            g.beginPath();
+            g.arc(sx + sp.ox, sy + sp.oy, sp.r, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.fillStyle = 'rgba(255,255,255,0.4)';
+            g.beginPath();
+            g.arc(sx + sp.ox - sp.r * 0.3, sy + sp.oy - sp.r * 0.3, sp.r * 0.24, 0, Math.PI * 2);
+            g.fill();
+          }
+
+          // Golden Sundae Bowl in front of base scoops
           g.fillStyle = ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 5;
           g.beginPath();
-          g.arc(sx, sy, 74, 0, Math.PI);
+          g.arc(sx, sy, 74 * sc, 0, Math.PI);
           g.closePath();
           g.fill();
           g.stroke();
-          scoopColors.forEach((col, i) => {
-            g.fillStyle = col;
+
+          const swingX = sx + Math.sin(cherryPhase) * Math.min(140, w * 0.34);
+          const activeX = cherryDrop ? cherryDrop.x : swingX;
+          const aligned = Math.abs(activeX - sx) < 72;
+
+          // Dashed vertical cherry aim guide + target bullseye right above top scoop!
+          if (!won) {
+            g.save();
+            g.strokeStyle = aligned ? ctx.palette.mint : 'rgba(255, 224, 51, 0.85)';
+            g.lineWidth = aligned ? 4.5 : 3;
+            g.setLineDash([8, 7]);
             g.beginPath();
-            g.arc(sx + (i % 2 === 0 ? -18 : 18) * (1 - i * 0.22), sy - 22 - i * 24, 30 - i * 2, 0, Math.PI * 2);
-            g.fill();
+            g.moveTo(activeX, (cherryDrop ? cherryDrop.y : h * 0.24) + 24);
+            g.lineTo(activeX, cherryTargetY);
             g.stroke();
-          });
+            g.setLineDash([]);
+            // Target landing halo seated right on top scoop
+            g.strokeStyle = aligned ? ctx.palette.mint : ctx.palette.yellow;
+            g.lineWidth = aligned ? 5 : 3.5;
+            g.beginPath();
+            g.arc(sx, cherryTargetY, 24 * sc + Math.sin(t * 10) * 3, 0, Math.PI * 2);
+            g.stroke();
+            g.restore();
+          }
 
           if (won) {
-            ctx.drawProp(g, 'cherry', sx, sy - 114, 58, 58, 0);
+            ctx.drawProp(g, 'cherry', sx, cherryTargetY, 56 * sc, 56 * sc, 0);
             ctx.drawPuppet(g, 'alpaca', 'happy', w * 0.18, h * 0.64, 120, { armWave: t * 14 });
           } else if (cherryDrop) {
-            ctx.drawProp(g, 'cherry', cherryDrop.x, cherryDrop.y, 58, 58, t * 8);
+            ctx.drawProp(g, 'cherry', cherryDrop.x, cherryDrop.y, 56 * sc, 56 * sc, t * 8);
           } else {
-            const cx = sx + Math.sin(cherryPhase) * Math.min(140, w * 0.34);
-            ctx.drawProp(g, 'cherry', cx, h * 0.24, 58, 58, Math.sin(cherryPhase) * 0.2);
+            ctx.drawProp(g, 'cherry', swingX, h * 0.24, 56 * sc, 56 * sc, Math.sin(cherryPhase) * 0.2);
           }
           if (!won) {
-            ctx.scenes.drawComicPill(g, 'TAP TO LAND THE CHERRY!!', w * 0.5, h * 0.9, ctx.palette.yellow, ctx.palette.ink, 16);
+            ctx.scenes.drawComicPill(
+              g,
+              aligned ? '🍒 DROP NOW!! 🍒' : 'TAP TO LAND THE CHERRY!!',
+              w * 0.5,
+              h * 0.9,
+              aligned ? ctx.palette.mint : ctx.palette.yellow,
+              ctx.palette.ink,
+              16
+            );
           }
         }
       },

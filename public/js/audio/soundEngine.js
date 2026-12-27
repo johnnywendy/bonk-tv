@@ -411,6 +411,7 @@ class SoundEngine {
   }
 
   stopGroove() {
+    this.musicActive = false;
     if (this.grooveTimer) {
       clearInterval(this.grooveTimer);
       this.grooveTimer = null;
@@ -418,7 +419,10 @@ class SoundEngine {
   }
 
   _scheduleGroove() {
-    this.stopGroove();
+    if (this.grooveTimer) {
+      clearInterval(this.grooveTimer);
+      this.grooveTimer = null;
+    }
     const baseMs = this.grooveMode === 'finale' ? 140 : this.grooveMode === 'latenight' ? 235 : 205;
     const stepMs = Math.max(105, Math.round(baseMs / this.tempoScale));
     const bassMap = {

@@ -11,27 +11,27 @@ export const SCENES = {
   /**
    * Iconic BONK TV Channel 88 Variety Show Studio (Title, Lobby, Transitions, Finale)
    */
-  drawVarietyStudio(g, w, h, t = 0, { fever = false } = {}) {
+  drawVarietyStudio(g, w, h, t = 0, { fever = false, quiet = false } = {}) {
     // Deep studio plum-to-violet gradient
     const bg = g.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.45, Math.max(w, h) * 0.78);
-    bg.addColorStop(0, fever ? '#FF2E88' : '#512888');
-    bg.addColorStop(0.52, fever ? '#68195C' : '#29174A');
-    bg.addColorStop(1, '#120C21');
+    bg.addColorStop(0, fever ? '#FF2E88' : '#5B2E99');
+    bg.addColorStop(0.52, fever ? '#68195C' : '#311C59');
+    bg.addColorStop(1, '#18102B');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Rotating Studio Trigger starburst rays
     g.save();
     g.translate(w * 0.5, h * 0.44);
-    g.rotate(t * (fever ? 0.55 : 0.18));
+    g.rotate(t * (fever ? 0.55 : quiet ? 0.08 : 0.18));
     const rayCount = 16;
     const maxR = Math.hypot(w, h);
     for (let i = 0; i < rayCount; i++) {
       const a0 = (i / rayCount) * Math.PI * 2;
       const a1 = a0 + Math.PI / rayCount;
       g.fillStyle = i % 2 === 0
-        ? (fever ? 'rgba(255, 224, 51, 0.16)' : 'rgba(255, 90, 38, 0.12)')
-        : 'rgba(29, 233, 233, 0.06)';
+        ? (fever ? 'rgba(255, 224, 51, 0.16)' : quiet ? 'rgba(255, 246, 229, 0.05)' : 'rgba(255, 90, 38, 0.12)')
+        : 'rgba(29, 233, 233, 0.05)';
       g.beginPath();
       g.moveTo(0, 0);
       g.arc(0, 0, maxR, a0, a1);
@@ -41,8 +41,10 @@ export const SCENES = {
     g.restore();
 
     // Sweeping crossed stage spotlights
-    drawSpotlight(g, w * 0.14, 0, w * 0.5 + Math.sin(t * 1.4) * w * 0.22, h, 'rgba(29, 233, 233, 0.16)');
-    drawSpotlight(g, w * 0.86, 0, w * 0.5 - Math.cos(t * 1.1) * w * 0.22, h, 'rgba(255, 224, 51, 0.15)');
+    if (!quiet) {
+      drawSpotlight(g, w * 0.14, 0, w * 0.5 + Math.sin(t * 1.4) * w * 0.22, h, 'rgba(29, 233, 233, 0.16)');
+      drawSpotlight(g, w * 0.86, 0, w * 0.5 - Math.cos(t * 1.1) * w * 0.22, h, 'rgba(255, 224, 51, 0.15)');
+    }
 
     // Overhead studio lighting truss + glowing bulbs
     g.fillStyle = '#1B142E';
@@ -762,11 +764,14 @@ export const SCENES = {
   /**
    * Red Carpet Paparazzi Premiere (Photo Bomb!)
    */
-  drawRedCarpet(g, w, h, t = 0) {
+  drawRedCarpet(g, w, h, t = 0, { quiet = false } = {}) {
     // Golden step-and-repeat studio sponsor backdrop!
-    g.fillStyle = '#261442';
+    const bg = g.createLinearGradient(0, 0, 0, h * 0.75);
+    bg.addColorStop(0, '#361C5E');
+    bg.addColorStop(1, '#241242');
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255, 224, 51, 0.12)';
+    g.fillStyle = 'rgba(255, 224, 51, 0.14)';
     for (let y = 26; y < h * 0.72; y += 48) {
       for (let x = 24; x < w; x += 68) {
         g.beginPath();
@@ -775,16 +780,18 @@ export const SCENES = {
       }
     }
 
-    // Sparkly random paparazzi camera pops in background
-    for (let i = 0; i < 5; i++) {
-      const pulse = Math.sin(t * 7 + i * 2.3);
-      if (pulse > 0.75) {
-        const fx = ((i * 211 + 80) % (w - 80)) + 40;
-        const fy = 60 + (i * 53) % (h * 0.4);
-        g.fillStyle = 'rgba(255, 255, 255, 0.55)';
-        g.beginPath();
-        g.arc(fx, fy, 18, 0, Math.PI * 2);
-        g.fill();
+    // Sparkly random paparazzi camera pops in background (suppressed during quiet wait states)
+    if (!quiet) {
+      for (let i = 0; i < 5; i++) {
+        const pulse = Math.sin(t * 7 + i * 2.3);
+        if (pulse > 0.75) {
+          const fx = ((i * 211 + 80) % (w - 80)) + 40;
+          const fy = 60 + (i * 53) % (h * 0.4);
+          g.fillStyle = 'rgba(255, 255, 255, 0.48)';
+          g.beginPath();
+          g.arc(fx, fy, 16, 0, Math.PI * 2);
+          g.fill();
+        }
       }
     }
 
@@ -848,13 +855,13 @@ export const SCENES = {
    */
   drawArcadeClaw(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#2B1659');
-    bg.addColorStop(1, '#591B6E');
+    bg.addColorStop(0, '#341C6E');
+    bg.addColorStop(1, '#6E2485');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Diagonal glass cabinet sheen
-    g.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    g.fillStyle = 'rgba(255, 255, 255, 0.08)';
     g.beginPath();
     g.moveTo(w * 0.12, 0);
     g.lineTo(w * 0.28, 0);
@@ -885,7 +892,7 @@ export const SCENES = {
     for (let i = 0; i < 6; i++) {
       const sx = ((i * 187 + t * 20) % w);
       const sy = 96 + (i * 63) % (h * 0.45);
-      g.fillStyle = i % 2 === 0 ? 'rgba(255,224,51,0.3)' : 'rgba(29,233,233,0.3)';
+      g.fillStyle = i % 2 === 0 ? 'rgba(255,224,51,0.34)' : 'rgba(29,233,233,0.34)';
       g.beginPath();
       g.arc(sx, sy, 6, 0, Math.PI * 2);
       g.fill();
@@ -897,14 +904,14 @@ export const SCENES = {
    */
   drawTheaterBalcony(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#3D0B24');
-    bg.addColorStop(0.65, '#6B1237');
-    bg.addColorStop(1, '#2B091A');
+    bg.addColorStop(0, '#581235');
+    bg.addColorStop(0.62, '#8C1D4B');
+    bg.addColorStop(1, '#420F28');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Golden baroque wallpaper diamonds
-    g.strokeStyle = 'rgba(255, 224, 51, 0.14)';
+    g.strokeStyle = 'rgba(255, 224, 51, 0.18)';
     g.lineWidth = 2;
     for (let y = 24; y < h * 0.78; y += 44) {
       for (let x = 24; x < w; x += 54) {
@@ -918,13 +925,13 @@ export const SCENES = {
       }
     }
 
-    drawSpotlight(g, w * 0.2, 0, w * 0.5 + Math.sin(t * 1.5) * w * 0.18, h, 'rgba(255, 224, 51, 0.16)');
-    drawSpotlight(g, w * 0.8, 0, w * 0.5 - Math.cos(t * 1.3) * w * 0.18, h, 'rgba(255, 46, 136, 0.14)');
-    drawCurtains(g, w, h, '#B81642', '#7D0C2B');
+    drawSpotlight(g, w * 0.2, 0, w * 0.5 + Math.sin(t * 1.5) * w * 0.18, h, 'rgba(255, 224, 51, 0.2)');
+    drawSpotlight(g, w * 0.8, 0, w * 0.5 - Math.cos(t * 1.3) * w * 0.18, h, 'rgba(255, 46, 136, 0.15)');
+    drawCurtains(g, w, h, '#C81E4C', '#8C1134');
 
     // Warm wooden Broadway stage apron + glowing brass footlights
     const fy = h * 0.8;
-    g.fillStyle = '#8C522E';
+    g.fillStyle = '#A66338';
     g.strokeStyle = INK;
     g.lineWidth = 5;
     g.fillRect(0, fy, w, h - fy);
@@ -948,11 +955,14 @@ export const SCENES = {
    * Bustling Channel 88 Backstage Corridor & Rigging
    */
   drawBackstageHall(g, w, h, t = 0) {
-    g.fillStyle = '#241B3B';
+    const bg = g.createLinearGradient(0, 0, 0, h * 0.8);
+    bg.addColorStop(0, '#362959');
+    bg.addColorStop(1, '#4B3A75');
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Brick/cinderblock backstage wall texture
-    g.strokeStyle = 'rgba(255, 246, 229, 0.08)';
+    g.strokeStyle = 'rgba(255, 246, 229, 0.11)';
     g.lineWidth = 2;
     for (let y = 0; y < h * 0.78; y += 34) {
       g.beginPath();
@@ -969,38 +979,24 @@ export const SCENES = {
     }
 
     // Overhead studio rigging pipes & hanging sandbag ropes
-    g.fillStyle = '#151024';
-    g.fillRect(0, 0, w, 26);
-    g.strokeStyle = '#94A3B8';
+    g.fillStyle = '#1E1733';
+    g.fillRect(0, 0, w, 24);
+    g.strokeStyle = '#B8C5D9';
     g.lineWidth = 3;
     for (let i = 0; i < 4; i++) {
       const rx = w * (0.12 + i * 0.25);
       g.beginPath();
-      g.moveTo(rx, 26);
+      g.moveTo(rx, 24);
       g.lineTo(rx + Math.sin(t * 2 + i) * 5, h * 0.78);
       g.stroke();
     }
 
-    // Glowing red ON-AIR backstage sign
-    const onPulse = 0.65 + 0.35 * Math.sin(t * 7);
-    g.save();
-    g.fillStyle = `rgba(255, 46, 136, ${onPulse})`;
-    g.strokeStyle = INK;
-    g.lineWidth = 3.5;
-    g.beginPath();
-    g.roundRect(w - 110, 34, 92, 28, 8);
-    g.fill();
-    g.stroke();
-    g.fillStyle = PALETTE.cream;
-    g.font = `900 12px 'Bungee', sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('● ON AIR', w - 64, 49);
-    g.restore();
+    // Warm studio work-light wash
+    drawSpotlight(g, w * 0.5, 24, w * 0.5, h * 0.82, 'rgba(255, 246, 229, 0.1)');
 
     // Taped backstage floor
     const fy = h * 0.78;
-    g.fillStyle = '#3B3054';
+    g.fillStyle = '#534478';
     g.fillRect(0, fy, w, h - fy);
     g.strokeStyle = PALETTE.yellow;
     g.lineWidth = 4;
@@ -1016,6 +1012,23 @@ export const SCENES = {
     g.moveTo(0, fy);
     g.lineTo(w, fy);
     g.stroke();
+
+    // Glowing red ON-AIR backstage badge tucked safely on lower-right floor trim (clear of top HUD pills!)
+    const onPulse = 0.7 + 0.3 * Math.sin(t * 7);
+    g.save();
+    g.fillStyle = `rgba(255, 46, 136, ${onPulse})`;
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.roundRect(w - 94, fy + 22, 82, 24, 7);
+    g.fill();
+    g.stroke();
+    g.fillStyle = PALETTE.cream;
+    g.font = `900 11px 'Bungee', sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('● ON AIR', w - 53, fy + 34.5);
+    g.restore();
   },
 
   /**
@@ -1023,14 +1036,14 @@ export const SCENES = {
    */
   drawStuntArena(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#141B4D');
-    bg.addColorStop(0.6, '#28358A');
-    bg.addColorStop(1, '#1A1E45');
+    bg.addColorStop(0, '#1E2C7A');
+    bg.addColorStop(0.58, '#3B52B8');
+    bg.addColorStop(1, '#262E6B');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Circus-style vertical arena stripes
-    g.fillStyle = 'rgba(255, 224, 51, 0.08)';
+    g.fillStyle = 'rgba(255, 224, 51, 0.1)';
     for (let x = 0; x < w; x += 64) {
       g.fillRect(x, 0, 32, h * 0.8);
     }
@@ -1052,7 +1065,7 @@ export const SCENES = {
       g.stroke();
     }
 
-    drawSpotlight(g, w * 0.15, 0, w * 0.65 + Math.sin(t * 2) * 80, h, 'rgba(29, 233, 233, 0.16)');
+    drawSpotlight(g, w * 0.15, 0, w * 0.65 + Math.sin(t * 2) * 80, h, 'rgba(29, 233, 233, 0.2)');
 
     // Checkered safety mat floor
     const fy = h * 0.8;
@@ -1075,14 +1088,14 @@ export const SCENES = {
    */
   drawChaosLab(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#0E2433');
-    bg.addColorStop(0.7, '#163D52');
-    bg.addColorStop(1, '#0C1E2B');
+    bg.addColorStop(0, '#143A52');
+    bg.addColorStop(0.68, '#1F5B78');
+    bg.addColorStop(1, '#123145');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Glowing lab blueprint grid
-    g.strokeStyle = 'rgba(29, 233, 233, 0.14)';
+    g.strokeStyle = 'rgba(29, 233, 233, 0.18)';
     g.lineWidth = 1.5;
     for (let x = 0; x < w; x += 36) {
       g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.78); g.stroke();
@@ -1093,7 +1106,7 @@ export const SCENES = {
 
     // Bubbling neon specimen vats in background
     for (const vx of [w * 0.12, w * 0.88]) {
-      g.fillStyle = 'rgba(46, 232, 158, 0.22)';
+      g.fillStyle = 'rgba(46, 232, 158, 0.28)';
       g.strokeStyle = INK;
       g.lineWidth = 4;
       g.beginPath();
@@ -1102,7 +1115,7 @@ export const SCENES = {
       g.stroke();
       for (let b = 0; b < 4; b++) {
         const by = h * 0.68 - ((t * 45 + b * 42) % (h * 0.46));
-        g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        g.fillStyle = 'rgba(255, 255, 255, 0.52)';
         g.beginPath();
         g.arc(vx + Math.sin(t * 3 + b) * 10, by, 6 + (b % 2) * 3, 0, Math.PI * 2);
         g.fill();
@@ -1111,7 +1124,7 @@ export const SCENES = {
 
     // Hazard-striped steel lab bench
     const fy = h * 0.78;
-    g.fillStyle = '#334155';
+    g.fillStyle = '#475569';
     g.fillRect(0, fy, w, h - fy);
     g.fillStyle = PALETTE.yellow;
     g.fillRect(0, fy, w, 14);
@@ -1138,14 +1151,14 @@ export const SCENES = {
    */
   drawOrchestraPit(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#261036');
-    bg.addColorStop(0.55, '#4A1942');
-    bg.addColorStop(1, '#2E1418');
+    bg.addColorStop(0, '#3B1A54');
+    bg.addColorStop(0.55, '#6B265E');
+    bg.addColorStop(1, '#421E24');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Floating golden musical staff ribbons
-    g.strokeStyle = 'rgba(255, 224, 51, 0.22)';
+    g.strokeStyle = 'rgba(255, 224, 51, 0.28)';
     g.lineWidth = 2.5;
     for (let s = 0; s < 5; s++) {
       g.beginPath();
@@ -1157,11 +1170,11 @@ export const SCENES = {
       g.stroke();
     }
 
-    drawCurtains(g, w, h, '#881337', '#580B24');
+    drawCurtains(g, w, h, '#9D174D', '#6B0F35');
 
     // Warm mahogany orchestra pit floor + brass rail
     const fy = h * 0.78;
-    g.fillStyle = '#6B3420';
+    g.fillStyle = '#85422B';
     g.fillRect(0, fy, w, h - fy);
     g.strokeStyle = PALETTE.yellow;
     g.lineWidth = 6;
@@ -1172,13 +1185,153 @@ export const SCENES = {
   },
 
   /**
+   * Sunny Brick-Oven Italian Pizzeria Kitchen (Pizza Spin & Flying Meatballs!)
+   */
+  drawPizzeria(g, w, h, t = 0) {
+    // Warm cream plaster upper wall
+    const wall = g.createLinearGradient(0, 0, 0, h * 0.78);
+    wall.addColorStop(0, '#FFF1D0');
+    wall.addColorStop(1, '#FAD9A1');
+    g.fillStyle = wall;
+    g.fillRect(0, 0, w, h);
+
+    // Brick wainscot band
+    const by0 = h * 0.44;
+    g.fillStyle = '#C85A32';
+    g.fillRect(0, by0, w, h * 0.36);
+    g.strokeStyle = '#9E3E1D';
+    g.lineWidth = 2.5;
+    for (let y = by0; y < h * 0.8; y += 22) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      const off = Math.floor((y - by0) / 22) % 2 === 0 ? 0 : 24;
+      for (let x = off; x < w; x += 48) {
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 22); g.stroke();
+      }
+    }
+
+    // Glowing stone pizza oven arch in center-back
+    const ox = w * 0.5;
+    const oy = h * 0.58;
+    g.fillStyle = '#3B1D14';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(ox, oy, Math.min(72, w * 0.18), Math.PI, 0);
+    g.lineTo(ox + Math.min(72, w * 0.18), oy + 40);
+    g.lineTo(ox - Math.min(72, w * 0.18), oy + 40);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    // Warm dancing oven fire glow
+    const glow = 0.65 + 0.25 * Math.sin(t * 9);
+    g.fillStyle = `rgba(255, 130, 30, ${glow})`;
+    g.beginPath();
+    g.arc(ox, oy + 12, Math.min(44, w * 0.11), Math.PI, 0);
+    g.fill();
+
+    // Red & white striped pizzeria awning along top
+    const stripes = Math.max(8, Math.ceil(w / 46));
+    const sw = w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      g.fillStyle = i % 2 === 0 ? '#E63946' : '#FFF8EB';
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(i * sw, -6, sw, 46, [0, 0, 14, 14]);
+      g.fill();
+      g.stroke();
+    }
+
+    // Red-and-white checkered flour counter at bottom
+    const fy = h * 0.78;
+    g.fillStyle = '#FFF8EB';
+    g.fillRect(0, fy, w, h - fy);
+    g.fillStyle = '#E63946';
+    const sq = 26;
+    for (let y = fy; y < h; y += sq) {
+      for (let x = 0; x < w; x += sq) {
+        if ((Math.floor(x / sq) + Math.floor((y - fy) / sq)) % 2 === 0) {
+          g.fillRect(x, y, sq, sq);
+        }
+      }
+    }
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath(); g.moveTo(0, fy); g.lineTo(w, fy); g.stroke();
+  },
+
+  /**
+   * Bright Pastel Vet Clinic Exam Room (Dr. Olga's Checkup!)
+   */
+  drawVetClinic(g, w, h, t = 0) {
+    const bg = g.createLinearGradient(0, 0, 0, h * 0.8);
+    bg.addColorStop(0, '#E0FBF3');
+    bg.addColorStop(1, '#BCEEE0');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Clean pastel clinic tiles
+    g.strokeStyle = 'rgba(20, 120, 100, 0.12)';
+    g.lineWidth = 2;
+    for (let x = 0; x < w; x += 42) {
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h * 0.76); g.stroke();
+    }
+    for (let y = 0; y < h * 0.76; y += 42) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    }
+
+    // Cute heart-monitor chart on upper-right wall
+    const cx = w - 92;
+    const cy = 62;
+    g.fillStyle = '#FFFDF7';
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.roundRect(cx, cy, 74, 52, 10);
+    g.fill();
+    g.stroke();
+    g.strokeStyle = '#FF2E88';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(cx + 8, cy + 28);
+    g.lineTo(cx + 24, cy + 28);
+    g.lineTo(cx + 32, cy + 12 + Math.sin(t * 7) * 4);
+    g.lineTo(cx + 42, cy + 40);
+    g.lineTo(cx + 50, cy + 28);
+    g.lineTo(cx + 66, cy + 28);
+    g.stroke();
+
+    // Red-cross clinic banner decal on left wall
+    g.fillStyle = '#FFFFFF';
+    g.strokeStyle = INK;
+    g.lineWidth = 3.5;
+    g.beginPath();
+    g.arc(54, 88, 22, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#FF3B30';
+    g.fillRect(48, 76, 12, 24);
+    g.fillRect(42, 82, 24, 12);
+
+    // Clean steel & sky-blue exam table at bottom
+    const fy = h * 0.76;
+    g.fillStyle = '#8AD8F8';
+    g.fillRect(0, fy, w, h - fy);
+    g.fillStyle = '#E6F7FF';
+    g.fillRect(0, fy, w, 14);
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath(); g.moveTo(0, fy); g.lineTo(w, fy); g.stroke();
+  },
+
+  /**
    * Retro Chrome Sci-Fi Starship Space Viewport (Alpacas in Orbit & Alien Interview!)
    */
   drawSpaceBridge(g, w, h, t = 0) {
     const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#07091A');
-    bg.addColorStop(0.65, '#131842');
-    bg.addColorStop(1, '#1C1138');
+    bg.addColorStop(0, '#0D1333');
+    bg.addColorStop(0.65, '#1B2561');
+    bg.addColorStop(1, '#281A52');
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
@@ -1212,7 +1365,7 @@ export const SCENES = {
 
     // Retro chrome starship console deck at bottom
     const fy = h * 0.82;
-    g.fillStyle = '#2B2342';
+    g.fillStyle = '#342B52';
     g.fillRect(0, fy, w, h - fy);
     g.strokeStyle = PALETTE.cyan;
     g.lineWidth = 4;
@@ -1225,11 +1378,18 @@ export const SCENES = {
   /**
    * Sharp comic cel-shaded text (automatically omits heavy ink stroke on dark fills!)
    */
-  drawCelText(g, text, x, y, size = 26, fill = PALETTE.cream, align = 'center', rot = 0) {
+  drawCelText(g, text, x, y, size = 26, fill = PALETTE.cream, align = 'center', rot = 0, maxWidth = 0) {
     g.save();
     g.translate(x, y);
     if (rot) g.rotate(rot);
     g.font = `900 ${size}px 'Bungee', 'Space Grotesk', system-ui, sans-serif`;
+    if (maxWidth > 0) {
+      const mw = g.measureText(text).width;
+      if (mw > maxWidth) {
+        const s = maxWidth / mw;
+        g.scale(s, s);
+      }
+    }
     g.textAlign = align;
     g.textBaseline = 'middle';
     const isDark =
@@ -1250,15 +1410,24 @@ export const SCENES = {
   },
 
   /**
-   * Tilted Persona-5 / BONK BLITZ comic ribbon badge
+   * Tilted Persona-5 / BONK BLITZ comic ribbon badge (auto-fits narrow phone viewports!)
    */
   drawComicPill(g, text, x, y, fill = PALETTE.yellow, textColor = INK, size = 15, rot = -0.03) {
     g.save();
-    g.translate(x, y);
-    g.rotate(rot);
     g.font = `900 ${size}px 'Bungee', 'Space Grotesk', system-ui, sans-serif`;
     const tw = g.measureText(text).width + 26;
     const th = size + 16;
+    const tf = g.getTransform ? g.getTransform() : null;
+    const scaleX = tf ? Math.max(0.5, Math.hypot(tf.a, tf.b)) : 1;
+    const canvasW = (g.canvas?.width || 800) / scaleX;
+    const maxW = Math.max(120, canvasW - 18);
+    const fit = Math.min(1, maxW / Math.max(1, tw));
+    const halfFitW = (tw * fit) / 2;
+    const clampedX = canvasW > 0 ? Math.max(halfFitW + 8, Math.min(canvasW - halfFitW - 8, x)) : x;
+
+    g.translate(clampedX, y);
+    if (rot) g.rotate(rot);
+    if (fit < 1) g.scale(fit, fit);
     g.fillStyle = INK;
     g.beginPath();
     g.roundRect(-tw / 2 + 4, -th / 2 + 4, tw, th, 10);

@@ -18,9 +18,48 @@ export const SPEED_TIERS = Object.freeze([
   { level: 6, band: 'arcade', label: 'LVL 6 • OVERDRIVE!!', multiplier: 1.66, introMs: 1100, badge: 'LVL 6 • OVERDRIVE', note: 'Extra obstacles & decoys activate at faster tempo!' },
   { level: 7, band: 'arcade', label: 'LVL 7 • TURBO PANIC', multiplier: 1.80, introMs: 1050, badge: 'LVL 7 • TURBO', note: 'Tighter timing windows, multi-step patterns & speed pressure!' },
   { level: 8, band: 'arcade', label: 'LVL 8 • HYPER BLITZ', multiplier: 1.94, introMs: 1000, badge: 'LVL 8 • HYPER!', note: 'Relentless arcade speed — mechanical twists kick in!' },
-  { level: 9, band: 'kaizo', label: 'LVL 9 • KAIZO STUDIO', multiplier: 2.08, introMs: 950, badge: 'LVL 9 • KAIZO!', note: 'Feints, direction flips, decoys & razor-sharp sweet spots!' },
-  { level: 10, band: 'kaizo', label: 'LVL 10 • MAX BONK!!', multiplier: 2.22, introMs: 900, badge: 'LVL 10 • MAX BONK 💀', note: 'Peak Channel 88 Kaizo mastery — red/gold fever & full twists!' },
+  { level: 9, band: 'kaizo', label: 'LVL 9 • KAIZO STUDIO', multiplier: 2.10, introMs: 920, badge: 'LVL 9 • KAIZO!', note: 'Feints, direction flips, decoys & razor-sharp sweet spots!' },
+  { level: 10, band: 'kaizo', label: 'LVL 10 • MAX BONK!!', multiplier: 2.30, introMs: 820, badge: 'LVL 10 • MAX BONK 💀', note: 'Peak Channel 88 Kaizo mastery — red/gold fever & full twists!' },
 ]);
+
+export const WAIT_GATED_CONTROLS = new Set([
+  'memory',
+  'track',
+  'feint-pose',
+  'gong-wait',
+  'rhythm-knock',
+  'kickline-sync',
+  'chicken-choir',
+  'precision',
+  'hold-freeze',
+  'boomerang-catch',
+  'tilt-shake',
+  'dial-stop',
+  'pendulum',
+  'aim-charge',
+  'crane',
+  'rhythm-toss',
+  'drop',
+]);
+
+export function isWaitGatedControl(control) {
+  return WAIT_GATED_CONTROLS.has(control);
+}
+
+/**
+ * Computes synchronized simulation speed for Overtime Overclock (0..6) & Turbo Feed mutator.
+ * Wait-gated stages (memory, shuffle, rhythm, feint) scale gentler so demos stay crisp & fair!
+ */
+export function computeSimSpeed(overclock = 0, { control = '', mutatorId = null } = {}) {
+  const oc = Math.max(0, Math.min(6, Math.round(Number(overclock) || 0)));
+  const waitGated = isWaitGatedControl(control);
+  let speed = 1 + oc * (waitGated ? 0.04 : 0.08);
+  if (mutatorId === 'turbo') {
+    speed *= waitGated ? 1.10 : 1.22;
+  }
+  const cap = waitGated ? 1.28 : 1.56;
+  return Number(Math.min(cap, speed).toFixed(3));
+}
 
 export function clampLvl(lvl) {
   const n = Math.round(Number(lvl) || 1);
@@ -114,16 +153,23 @@ export function viewportScale(w, h) {
 }
 
 /**
- * Exact mirror of server duration math so practice mode, live matches, and tests agree.
+ * Exact mirror of server game-time duration math.
+ * Wait-gated controls (memory, shuffle, rhythm, feint) keep a fair minimum floor so they never cut off mid-demo!
+ * When Overclock or Turbo Feed is active, StageHost speeds up simDt & elapsed together via simSpeed!
  */
-export function computeDurationMs(baseDurationMs, lvl, isBoss = false) {
+export function computeDurationMs(baseDurationMs, lvl, isBoss = false, control = '') {
   const tier = getTier(lvl);
-  const minMs = isBoss ? 8800 : 2700;
+  const waitGated = isWaitGatedControl(control);
+  const minMs = isBoss
+    ? 8600
+    : waitGated
+      ? Math.max(2950, Math.min(4100, Math.round((baseDurationMs || 6000) * 0.54)))
+      : 2450;
   return Math.max(minMs, Math.round((baseDurationMs || 6000) / tier.multiplier));
 }
 
-export function computeDurationSec(baseDurationMs, lvl, isBoss = false) {
-  return computeDurationMs(baseDurationMs, lvl, isBoss) / 1000;
+export function computeDurationSec(baseDurationMs, lvl, isBoss = false, control = '') {
+  return computeDurationMs(baseDurationMs, lvl, isBoss, control) / 1000;
 }
 
 /**
@@ -142,6 +188,9 @@ export function createRng(seed = 1) {
 
 export const DifficultyScaler = Object.freeze({
   SPEED_TIERS,
+  WAIT_GATED_CONTROLS,
+  isWaitGatedControl,
+  computeSimSpeed,
   clampLvl,
   getTier,
   band,

@@ -54,6 +54,7 @@ export const bossOctoWash = {
     let smashes = 0;
     const smashGoal = pCfg.smashGoal;
     const bossSpring = ctx.spring(1, 320, 11);
+    const btnSpring = ctx.spring(1, 360, 10);
 
     function overallPct() {
       const p1 = ((suds.length - sudsLeft) / suds.length) * 33;
@@ -114,6 +115,7 @@ export const bossOctoWash = {
       if (phase !== 3 || done) return;
       smashes++;
       bossSpring.impulse(10);
+      btnSpring.impulse(14);
       ctx.sound.slap();
       ctx.juice.hitstop(0.045);
       ctx.juice.punch(0, 14, 0.09, 14);
@@ -158,6 +160,7 @@ export const bossOctoWash = {
       },
       update(dt) {
         bossSpring.step(dt);
+        btnSpring.step(dt);
       },
       render(g, w, h, t) {
         ctx.w = w;
@@ -181,7 +184,7 @@ export const bossOctoWash = {
         g.fill();
         ctx.scenes.drawCelText(g, `MEGA OCTO-WASH • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
 
-        // Colossal Kaiju Washing Machine Monster center stage!
+        // Colossal Chrome-Cream Kaiju Washing Machine center stage!
         const cx = w * 0.5;
         const cy = h * 0.52;
         const r = Math.min(w, h) * 0.2;
@@ -191,27 +194,149 @@ export const bossOctoWash = {
         g.save();
         g.translate(cx + vib, cy);
         g.scale(1 + (bs - 1) * 0.14, 1 - (bs - 1) * 0.12);
-        const bw = r * 2.5;
-        const bh = r * 2.5;
-        g.fillStyle = '#3B185F';
+        const bw = r * 2.55;
+        const bh = r * 2.7;
+
+        // Ground shadow
+        g.fillStyle = 'rgba(20, 12, 34, 0.35)';
+        g.beginPath();
+        g.roundRect(-bw / 2 + 8, -bh / 2 + 10, bw, bh, 22);
+        g.fill();
+
+        // Bright chrome-cream chassis #F7EBD2
+        g.fillStyle = '#F7EBD2';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 5.5;
         g.beginPath();
         g.roundRect(-bw / 2, -bh / 2, bw, bh, 22);
         g.fill();
         g.stroke();
-        // Glowing porthole with angry Kaiju Chef Tako!
-        g.fillStyle = '#FF2E88';
+
+        // Warm lower chrome shading lip
+        g.fillStyle = '#E5D3B3';
         g.beginPath();
-        g.arc(0, 10, r * 0.92, 0, Math.PI * 2);
+        g.roundRect(-bw / 2 + 4, bh / 2 - 22, bw - 8, 18, [0, 0, 18, 18]);
+        g.fill();
+
+        // Top chrome control console strip
+        const stripH = bh * 0.21;
+        g.fillStyle = '#DCE6F2';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(-bw / 2 + 4, -bh / 2 + 4, bw - 8, stripH, [18, 18, 4, 4]);
         g.fill();
         g.stroke();
-        ctx.drawPuppet(g, 'octopus', won ? 'shocked' : 'panic', 0, 10, r * 1.65, {
-          rot: won ? 0 : Math.sin(t * 9) * 0.25,
-        });
+
+        // Detergent tray on left of console
+        g.fillStyle = '#FFFFFF';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(-bw / 2 + 14, -bh / 2 + 12, bw * 0.28, stripH - 16, 6);
+        g.fill();
+        g.stroke();
+
+        // LED status pips
+        const ledCols = [ctx.palette.mint, ctx.palette.yellow, phase === 3 ? ctx.palette.magenta : ctx.palette.cyan];
+        for (let i = 0; i < 3; i++) {
+          g.fillStyle = ledCols[i];
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(-bw * 0.06 + i * 16, -bh / 2 + stripH * 0.52, 5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+
+        // Spinning chrome dials on right of console
+        const dialSpeed = won ? 0 : phase === 3 ? 11 : 4.5;
+        for (let d = 0; d < 2; d++) {
+          const dx = bw * (0.18 + d * 0.18);
+          const dy = -bh / 2 + stripH * 0.52;
+          const dr = Math.max(9, stripH * 0.34);
+          g.fillStyle = d === 0 ? ctx.palette.yellow : '#B9C8DA';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.arc(dx, dy, dr, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          const ang = t * dialSpeed * (d === 0 ? 1 : -1.3) + d;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(dx, dy);
+          g.lineTo(dx + Math.cos(ang) * (dr - 2), dy + Math.sin(ang) * (dr - 2));
+          g.stroke();
+        }
+
+        // Outer chrome porthole bezel
+        const portY = bh * 0.09;
+        const portR = r * 0.96;
+        g.fillStyle = '#C7D4E3';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(0, portY, portR + 10, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+
+        // Bright cyan swirling wash water inside clipped porthole
+        g.save();
+        g.beginPath();
+        g.arc(0, portY, portR, 0, Math.PI * 2);
+        g.clip();
+        const waterGrad = g.createRadialGradient(-portR * 0.25, portY - portR * 0.25, portR * 0.1, 0, portY, portR);
+        waterGrad.addColorStop(0, '#8CF7FF');
+        waterGrad.addColorStop(0.55, '#1DE9E9');
+        waterGrad.addColorStop(1, '#0096C7');
+        g.fillStyle = waterGrad;
+        g.fillRect(-portR, portY - portR, portR * 2, portR * 2);
+
+        // Animated swirling water arcs & bubbles
+        g.save();
+        g.translate(0, portY);
+        g.rotate(won ? 0 : t * (phase === 3 ? 8 : 4.5));
+        g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        g.lineCap = 'round';
+        for (let k = 0; k < 4; k++) {
+          const sa = (k * Math.PI) / 2;
+          g.lineWidth = 6;
+          g.beginPath();
+          g.arc(0, 0, portR * (0.48 + (k % 2) * 0.24), sa, sa + 1.05);
+          g.stroke();
+        }
         g.restore();
 
-        // Phase 2: 4 Giant Flailing Kaiju Tentacles!
+        // Angry Kaiju Chef Tako inside the swirling drum (with sticker outline!)
+        ctx.drawPuppet(g, 'octopus', won ? 'shocked' : 'panic', 0, portY + 4, r * 1.56, {
+          rot: won ? 0 : Math.sin(t * 9) * 0.25,
+          sticker: true,
+        });
+
+        // Glossy curved glass reflection glint over front of porthole!
+        g.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        g.lineWidth = 8;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.arc(0, portY, portR * 0.78, -Math.PI * 0.82, -Math.PI * 0.44);
+        g.stroke();
+        g.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        g.beginPath();
+        g.ellipse(-portR * 0.36, portY - portR * 0.42, portR * 0.16, portR * 0.08, -0.65, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+
+        // Crisp inner porthole ring border
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.arc(0, portY, portR, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+
+        // Phase 2: Dynamic Giant Flailing Kaiju Tentacles!
         if (phase === 2) {
           for (const ten of tentacles) {
             if (ten.freed) continue;
@@ -243,7 +368,7 @@ export const bossOctoWash = {
             ctx.scenes.drawCelText(g, 'TAP!', ten.tx, ten.ty, 13, ctx.palette.yellow);
             g.restore();
           }
-          ctx.scenes.drawCelText(g, 'TAP / SWIPE ALL 4 TENTACLES!', w * 0.5, h * 0.91, 17, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, `TAP / SWIPE ALL ${tentacles.length} TENTACLES! (${tentLeft} LEFT)`, w * 0.5, h * 0.91, 16, ctx.palette.yellow);
         }
 
         // Phase 1: Giant Soapy Foam Suds covering the screen!
@@ -269,26 +394,38 @@ export const bossOctoWash = {
           ctx.scenes.drawCelText(g, 'PHASE 1: SCRUB SOAP OFF LENS!', w * 0.5, h * 0.91, 17, ctx.palette.yellow);
         }
 
-        // Phase 3: Giant Mashable EMERGENCY STOP Button!
+        // Phase 3: Giant Mashable EMERGENCY STOP Button with juicy squash!
         if (phase === 3 && !done) {
           ctx.scenes.drawSpeedlines(g, w, h, 0.25, ctx.palette.yellow);
-          const btnW = Math.min(280, w - 40);
+          const btnW = Math.min(284, w - 40);
           const btnH = 74;
-          const bx = (w - btnW) / 2;
-          const by = h - btnH - 18;
+          const bS = btnSpring.v;
+          const squashX = 1 + (bS - 1) * 0.14;
+          const squashY = Math.max(0.72, 1 - (bS - 1) * 0.18);
+          const pressDrop = Math.max(0, (bS - 1) * 14);
+          const bcx = w * 0.5;
+          const bcy = h - btnH / 2 - 18 + pressDrop;
+
           g.save();
+          g.translate(bcx, bcy);
+          g.scale(squashX, squashY);
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
-          g.roundRect(bx + 5, by + 5, btnW, btnH, 18);
+          g.roundRect(-btnW / 2 + 5, -btnH / 2 + Math.max(2, 7 - pressDrop * 0.5), btnW, btnH, 18);
           g.fill();
           g.fillStyle = ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 5;
           g.beginPath();
-          g.roundRect(bx, by, btnW, btnH, 18);
+          g.roundRect(-btnW / 2, -btnH / 2, btnW, btnH, 18);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, `🛑 SMASH STOP! (${smashes}/${smashGoal})`, w * 0.5, by + btnH / 2 + 1, 20, ctx.palette.ink);
+          // Glossy arcade cap highlight
+          g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          g.beginPath();
+          g.roundRect(-btnW / 2 + 12, -btnH / 2 + 7, btnW - 24, 14, 7);
+          g.fill();
+          ctx.scenes.drawCelText(g, `🛑 SMASH STOP! (${smashes}/${smashGoal})`, 0, 3, 20, ctx.palette.ink);
           g.restore();
         }
       },

@@ -86,6 +86,10 @@ class PartyGameEngine {
     this.rm.clearTimers(room);
     const ps = room.partyState;
     if (!ps) return;
+    if (!room.players.length) {
+      this._finishMatch(room);
+      return;
+    }
 
     ps.gameIdx += 1;
     if (ps.gameIdx >= ps.playlist.length) {
@@ -122,6 +126,7 @@ class PartyGameEngine {
     const ctx = {
       players: room.players,
       meta,
+      botDifficulty: room.botDifficulty || 'normal',
       durationSec: meta.durationMs / 1000,
       emitEvent: (ev) => {
         ps.eventsQueue.push(ev);
@@ -130,9 +135,11 @@ class PartyGameEngine {
         const p = room.players.find((x) => x.id === playerId);
         if (!p) return;
         const d = Math.round(Number(delta) || 0);
+        const prevScore = p.score;
         p.score = Math.max(0, p.score + d);
+        const actualDelta = p.score - prevScore;
         const rec = ps.deltas.get(playerId) || { total: 0, tags: [] };
-        rec.total += d;
+        rec.total += actualDelta;
         if (label && rec.tags.length < 4) rec.tags.push(label);
         ps.deltas.set(playerId, rec);
       },
@@ -147,7 +154,14 @@ class PartyGameEngine {
       },
     };
 
-    const instance = factory(ctx);
+    let instance;
+    try {
+      instance = factory(ctx);
+    } catch (err) {
+      console.error(`[PartyEngine] factory error in ${meta.id}:`, err);
+      this.nextGame(room);
+      return;
+    }
     ps.active = {
       meta,
       instance,
@@ -194,11 +208,14 @@ class PartyGameEngine {
       durationMs: ps.active.meta.durationMs,
     });
 
-    // 20Hz authoritative simulation tick
+    // 30Hz authoritative simulation tick (paired with 60/120Hz client snapshot interpolation!)
+    let lastTickMs = Date.now();
     const iv = setInterval(() => {
       if (!room.partyState || room.partyState.subPhase !== 'play' || !room.partyState.active) return;
       const act = room.partyState.active;
-      const dt = 0.05;
+      const nowMs = Date.now();
+      const dt = Math.min(0.05, Math.max(0.015, (nowMs - lastTickMs) / 1000));
+      lastTickMs = nowMs;
       act.elapsed += dt;
       try {
         act.instance.tick(dt, act.elapsed);
@@ -212,7 +229,7 @@ class PartyGameEngine {
       if (act.elapsed >= act.durationSec) {
         this._enterOutro(room, 'TIME!!');
       }
-    }, 50);
+    }, 33);
     room.intervals.push(iv);
   }
 
@@ -223,6 +240,21 @@ class PartyGameEngine {
       ps.active.instance.onAction(playerId, action);
     } catch (err) {
       console.error(`[PartyEngine] action error in ${ps.active.meta.id}:`, err);
+    }
+  }
+
+  handlePlayerLeave(room, playerId) {
+    const ps = room.partyState;
+    if (!ps) return;
+    if (ps.active && ps.active.instance && typeof ps.active.instance.onPlayerLeave === 'function') {
+      try {
+        ps.active.instance.onPlayerLeave(playerId);
+      } catch (err) {
+        console.error(`[PartyEngine] onPlayerLeave error in ${ps.active.meta.id}:`, err);
+      }
+    }
+    if (!room.players.length && room.phase !== 'lobby' && room.phase !== 'gameover') {
+      this._finishMatch(room);
     }
   }
 
@@ -267,7 +299,7 @@ class PartyGameEngine {
     if (!ps) return;
     this.rm.clearTimers(room);
 
-    if (ps.isSingleArcade) {
+    if (ps.isSingleArcade || !room.players.length) {
       this._finishMatch(room);
       return;
     }
@@ -322,25 +354,35 @@ class PartyGameEngine {
   _runBonusStars(room) {
     const ps = room.partyState;
     this.rm.clearTimers(room);
-    room.phase = 'party_bonus_stars';
-    ps.subPhase = 'bonus_stars';
+    if (!room.players.length) {
+      this._finishMatch(room);
+      return;
+    }
 
     const stars = [];
     const koStar = [...room.players].sort((a, b) => b.partyStats.kos - a.partyStats.kos)[0];
-    if (koStar) {
+    if (koStar && koStar.partyStats.kos > 0) {
       koStar.score += 300;
       stars.push({ icon: '🥊', title: 'KO BONK STAR', winnerId: koStar.id, winner: koStar.name, castId: koStar.castId, bonus: 300, note: `${koStar.partyStats.kos} studio knockouts!` });
     }
     const survStar = [...room.players].sort((a, b) => b.partyStats.survivals - a.partyStats.survivals || b.wins - a.wins)[0];
-    if (survStar) {
+    if (survStar && (survStar.partyStats.survivals > 0 || survStar.wins > 0)) {
       survStar.score += 300;
       stars.push({ icon: '🛡️', title: 'CLUTCH SURVIVOR STAR', winnerId: survStar.id, winner: survStar.name, castId: survStar.castId, bonus: 300, note: `${survStar.wins} mini-game victories!` });
     }
     const fastStar = [...room.players].sort((a, b) => b.partyStats.fastHits - a.partyStats.fastHits)[0];
-    if (fastStar) {
+    if (fastStar && fastStar.partyStats.fastHits > 0) {
       fastStar.score += 300;
       stars.push({ icon: '⚡', title: 'FASTEST THUMBS STAR', winnerId: fastStar.id, winner: fastStar.name, castId: fastStar.castId, bonus: 300, note: 'Unstoppable arcade reflexes!' });
     }
+
+    if (!stars.length) {
+      this._finishMatch(room);
+      return;
+    }
+
+    room.phase = 'party_bonus_stars';
+    ps.subPhase = 'bonus_stars';
 
     this.rm.broadcast(room, {
       type: 'party_bonus_stars',
@@ -459,12 +501,13 @@ class PartyGameEngine {
     const events = ps.eventsQueue.splice(0, ps.eventsQueue.length);
     const remainingSec = +Math.max(0, ps.active.durationSec - ps.active.elapsed).toFixed(1);
     const scores = Object.fromEntries(room.players.map((p) => [p.id, p.score]));
+    const serverTs = Date.now();
 
     for (const p of room.players) {
       if (p.ws && p.ws.readyState === 1) {
         const snap = ps.active.instance.getSnapshot(p.id);
         try {
-          p.ws.send(JSON.stringify({ type: 'party_tick', snap, events, remainingSec, scores }));
+          p.ws.send(JSON.stringify({ type: 'party_tick', snap, events, remainingSec, scores, serverTs }));
         } catch { /* ignore */ }
       }
     }
@@ -472,7 +515,7 @@ class PartyGameEngine {
     for (const tv of room.tvClients) {
       if (tv.ws && tv.ws.readyState === 1) {
         try {
-          tv.ws.send(JSON.stringify({ type: 'party_tick', snap: tvSnap, events, remainingSec, scores }));
+          tv.ws.send(JSON.stringify({ type: 'party_tick', snap: tvSnap, events, remainingSec, scores, serverTs }));
         } catch { /* ignore */ }
       }
     }

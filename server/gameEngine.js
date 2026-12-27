@@ -15,10 +15,13 @@ class GameEngine {
     room.roundIndex = 0;
     const rampCfg = CONFIG.RAMPS[room.ramp] || CONFIG.RAMPS.classic;
     room.speedTier = rampCfg.startLevel;
+    room.overclock = 0;
+    room.recentMutators = [];
     room.recentGameIds = [];
     room.teamLives = CONFIG.ENDLESS_LIVES;
     room.teamScore = 0;
     room.leaderId = null;
+    room.startedWithMultiple = room.players.length > 1;
     room.roundLimit =
       room.mode === 'coop'
         ? CONFIG.COOP_ROUNDS
@@ -50,36 +53,110 @@ class GameEngine {
     this.nextRound(room);
   }
 
+  _pickMutator(room, isScheduledBoss) {
+    const isUnlimited = room.mode === 'endless' || room.mode === 'knockout';
+    const isFinalStretch = !isUnlimited && (room.ramp === 'chaos' || room.ramp === 'kaizo') && room.roundIndex === room.roundLimit - 1;
+    let shouldTrigger = false;
+    if (isUnlimited && room.overclock >= 2) shouldTrigger = true;
+    else if (isUnlimited && room.overclock === 1 && room.roundIndex % 2 === 1) shouldTrigger = true;
+    else if (isUnlimited && room.speedTier >= 8 && room.overclock === 0 && room.roundIndex % 3 === 0) shouldTrigger = true;
+    else if (isFinalStretch) shouldTrigger = true;
+
+    if (!shouldTrigger) return null;
+
+    const all = Object.values(CONFIG.BROADCAST_MUTATORS || {});
+    const eligible = all.filter((m) => {
+      if (m.id === 'boss_rush' && (isScheduledBoss || !isUnlimited)) return false;
+      if (m.id === 'sudden_death' && (!isUnlimited || room.overclock < 1)) return false;
+      return true;
+    });
+    if (!eligible.length) return null;
+
+    const recent = room.recentMutators || [];
+    const fresh = eligible.filter((m) => !recent.includes(m.id));
+    const pool = fresh.length ? fresh : eligible;
+    // Slight preference for Boss Rush heart recovery when team is low on hearts in Endless!
+    if (room.mode === 'endless' && room.teamLives <= 2 && pool.some((m) => m.id === 'boss_rush') && Math.random() < 0.35) {
+      const br = pool.find((m) => m.id === 'boss_rush');
+      room.recentMutators = [...recent.slice(-2), br.id];
+      return br;
+    }
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    room.recentMutators = [...recent.slice(-2), picked.id];
+    return picked;
+  }
+
   nextRound(room) {
     this.rm.clearTimers(room);
     room.roundIndex += 1;
 
-    // True 10-Level Escalation using chosen Ramp Preset!
+    // True 10-Level Escalation + Endless/Knockout Overtime OVERCLOCK (+1..+6)!
     const rampCfg = CONFIG.RAMPS[room.ramp] || CONFIG.RAMPS.classic;
     const prevTier = room.speedTier;
+    const prevOverclock = room.overclock || 0;
     const isUnlimited = room.mode === 'endless' || room.mode === 'knockout';
     const capLevel = isUnlimited ? (rampCfg.endlessMaxLevel || CONFIG.SPEED_TIERS.length) : rampCfg.maxLevel;
     const computed = rampCfg.startLevel + Math.floor((room.roundIndex - 1) / rampCfg.roundsPerLevel);
     const newTier = Math.min(capLevel, CONFIG.SPEED_TIERS.length, computed);
     room.speedTier = newTier;
-    const speedChanged = room.roundIndex > 1 && newTier > prevTier;
+
+    const ocStartRound = Math.ceil(1 + Math.max(0, 10 - rampCfg.startLevel) * rampCfg.roundsPerLevel) + 2;
+    const newOverclock = isUnlimited && capLevel >= 10 && room.roundIndex >= ocStartRound
+      ? Math.min(6, 1 + Math.floor((room.roundIndex - ocStartRound) / 3))
+      : 0;
+    room.overclock = newOverclock;
+
+    const speedChanged = room.roundIndex > 1 && (newTier > prevTier || newOverclock > prevOverclock);
 
     // Boss Showdown every 4th round (or final round of VS / Co-op / Sabotage!)
     const isFinalRound =
       room.mode !== 'endless' && room.mode !== 'knockout' && room.roundIndex >= room.roundLimit;
-    const isBoss = isFinalRound || (room.roundIndex > 1 && room.roundIndex % 4 === 0);
+    const isScheduledBoss = isFinalRound || (room.roundIndex > 1 && room.roundIndex % 4 === 0);
+
+    const mutator = this._pickMutator(room, isScheduledBoss);
+    const isBoss = isScheduledBoss || Boolean(mutator && mutator.forceBoss);
 
     const game = pickGame({ recentIds: room.recentGameIds, isBoss });
     room.recentGameIds = [...room.recentGameIds.slice(-14), game.id];
 
-    const tierInfo = CONFIG.SPEED_TIERS[room.speedTier - 1];
-    const durationMs = Math.max(
-      isBoss ? 8800 : 2700,
-      Math.round(game.baseDurationMs / tierInfo.multiplier)
-    );
+    const baseTier = CONFIG.SPEED_TIERS[room.speedTier - 1];
+    const isWaitGated = Array.isArray(CONFIG.WAIT_GATED_CONTROLS) && CONFIG.WAIT_GATED_CONTROLS.includes(game.control);
+
+    // Wait-gated stages (memory, shuffle, rhythm, feint) keep fair internal game-seconds;
+    // Overclock & Turbo Feed speed up BOTH game simulation & timer proportionally!
+    const minGameMs = isBoss
+      ? 8600
+      : isWaitGated
+        ? Math.max(2950, Math.min(4100, Math.round((game.baseDurationMs || 6000) * 0.54)))
+        : 2450;
+    const gameDurationMs = Math.max(minGameMs, Math.round(game.baseDurationMs / baseTier.multiplier));
+
+    let simSpeed = 1 + newOverclock * (isWaitGated ? 0.04 : 0.08);
+    if (mutator && mutator.id === 'turbo') {
+      simSpeed *= isWaitGated ? (mutator.waitGatedMult || 1.10) : (mutator.simSpeedMult || 1.22);
+    }
+    simSpeed = Number(Math.min(isWaitGated ? 1.28 : 1.56, simSpeed).toFixed(3));
+
+    const durationMs = Math.round(gameDurationMs / simSpeed);
     const difficulty = room.speedTier;
-    // Snappy Micro-Blitz live-scene pre-roll (~1.55s at LVL 1 down to ~0.90s at LVL 10)
-    const introMs = isBoss ? Math.max(1250, 1800 - (difficulty - 1) * 55) : (tierInfo.introMs || 1450);
+
+    const tierInfo = newOverclock > 0
+      ? {
+          ...baseTier,
+          overclock: newOverclock,
+          label: `OVERCLOCK +${newOverclock} ⚡`,
+          badge: `OC +${newOverclock} 💀`,
+          multiplier: Number((baseTier.multiplier * simSpeed).toFixed(2)),
+        }
+      : { ...baseTier, overclock: 0 };
+
+    // Snappy live-scene pre-roll (~1.55s at LVL 1 -> 0.82s at LVL 10 -> ~0.58s in Overclock)
+    const rawIntroMs = isBoss
+      ? Math.max(1150, 1780 - (difficulty - 1) * 55 - newOverclock * 35)
+      : Math.max(580, (baseTier.introMs || 1450) - newOverclock * 42);
+    const introMs = mutator && mutator.introScale
+      ? Math.max(540, Math.round(rawIntroMs * mutator.introScale))
+      : rawIntroMs;
     const outroMs = CONFIG.MICRO_OUTRO_MS || 1050;
 
     for (const p of room.players) {
@@ -92,6 +169,10 @@ class GameEngine {
       roundIndex: room.roundIndex,
       game,
       durationMs,
+      gameDurationMs,
+      simSpeed,
+      overclock: newOverclock,
+      mutator,
       introMs,
       outroMs,
       difficulty,
@@ -113,10 +194,14 @@ class GameEngine {
       roundLimit: room.roundLimit,
       speedTier: tierInfo,
       speedChanged,
+      overclock: newOverclock,
+      simSpeed,
+      mutator,
       isBoss,
       game,
       introMs,
       durationMs,
+      gameDurationMs,
       outroMs,
       difficulty,
       seed: room.currentRound.seed,
@@ -135,7 +220,13 @@ class GameEngine {
 
     room.cancelBots = scheduleBotActions(
       room,
-      { durationMs: round.durationMs, difficulty: round.difficulty, isBoss: round.isBoss },
+      {
+        durationMs: round.durationMs,
+        difficulty: round.difficulty,
+        overclock: round.overclock || 0,
+        mutator: round.mutator || null,
+        isBoss: round.isBoss,
+      },
       (botId, progress) => this.handleProgress(room, botId, progress),
       (botId, passed, bonus) => this.handleResult(room, botId, passed, bonus)
     );
@@ -161,10 +252,16 @@ class GameEngine {
 
   handleResult(room, playerId, passed, bonus = 0) {
     if (!room.currentRound) return;
-    // Allow tiny client-server skew at exact end of intro
+    // Allow tiny client-server skew at exact end of intro AND short grace window
+    // during early outro so survival/threshold microgames that win in onTimeout() stay in sync!
     if (room.phase === 'intro') {
       const elapsedIntro = Date.now() - room.currentRound.introStartedAt;
       if (elapsedIntro < room.currentRound.introMs - 250) return;
+    } else if (room.phase === 'outro') {
+      const elapsedOutro = room.currentRound.outroStartedAt
+        ? Date.now() - room.currentRound.outroStartedAt
+        : Infinity;
+      if (elapsedOutro > 450) return;
     } else if (room.phase !== 'playing') {
       return;
     }
@@ -199,9 +296,11 @@ class GameEngine {
       bombHolderId: room.bombHolderId,
     });
 
-    const active = room.players.filter((pl) => !pl.eliminated);
-    if (active.length > 0 && active.every((pl) => round.submissions.has(pl.id))) {
-      this._enterOutro(room);
+    if (room.phase === 'playing') {
+      const active = room.players.filter((pl) => !pl.eliminated);
+      if (active.length > 0 && active.every((pl) => round.submissions.has(pl.id))) {
+        this._enterOutro(room);
+      }
     }
   }
 
@@ -210,6 +309,7 @@ class GameEngine {
     this.rm.clearTimers(room);
     room.phase = 'outro';
     const round = room.currentRound;
+    round.outroStartedAt = Date.now();
 
     this.rm.broadcast(room, {
       type: 'round_outro',
@@ -231,6 +331,10 @@ class GameEngine {
     let passCount = 0;
     const eliminatedNames = [];
 
+    const isSuddenDeath = round.mutator?.id === 'sudden_death';
+    const isBossRush = round.mutator?.id === 'boss_rush';
+    const lifeDamage = isSuddenDeath ? 2 : 1;
+
     for (const p of active) {
       const sub = round.submissions.get(p.id) || { passed: false, bonus: 0, elapsedMs: round.durationMs };
       if (sub.passed) {
@@ -242,14 +346,16 @@ class GameEngine {
         if (round.isBoss) p.bossWins += 1;
         const basePts = round.isBoss ? 300 : 120 + (round.difficulty - 1) * 25;
         const streakPts = Math.min(180, (p.streak - 1) * 35);
-        p.score += basePts + streakPts + sub.bonus;
+        const ocPts = (round.overclock || 0) * 40;
+        const mutPts = isSuddenDeath ? (round.mutator.clearBonus || 250) : isBossRush ? 150 : 0;
+        p.score += basePts + streakPts + ocPts + mutPts + sub.bonus;
         p.roundStatus = 'passed';
       } else {
         p.fails += 1;
         p.streak = 0;
         p.roundStatus = 'failed';
         if (room.mode === 'knockout') {
-          p.lives = Math.max(0, p.lives - 1);
+          p.lives = Math.max(0, p.lives - lifeDamage);
           if (p.lives <= 0) {
             p.eliminated = true;
             p.roundStatus = 'eliminated';
@@ -264,6 +370,9 @@ class GameEngine {
     const coopWin = active.length > 0 && passCount >= Math.ceil(active.length * 0.5);
     const callouts = [];
 
+    if (isSuddenDeath && passCount > 0) {
+      callouts.push({ text: '💀 SUDDEN DEATH SURVIVORS!! +250 CLUTCH!', tone: 'gold' });
+    }
     if (allPassed && active.length >= 2) {
       for (const p of active) p.score += 100;
       callouts.push({ text: 'FULL STUDIO SWEEP!! +100', tone: 'gold' });
@@ -295,8 +404,14 @@ class GameEngine {
       }
     } else if (room.mode === 'endless') {
       if (!coopWin) {
-        room.teamLives = Math.max(0, room.teamLives - 1);
-        callouts.push({ text: `LIFE LOST! ❤️ ${room.teamLives} LEFT`, tone: 'danger' });
+        room.teamLives = Math.max(0, room.teamLives - lifeDamage);
+        callouts.push({
+          text: isSuddenDeath ? `💀 DOUBLE STAKES DROP! ❤️ ${room.teamLives} LEFT` : `LIFE LOST! ❤️ ${room.teamLives} LEFT`,
+          tone: 'danger',
+        });
+      } else if (isBossRush && room.teamLives < CONFIG.ENDLESS_LIVES) {
+        room.teamLives = Math.min(CONFIG.ENDLESS_LIVES, room.teamLives + 1);
+        callouts.push({ text: `👑 BOSS RUSH CLEARED!! +1 ❤️ RESTORED (${room.teamLives}❤️)`, tone: 'mint' });
       }
     }
 
@@ -333,12 +448,16 @@ class GameEngine {
       });
     });
 
+    const noPlayersLeft = room.players.length === 0;
     const survivors = room.players.filter((p) => !p.eliminated);
     const knockoutOver =
       room.mode === 'knockout' &&
-      ((room.players.length > 1 && survivors.length <= 1) || (room.players.length === 1 && survivors.length === 0));
+      (noPlayersLeft ||
+        survivors.length === 0 ||
+        ((room.startedWithMultiple || room.players.length > 1) && survivors.length <= 1));
 
     const isGameOver =
+      noPlayersLeft ||
       knockoutOver ||
       ((room.mode === 'coop' || room.mode === 'endless') && room.teamLives <= 0) ||
       (room.mode !== 'endless' && room.mode !== 'knockout' && room.roundIndex >= room.roundLimit);

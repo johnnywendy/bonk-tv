@@ -1,124 +1,262 @@
 'use strict';
 
 /**
- * SUPER BONK PARTY!! — Games 1–9 (Arena, Survival & Nerve Showdowns)
- * All spatial arenas use normalized [0..1] x [0..1] coordinates for crisp scaling across TV & phones.
+ * BONK TV!! v4.2 — SUPER BONK PARTY!! Phone-Native Reimagined Games (Part 1: 9 Arena & Survival Bangers)
+ * Every game uses true square/portrait phone-native coordinates (0..1) and tactile one-thumb gestures:
+ *   1. bumper-studio        — BUMPER SLINGSHOT!! (Pull-back & release slingshot bumper balls, 3 escalating arenas!)
+ *   2. shell-shocked-studio — BANK-SHOT TANKS!! (Pull-back ricochet laser aim + tap floor to hop-dodge!)
+ *   3. hex-drop-panic       — HEX-HOP PANIC!! (Tap any hex to boing-leap & stomp-bounce rivals off!)
+ *   4. safe-zone-stampede   — BOOK-SQUIRM LIVE!! (Tap cutouts to spring-dive + swipe to shove rivals!)
+ *   5. mikan-says           — MIKAN SAYS: POSE!! (Giant 4-pose cards + swipe + sneaky slow-lift fake-outs!)
+ *   6. pushy-pigeons        — PIGEON DODGEBALL!! (Vertical rooftop thumb-slide + flick-up style hurdles!)
+ *   7. hot-rope-laser       — HOT LASER JUMP!! (Tap anywhere to jump sweeping neon laser + reverse feints!)
+ *   8. look-away-camera     — DON'T LOOK LIVE!! (Swipe any direction anywhere before 3-2-1 SNAP!!)
+ *   9. sneak-n-snore-olga   — COOKIE VAULT!! (Hold anywhere to tiptoe UP toward Olga, lift thumb to snap in TV box!)
  */
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+const { createBotBrain } = require('../partyBotAI');
 
-function awardPlacementPoints(ctx, rankedIds, bonusByPlayer = {}) {
-  const table = [400, 300, 220, 160, 120, 90, 60, 40];
-  rankedIds.forEach((pid, idx) => {
-    const pts = table[idx] || 40;
-    ctx.addPoints(pid, pts, idx === 0 ? `+${pts} WIN` : `+${pts} #${idx + 1}`);
-    if (idx === 0) ctx.recordStat(pid, 'survivals', 1);
-  });
-  for (const [pid, extra] of Object.entries(bonusByPlayer)) {
-    if (extra > 0) ctx.addPoints(pid, extra, `+${extra} BONUS`);
-  }
-  return rankedIds.slice(0, 1);
-}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
 
-// 1. BUMPER STUDIO!! (Bumper Balls on shrinking neon turntable)
+const BALL_COLORS = ['#FF5A26', '#1DE9E9', '#FF2E88', '#2EE89E'];
+
+// =============================================================================
+// 1. BUMPER SLINGSHOT!! (Bumper Balls — Pull-Back Slingshot, Best-of-3 Escalating Arenas!)
+// =============================================================================
 function createBumperStudio(ctx) {
-  const n = ctx.players.length;
-  const players = ctx.players.map((p, i) => {
-    const a = (i / Math.max(1, n)) * Math.PI * 2;
-    return {
-      id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-      x: 0.5 + Math.cos(a) * 0.24, y: 0.5 + Math.sin(a) * 0.24,
-      vx: 0, vy: 0, dx: 0, dy: 0, alive: true, elimOrder: 0,
-      dashCd: 0, dashFlash: 0, kos: 0, lastHitBy: null,
-    };
-  });
-  let elimCounter = 0;
-  let radius = 0.43;
-  let spinAngle = 0;
-  const puddles = [
-    { x: 0.38, y: 0.44, r: 0.055 },
-    { x: 0.62, y: 0.56, r: 0.055 },
+  const ROUND_THEMES = [
+    { name: 'SUNNY BOARDWALK', friction: 0.945, spin: 0.34, startR: 0.42, minR: 0.25, centerBumper: false, rimColor: '#FF9F1C', bgTint: '#F4C983' },
+    { name: 'GLACIER RINK', friction: 0.972, spin: -0.48, startR: 0.41, minR: 0.23, centerBumper: true,  rimColor: '#00B4D8', bgTint: '#CCF2FF' },
+    { name: 'VOLCANO STAR RING', friction: 0.955, spin: 0.68, startR: 0.37, minR: 0.20, centerBumper: true,  rimColor: '#FF2E88', bgTint: '#FFD166' },
   ];
-  const camHazard = { a: 0, r: 0.28, x: 0.78, y: 0.5 };
 
-  function doDash(pl) {
-    if (!pl.alive || pl.dashCd > 0) return;
-    let len = Math.hypot(pl.dx, pl.dy);
-    let nx = len > 0.1 ? pl.dx / len : Math.cos(Math.atan2(0.5 - pl.y, 0.5 - pl.x));
-    let ny = len > 0.1 ? pl.dy / len : Math.sin(Math.atan2(0.5 - pl.y, 0.5 - pl.x));
-    pl.vx += nx * 0.62;
-    pl.vy += ny * 0.62;
-    pl.dashCd = 1.6;
-    pl.dashFlash = 0.35;
-    ctx.emitEvent({ kind: 'dash', playerId: pl.id, x: pl.x, y: pl.y });
+  let roundNum = 1;
+  const totalRounds = 3;
+  let subPhase = 'play'; // play | round_over
+  let subTimer = 0;
+  let roundWinnerName = '';
+  let radius = ROUND_THEMES[0].startR;
+  let spinAngle = 0;
+  let centerBumperPulse = 0;
+  const impacts = [];
+
+  const players = ctx.players.map((p, idx) => ({
+    id: p.id,
+    name: p.name,
+    castId: p.castId,
+    isBot: p.isBot,
+    ballColor: BALL_COLORS[idx % BALL_COLORS.length],
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    x: 0.5,
+    y: 0.5,
+    vx: 0,
+    vy: 0,
+    dx: 0,
+    dy: 0,
+    alive: true,
+    fallT: 0,
+    fallSpin: 0,
+    launchCd: 0,
+    dashFlash: 0,
+    squash: 0,
+    stun: 0,
+    lastHitBy: null,
+    lastHitAt: 0,
+    kos: 0,
+    roundWins: 0,
+    score: 0,
+  }));
+
+  function setupRound(num) {
+    roundNum = num;
+    const theme = ROUND_THEMES[(roundNum - 1) % ROUND_THEMES.length];
+    subPhase = 'play';
+    subTimer = 0;
+    roundWinnerName = '';
+    radius = theme.startR;
+    impacts.length = 0;
+    const spawnR = Math.min(0.22, radius * 0.54);
+    players.forEach((p, idx) => {
+      const ang = (idx / Math.max(1, players.length)) * Math.PI * 2 + 0.4;
+      p.x = 0.5 + Math.cos(ang) * spawnR;
+      p.y = 0.5 + Math.sin(ang) * spawnR;
+      p.vx = 0;
+      p.vy = 0;
+      p.dx = 0;
+      p.dy = 0;
+      p.alive = true;
+      p.fallT = 0;
+      p.fallSpin = 0;
+      p.launchCd = 0.25;
+      p.dashFlash = 0;
+      p.squash = 0.35;
+      p.stun = 0;
+      p.lastHitBy = null;
+      p.lastHitAt = 0;
+    });
+    ctx.emitEvent({ kind: 'pop', word: `ROUND ${roundNum}: ${theme.name}!!` });
+  }
+
+  setupRound(1);
+
+  function fireSlingshot(p, dx, dy, power = 0.85) {
+    if (!p || !p.alive || subPhase !== 'play' || p.launchCd > 0 || p.stun > 0) return;
+    const len = Math.hypot(dx, dy);
+    if (len < 0.05) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const pwr = clamp(power, 0.3, 1.0);
+    const impulse = 0.56 + pwr * 0.72;
+    p.vx = p.vx * 0.35 + ux * impulse;
+    p.vy = p.vy * 0.35 + uy * impulse;
+    p.launchCd = 0.32 + pwr * 0.22;
+    p.dashFlash = 0.26;
+    p.squash = 0.55;
+    impacts.push({ id: `imp_${Math.random().toString(36).slice(2, 7)}`, x: p.x, y: p.y, t: 0.32, color: p.ballColor });
+    ctx.emitEvent({ kind: 'dash', x: p.x, y: p.y, word: pwr > 0.82 ? 'MEGA LAUNCH!!' : '' });
+  }
+
+  function finishRound() {
+    const alive = players.filter((p) => p.alive);
+    subPhase = 'round_over';
+    subTimer = 1.75;
+    if (alive.length === 1) {
+      const w = alive[0];
+      w.roundWins += 1;
+      w.score += 180;
+      roundWinnerName = `${w.name} TAKES ROUND ${roundNum}!!`;
+      ctx.addPoints(w.id, 180, `Round ${roundNum} Win`);
+      ctx.recordStat(w.id, 'survivals', 1);
+      ctx.emitEvent({ kind: 'reveal', x: w.x, y: w.y, word: `👑 ${w.name.slice(0, 8)}!!` });
+    } else {
+      roundWinnerName = 'DOUBLE RING-OUT!!';
+      ctx.emitEvent({ kind: 'bonk', word: 'DRAW ROUND!!' });
+    }
   }
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive) return;
-      if (act.kind === 'move') {
-        pl.dx = clamp(Number(act.dx) || 0, -1, 1);
-        pl.dy = clamp(Number(act.dy) || 0, -1, 1);
-      } else if (act.kind === 'btn' || act.kind === 'tap') {
-        doDash(pl);
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || !p.alive || subPhase !== 'play') return;
+      if (a.kind === 'launch') {
+        const rawDx = Number(a.dx);
+        const rawDy = Number(a.dy);
+        const dx = Number.isFinite(rawDx) ? rawDx : 0;
+        const dy = Number.isFinite(rawDy) ? rawDy : 0;
+        const pwr = Number.isFinite(Number(a.power)) ? Number(a.power) : 0.85;
+        fireSlingshot(p, dx === 0 && dy === 0 ? 0 : dx, dx === 0 && dy === 0 ? -1 : dy, pwr);
+      } else if (a.kind === 'tap') {
+        // Quick tap launches a crisp short hop toward tapped point
+        const tx = clamp(Number.isFinite(Number(a.x)) ? Number(a.x) : 0.5, 0, 1);
+        const ty = clamp(Number.isFinite(Number(a.y)) ? Number(a.y) : 0.5, 0, 1);
+        fireSlingshot(p, tx - p.x, ty - p.y, 0.52);
+      } else if (a.kind === 'move') {
+        p.dx = clamp(Number.isFinite(Number(a.dx)) ? Number(a.dx) : 0, -1, 1);
+        p.dy = clamp(Number.isFinite(Number(a.dy)) ? Number(a.dy) : 0, -1, 1);
+      } else if (a.kind === 'btn' && a.id === 'dash') {
+        const len = Math.hypot(p.dx, p.dy);
+        fireSlingshot(p, len > 0.1 ? p.dx : 0.5 - p.x, len > 0.1 ? p.dy : 0.5 - p.y, 0.9);
       }
     },
+
     tick(dt, elapsed) {
-      radius = Math.max(0.19, 0.43 - elapsed * 0.0065);
-      spinAngle += dt * (0.45 + elapsed * 0.015);
-      camHazard.a -= dt * 1.4;
-      camHazard.r = Math.max(0.12, radius * 0.68);
-      camHazard.x = 0.5 + Math.cos(camHazard.a) * camHazard.r;
-      camHazard.y = 0.5 + Math.sin(camHazard.a) * camHazard.r;
+      const theme = ROUND_THEMES[(roundNum - 1) % ROUND_THEMES.length];
+      spinAngle += dt * theme.spin;
+      centerBumperPulse = Math.max(0, centerBumperPulse - dt * 3.2);
+      for (let i = impacts.length - 1; i >= 0; i--) {
+        impacts[i].t -= dt;
+        if (impacts[i].t <= 0) impacts.splice(i, 1);
+      }
 
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        pl.dashCd = Math.max(0, pl.dashCd - dt);
-        pl.dashFlash = Math.max(0, pl.dashFlash - dt);
+      if (subPhase === 'round_over') {
+        subTimer -= dt;
+        for (const p of players) {
+          if (!p.alive && p.fallT < 1.2) {
+            p.fallT += dt * 1.45;
+            p.fallSpin += dt * 10;
+          }
+        }
+        if (subTimer <= 0) {
+          if (roundNum < totalRounds) setupRound(roundNum + 1);
+          else ctx.finishNow('BUMPER CHAMPION CROWNED!!');
+        }
+        return;
+      }
 
-        if (pl.isBot) {
-          const dCenter = dist(pl.x, pl.y, 0.5, 0.5);
-          const others = players.filter((o) => o.alive && o.id !== pl.id);
-          if (dCenter > radius * 0.66) {
-            pl.dx = (0.5 - pl.x) * 3;
-            pl.dy = (0.5 - pl.y) * 3;
-          } else if (others.length > 0) {
-            const target = others.sort((a, b) => dist(b.x, b.y, 0.5, 0.5) - dist(a.x, a.y, 0.5, 0.5))[0];
-            pl.dx = target.x - pl.x;
-            pl.dy = target.y - pl.y;
-            if (dist(pl.x, pl.y, target.x, target.y) < 0.22 && pl.dashCd <= 0 && Math.random() < 0.14) {
-              doDash(pl);
+      radius = Math.max(theme.minR, radius - dt * 0.0085);
+
+      for (const p of players) {
+        if (!p.alive) {
+          if (p.fallT < 1.2) {
+            p.fallT += dt * 1.4;
+            p.fallSpin += dt * 10;
+            p.x += p.vx * dt * 0.45;
+            p.y += p.vy * dt * 0.45;
+          }
+          continue;
+        }
+        p.launchCd = Math.max(0, p.launchCd - dt);
+        p.dashFlash = Math.max(0, p.dashFlash - dt);
+        p.squash = Math.max(0, p.squash - dt * 2.8);
+        p.stun = Math.max(0, p.stun - dt);
+
+        if (p.isBot && p.brain && p.launchCd <= 0 && p.brain.shouldThink(dt, 1.35)) {
+          const fromCenter = dist(p.x, p.y, 0.5, 0.5);
+          if (fromCenter > radius * 0.68) {
+            // Rescue launch back toward center with human aim jitter
+            const a = Math.atan2(0.5 - p.y, 0.5 - p.x) + (Math.random() - 0.5) * p.brain.aimJitter;
+            fireSlingshot(p, Math.cos(a), Math.sin(a), 0.72 + Math.random() * 0.25);
+          } else {
+            const foes = players.filter((o) => o.alive && o.id !== p.id);
+            if (foes.length) {
+              const tgt = foes[Math.floor(Math.random() * foes.length)];
+              const a = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (Math.random() - 0.5) * p.brain.aimJitter * 1.3;
+              const pwr = p.brain.wantsBlunder() ? 0.98 : 0.55 + Math.random() * 0.42;
+              fireSlingshot(p, Math.cos(a), Math.sin(a), pwr);
             }
           }
-          const l = Math.hypot(pl.dx, pl.dy) || 1;
-          pl.dx /= l;
-          pl.dy /= l;
         }
 
-        const inPuddle = puddles.some((pd) => dist(pl.x, pl.y, pd.x, pd.y) < pd.r);
-        const accel = inPuddle ? 0.58 : 1.05;
-        const drag = inPuddle ? 0.96 : 0.89;
-        pl.vx = (pl.vx + pl.dx * accel * dt) * Math.pow(drag, dt * 20);
-        pl.vy = (pl.vy + pl.dy * accel * dt) * Math.pow(drag, dt * 20);
+        // Gentle desktop keyboard steering support alongside slingshot
+        if (!p.isBot && p.stun <= 0 && (p.dx !== 0 || p.dy !== 0)) {
+          p.vx += p.dx * 0.85 * dt;
+          p.vy += p.dy * 0.85 * dt;
+        }
 
-        // Gentle turntable rotational drift
-        const rx = pl.x - 0.5;
-        const ry = pl.y - 0.5;
-        pl.x += pl.vx * dt - ry * dt * 0.18;
-        pl.y += pl.vy * dt + rx * dt * 0.18;
+        // Subtle turntable centrifugal swirl
+        const rx = p.x - 0.5;
+        const ry = p.y - 0.5;
+        const spinPush = theme.spin * 0.14;
+        p.vx += -ry * spinPush * dt;
+        p.vy += rx * spinPush * dt;
 
-        // Rolling studio camera bump
-        if (dist(pl.x, pl.y, camHazard.x, camHazard.y) < 0.075) {
-          const ang = Math.atan2(pl.y - camHazard.y, pl.x - camHazard.x);
-          pl.vx += Math.cos(ang) * 0.45;
-          pl.vy += Math.sin(ang) * 0.45;
-          ctx.emitEvent({ kind: 'bonk', x: pl.x, y: pl.y, word: 'BONK!' });
+        const damp = Math.pow(theme.friction, dt * 60);
+        p.vx *= damp;
+        p.vy *= damp;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        // Pinball Center Star Bumper (Rounds 2 & 3!)
+        if (theme.centerBumper) {
+          const dC = dist(p.x, p.y, 0.5, 0.5);
+          if (dC < 0.095) {
+            const nx = (p.x - 0.5) / (dC || 0.01);
+            const ny = (p.y - 0.5) / (dC || 0.01);
+            p.x = 0.5 + nx * 0.102;
+            p.y = 0.5 + ny * 0.102;
+            p.vx = nx * 0.88;
+            p.vy = ny * 0.88;
+            p.squash = 0.7;
+            centerBumperPulse = 1;
+            impacts.push({ id: `cb_${Math.random().toString(36).slice(2, 7)}`, x: 0.5, y: 0.5, t: 0.32, color: '#FFE033' });
+            ctx.emitEvent({ kind: 'bonk', x: 0.5, y: 0.5, word: 'PINBALL BOING!!' });
+          }
         }
       }
 
-      // Player-player bumper collisions
+      // Elastic inflatable bumper-ball collisions!
+      const minSep = 0.11;
       for (let i = 0; i < players.length; i++) {
         const a = players[i];
         if (!a.alive) continue;
@@ -126,950 +264,1640 @@ function createBumperStudio(ctx) {
           const b = players[j];
           if (!b.alive) continue;
           const d = dist(a.x, a.y, b.x, b.y);
-          if (d < 0.088 && d > 0.0001) {
+          if (d < minSep && d > 0.0001) {
             const nx = (b.x - a.x) / d;
             const ny = (b.y - a.y) / d;
-            const overlap = 0.088 - d;
-            a.x -= nx * overlap * 0.5;
-            a.y -= ny * overlap * 0.5;
-            b.x += nx * overlap * 0.5;
-            b.y += ny * overlap * 0.5;
+            const overlap = (minSep - d) * 0.56;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
 
-            const aPow = a.dashFlash > 0 ? 0.58 : 0.28;
-            const bPow = b.dashFlash > 0 ? 0.58 : 0.28;
-            a.vx -= nx * bPow;
-            a.vy -= ny * bPow;
-            b.vx += nx * aPow;
-            b.vy += ny * aPow;
-            a.lastHitBy = b.id;
-            b.lastHitBy = a.id;
-            ctx.emitEvent({ kind: 'bonk', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, word: a.dashFlash > 0 || b.dashFlash > 0 ? 'MEGA BONK!!' : 'BUMP!' });
+            const spdA = Math.hypot(a.vx, a.vy);
+            const spdB = Math.hypot(b.vx, b.vy);
+            const boostA = a.dashFlash > 0 ? 1.55 : 1.0;
+            const boostB = b.dashFlash > 0 ? 1.55 : 1.0;
+            const knockOnB = Math.max(0.45, spdA * 1.18 * boostA);
+            const knockOnA = Math.max(0.45, spdB * 1.18 * boostB);
+
+            b.vx = b.vx * 0.25 + nx * knockOnB;
+            b.vy = b.vy * 0.25 + ny * knockOnB;
+            a.vx = a.vx * 0.25 - nx * knockOnA;
+            a.vy = a.vy * 0.25 - ny * knockOnA;
+
+            a.squash = 0.8;
+            b.squash = 0.8;
+            if (boostA > boostB) b.stun = 0.22;
+            else if (boostB > boostA) a.stun = 0.22;
+
+            a.lastHitBy = b.id; a.lastHitAt = elapsed;
+            b.lastHitBy = a.id; b.lastHitAt = elapsed;
+
+            const mx = (a.x + b.x) * 0.5;
+            const my = (a.y + b.y) * 0.5;
+            impacts.push({ id: `hit_${Math.random().toString(36).slice(2, 7)}`, x: mx, y: my, t: 0.34, color: '#FFE033' });
+            ctx.emitEvent({ kind: 'slap', x: mx, y: my, word: Math.max(knockOnA, knockOnB) > 0.85 ? 'MEGA BOING!!' : 'BOING!!' });
           }
         }
       }
 
-      // Edge fall check
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        if (dist(pl.x, pl.y, 0.5, 0.5) > radius + 0.025) {
-          pl.alive = false;
-          pl.elimOrder = ++elimCounter;
-          ctx.recordStat(pl.id, 'disasters', 1);
-          if (pl.lastHitBy) {
-            const killer = players.find((k) => k.id === pl.lastHitBy);
+      // Ring-out checks
+      let aliveCount = 0;
+      for (const p of players) {
+        if (!p.alive) continue;
+        if (dist(p.x, p.y, 0.5, 0.5) > radius + 0.025) {
+          p.alive = false;
+          p.fallT = 0.01;
+          ctx.recordStat(p.id, 'disasters', 1);
+          if (p.lastHitBy && elapsed - p.lastHitAt < 4.5) {
+            const killer = players.find((x) => x.id === p.lastHitBy);
             if (killer) {
-              killer.kos++;
-              ctx.addPoints(killer.id, 120, '+120 KO');
+              killer.kos += 1;
+              killer.score += 120;
+              ctx.addPoints(killer.id, 120, 'Ring-Out KO!');
               ctx.recordStat(killer.id, 'kos', 1);
             }
           }
-          ctx.emitEvent({ kind: 'ko', playerId: pl.id, x: pl.x, y: pl.y, word: 'RING OUT!!' });
+          ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} RING OUT!!` });
+        } else {
+          aliveCount += 1;
         }
       }
 
-      const alive = players.filter((p) => p.alive);
-      if (players.length > 1 && alive.length <= 1) {
-        ctx.finishNow(alive[0] ? `${alive[0].name} OWNS THE TURNTABLE!!` : 'DOUBLE RING OUT!!');
-      } else if (players.length === 1 && alive.length === 0) {
-        ctx.finishNow('OFF THE TURNTABLE!!');
+      if (aliveCount <= 1 && players.length > 1) {
+        finishRound();
       }
     },
+
     getSnapshot() {
+      const theme = ROUND_THEMES[(roundNum - 1) % ROUND_THEMES.length];
       return {
         kind: 'bumper-studio',
+        roundNum,
+        totalRounds,
+        subPhase,
+        roundWinnerName,
+        themeName: theme.name,
+        rimColor: theme.rimColor,
+        bgTint: theme.bgTint,
         radius,
         spinAngle,
-        puddles,
-        camHazard,
+        centerBumper: { active: theme.centerBumper, pulse: centerBumperPulse },
+        impacts: impacts.map((im) => ({ ...im })),
         players: players.map((p) => ({
-          id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), y: +p.y.toFixed(3),
-          alive: p.alive, dashFlash: p.dashFlash > 0, dashReady: p.dashCd <= 0, kos: p.kos,
+          id: p.id,
+          name: p.name,
+          castId: p.castId,
+          ballColor: p.ballColor,
+          x: p.x,
+          y: p.y,
+          vx: p.vx,
+          vy: p.vy,
+          alive: p.alive,
+          fallT: p.fallT,
+          fallSpin: p.fallSpin,
+          dashFlash: p.dashFlash > 0,
+          squash: p.squash,
+          stun: p.stun > 0,
+          edgeWarn: p.alive && dist(p.x, p.y, 0.5, 0.5) > radius * 0.78,
+          roundWins: p.roundWins,
+          kos: p.kos,
+          ready: p.launchCd <= 0,
+          launchCdFrac: clamp(p.launchCd / 0.54, 0, 1),
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => {
-        if (a.alive !== b.alive) return a.alive ? -1 : 1;
-        return b.elimOrder - a.elimOrder || b.kos - a.kos;
-      });
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} RULES BUMPER STUDIO!!` };
+      const sorted = [...players].sort((a, b) => b.roundWins - a.roundWins || b.score - a.score || b.kos - a.kos);
+      const top = sorted[0];
+      if (top) ctx.addPoints(top.id, 140, 'Bumper King');
+      return {
+        winners: top ? [top.id] : [],
+        headline: top ? `${top.name} RULED THE BUMPER RING!!` : 'BUMPER CHAOS!!',
+      };
     },
   };
 }
 
-// 2. RICOCHET STUDIO!! (Shell Shocked — foam-cannon tank battle with bouncing shells)
+// =============================================================================
+// 2. BANK-SHOT TANKS!! (Shell Shocked — Pull-Back Laser Aim + Tap Floor to Hop-Dodge!)
+// =============================================================================
 function createShellShocked(ctx) {
   const crates = [
-    { x: 0.28, y: 0.28, w: 0.12, h: 0.12 },
-    { x: 0.60, y: 0.28, w: 0.12, h: 0.12 },
-    { x: 0.28, y: 0.60, w: 0.12, h: 0.12 },
-    { x: 0.60, y: 0.60, w: 0.12, h: 0.12 },
+    { x: 0.25, y: 0.25, w: 0.14, h: 0.14 },
+    { x: 0.61, y: 0.25, w: 0.14, h: 0.14 },
+    { x: 0.25, y: 0.61, w: 0.14, h: 0.14 },
+    { x: 0.61, y: 0.61, w: 0.14, h: 0.14 },
+    { x: 0.44, y: 0.44, w: 0.12, h: 0.12 },
   ];
   const spawns = [
-    [0.14, 0.14], [0.86, 0.86], [0.86, 0.14], [0.14, 0.86],
-    [0.5, 0.12], [0.5, 0.88], [0.12, 0.5], [0.88, 0.5],
+    { x: 0.14, y: 0.14 }, { x: 0.86, y: 0.14 },
+    { x: 0.14, y: 0.86 }, { x: 0.86, y: 0.86 },
   ];
-  const players = ctx.players.map((p, i) => ({
-    id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    x: spawns[i % spawns.length][0], y: spawns[i % spawns.length][1],
-    ang: Math.atan2(0.5 - spawns[i % spawns.length][1], 0.5 - spawns[i % spawns.length][0]),
-    dx: 0, dy: 0, hp: 2, alive: true, fireCd: 0.5, elimOrder: 0, hits: 0,
-  }));
-  const shells = [];
-  let elimCounter = 0;
 
-  function fire(pl) {
-    if (!pl.alive || pl.fireCd > 0) return;
-    pl.fireCd = 0.85;
-    shells.push({
-      ownerId: pl.id,
-      x: pl.x + Math.cos(pl.ang) * 0.055,
-      y: pl.y + Math.sin(pl.ang) * 0.055,
-      vx: Math.cos(pl.ang) * 0.58,
-      vy: Math.sin(pl.ang) * 0.58,
-      bounces: 2,
-      life: 2.6,
-    });
-    ctx.emitEvent({ kind: 'cannon', playerId: pl.id, x: pl.x, y: pl.y });
+  const players = ctx.players.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    castId: p.castId,
+    isBot: p.isBot,
+    color: BALL_COLORS[i % BALL_COLORS.length],
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    x: spawns[i % spawns.length].x,
+    y: spawns[i % spawns.length].y,
+    tx: spawns[i % spawns.length].x,
+    ty: spawns[i % spawns.length].y,
+    hopT: 0,
+    hopZ: 0,
+    ang: Math.atan2(0.5 - spawns[i % spawns.length].y, 0.5 - spawns[i % spawns.length].x),
+    hp: 3,
+    alive: true,
+    fireCd: 0.5,
+    hitFlash: 0,
+    dx: 0,
+    dy: 0,
+    kills: 0,
+    score: 0,
+  }));
+
+  let nextShellId = 1;
+  const shells = [];
+
+  function hitsCrate(x, y, pad = 0.025) {
+    return crates.some((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
   }
 
-  function hitsCrate(x, y, pad = 0.03) {
-    return crates.find((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
+  function fireShell(p, dx, dy) {
+    if (!p || !p.alive || p.fireCd > 0) return;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len < 0.05) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    p.ang = Math.atan2(uy, ux);
+    p.fireCd = 0.68;
+    // Spawn slightly ahead of muzzle, falling back to tank center if flush against a crate/wall
+    let sx = clamp(p.x + ux * 0.032, 0.055, 0.945);
+    let sy = clamp(p.y + uy * 0.032, 0.055, 0.945);
+    if (hitsCrate(sx, sy, 0.02)) {
+      sx = p.x;
+      sy = p.y;
+    }
+    shells.push({
+      id: `sh_${nextShellId++}`,
+      ownerId: p.id,
+      color: p.color,
+      x: sx,
+      y: sy,
+      vx: ux * 0.72,
+      vy: uy * 0.72,
+      bounces: 0,
+      safeTimer: 0.14,
+      life: 2.8,
+    });
+    ctx.emitEvent({ kind: 'cannon', x: p.x, y: p.y });
+  }
+
+  function hopTo(p, tx, ty) {
+    if (!p || !p.alive) return;
+    const gx = clamp(Number.isFinite(tx) ? tx : 0.5, 0.09, 0.91);
+    const gy = clamp(Number.isFinite(ty) ? ty : 0.5, 0.09, 0.91);
+    if (hitsCrate(gx, gy, 0.03)) return;
+    const d = dist(p.x, p.y, gx, gy);
+    const step = Math.min(d, 0.28);
+    if (step < 0.02) return;
+    const nx = p.x + ((gx - p.x) / d) * step;
+    const ny = p.y + ((gy - p.y) / d) * step;
+    if (!hitsCrate(nx, ny, 0.03)) {
+      p.tx = nx;
+      p.ty = ny;
+      p.hopT = 0.24;
+      ctx.emitEvent({ kind: 'jump', x: p.x, y: p.y });
+    }
   }
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive) return;
-      if (act.kind === 'move') {
-        pl.dx = clamp(Number(act.dx) || 0, -1, 1);
-        pl.dy = clamp(Number(act.dy) || 0, -1, 1);
-        if (Math.hypot(pl.dx, pl.dy) > 0.15) pl.ang = Math.atan2(pl.dy, pl.dx);
-      } else if (act.kind === 'tap') {
-        if (typeof act.x === 'number' && typeof act.y === 'number') {
-          pl.ang = Math.atan2(act.y - pl.y, act.x - pl.x);
-        }
-        fire(pl);
-      } else if (act.kind === 'btn') {
-        fire(pl);
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || !p.alive) return;
+      if (a.kind === 'aim') {
+        const adx = Number.isFinite(Number(a.dx)) ? Number(a.dx) : 0;
+        const ady = Number.isFinite(Number(a.dy)) ? Number(a.dy) : 0;
+        const len = Math.hypot(adx, ady);
+        if (len > 0.1) p.ang = Math.atan2(ady, adx);
+      } else if (a.kind === 'launch') {
+        const rawDx = Number(a.dx);
+        const rawDy = Number(a.dy);
+        const hasVec = Number.isFinite(rawDx) && Number.isFinite(rawDy) && (rawDx !== 0 || rawDy !== 0);
+        fireShell(p, hasVec ? rawDx : Math.cos(p.ang), hasVec ? rawDy : Math.sin(p.ang));
+      } else if (a.kind === 'tap') {
+        hopTo(p, Number(a.x), Number(a.y));
+      } else if (a.kind === 'move') {
+        p.dx = clamp(Number.isFinite(Number(a.dx)) ? Number(a.dx) : 0, -1, 1);
+        p.dy = clamp(Number.isFinite(Number(a.dy)) ? Number(a.dy) : 0, -1, 1);
+      } else if (a.kind === 'btn' && a.id === 'fire') {
+        fireShell(p, Math.cos(p.ang), Math.sin(p.ang));
       }
     },
+
     tick(dt) {
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        pl.fireCd = Math.max(0, pl.fireCd - dt);
-        if (pl.isBot) {
-          const foes = players.filter((o) => o.alive && o.id !== pl.id);
-          if (foes.length > 0) {
-            const nearest = foes.sort((a, b) => dist(pl.x, pl.y, a.x, a.y) - dist(pl.x, pl.y, b.x, b.y))[0];
-            const angTo = Math.atan2(nearest.y - pl.y, nearest.x - pl.x);
-            const strafe = angTo + (Math.sin(Date.now() * 0.002 + pl.x * 9) > 0 ? 1.1 : -1.1);
-            pl.dx = Math.cos(strafe);
-            pl.dy = Math.sin(strafe);
-            pl.ang = angTo;
-            if (pl.fireCd <= 0 && Math.random() < 0.15) fire(pl);
+      for (const p of players) {
+        if (!p.alive) continue;
+        p.fireCd = Math.max(0, p.fireCd - dt);
+        p.hitFlash = Math.max(0, p.hitFlash - dt);
+
+        if (p.hopT > 0) {
+          p.hopT = Math.max(0, p.hopT - dt);
+          const k = 1 - p.hopT / 0.24;
+          p.x += (p.tx - p.x) * Math.min(1, dt * 15);
+          p.y += (p.ty - p.y) * Math.min(1, dt * 15);
+          p.hopZ = Math.sin(k * Math.PI) * 0.09;
+        } else {
+          p.hopZ = 0;
+        }
+
+        if (!p.isBot && (p.dx !== 0 || p.dy !== 0)) {
+          const nx = clamp(p.x + p.dx * 0.34 * dt, 0.08, 0.92);
+          const ny = clamp(p.y + p.dy * 0.34 * dt, 0.08, 0.92);
+          if (!hitsCrate(nx, ny, 0.03)) { p.x = nx; p.y = ny; p.tx = nx; p.ty = ny; }
+        }
+
+        if (p.isBot && p.brain && p.brain.shouldThink(dt, 1.35)) {
+          const foes = players.filter((o) => o.alive && o.id !== p.id);
+          if (foes.length) {
+            const tgt = foes[Math.floor(Math.random() * foes.length)];
+            const ang = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (Math.random() - 0.5) * p.brain.aimJitter * 1.4;
+            p.ang = ang;
+            if (p.fireCd <= 0 && Math.random() < 0.62) {
+              fireShell(p, Math.cos(ang), Math.sin(ang));
+            } else if (Math.random() < 0.45) {
+              hopTo(p, p.x + (Math.random() - 0.5) * 0.36, p.y + (Math.random() - 0.5) * 0.36);
+            }
           }
         }
-        const nx = clamp(pl.x + pl.dx * 0.25 * dt, 0.06, 0.94);
-        const ny = clamp(pl.y + pl.dy * 0.25 * dt, 0.06, 0.94);
-        if (!hitsCrate(nx, pl.y, 0.036)) pl.x = nx;
-        if (!hitsCrate(pl.x, ny, 0.036)) pl.y = ny;
       }
 
+      // Move & bounce foam shells
       for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i];
         s.life -= dt;
-        if (s.life <= 0) { shells.splice(i, 1); continue; }
+        s.safeTimer = Math.max(0, (s.safeTimer || 0) - dt);
         let nx = s.x + s.vx * dt;
         let ny = s.y + s.vy * dt;
+
         let bounced = false;
-        if (nx < 0.03 || nx > 0.97) { s.vx *= -1; bounced = true; nx = clamp(nx, 0.03, 0.97); }
-        if (ny < 0.03 || ny > 0.97) { s.vy *= -1; bounced = true; ny = clamp(ny, 0.03, 0.97); }
-        const cr = hitsCrate(nx, ny, 0.018);
-        if (cr) {
-          const cx = cr.x + cr.w / 2;
-          const cy = cr.y + cr.h / 2;
-          if (Math.abs(nx - cx) > Math.abs(ny - cy)) s.vx *= -1;
-          else s.vy *= -1;
+        if (nx < 0.05 || nx > 0.95) {
+          s.vx = -s.vx;
+          nx = clamp(nx, 0.052, 0.948);
           bounced = true;
         }
-        if (bounced) {
-          s.bounces--;
-          if (s.bounces < 0) { shells.splice(i, 1); continue; }
+        if (ny < 0.05 || ny > 0.95) {
+          s.vy = -s.vy;
+          ny = clamp(ny, 0.052, 0.948);
+          bounced = true;
         }
-        s.x = nx;
-        s.y = ny;
 
-        for (const pl of players) {
-          if (!pl.alive) continue;
-          if (pl.id === s.ownerId && s.life > 2.35) continue;
-          if (dist(s.x, s.y, pl.x, pl.y) < 0.052) {
-            pl.hp -= 1;
-            shells.splice(i, 1);
-            const shooter = players.find((k) => k.id === s.ownerId);
-            if (shooter && shooter.id !== pl.id) {
-              shooter.hits++;
-              ctx.addPoints(shooter.id, 100, '+100 HIT');
-            }
-            if (pl.hp <= 0) {
-              pl.alive = false;
-              pl.elimOrder = ++elimCounter;
-              if (shooter && shooter.id !== pl.id) ctx.recordStat(shooter.id, 'kos', 1);
-              ctx.recordStat(pl.id, 'disasters', 1);
-              ctx.emitEvent({ kind: 'ko', playerId: pl.id, x: pl.x, y: pl.y, word: 'KABOOM!!' });
-            } else {
-              ctx.emitEvent({ kind: 'bonk', x: pl.x, y: pl.y, word: 'CLANG!' });
-            }
+        for (const c of crates) {
+          if (nx > c.x - 0.02 && nx < c.x + c.w + 0.02 && ny > c.y - 0.02 && ny < c.y + c.h + 0.02) {
+            const prevInX = s.x > c.x - 0.02 && s.x < c.x + c.w + 0.02;
+            if (prevInX) s.vy = -s.vy;
+            else s.vx = -s.vx;
+            bounced = true;
             break;
           }
         }
+        if (bounced) {
+          s.bounces += 1;
+          ctx.emitEvent({ kind: 'pop', x: s.x, y: s.y });
+          if (s.bounces > 3) { shells.splice(i, 1); continue; }
+          // Keep wall-clamped position so shells never get trapped outside bounds
+          if (!hitsCrate(nx, ny, 0.02)) { s.x = nx; s.y = ny; }
+        } else {
+          s.x = nx;
+          s.y = ny;
+        }
+
+        if (s.life <= 0) { shells.splice(i, 1); continue; }
+
+        let hit = false;
+        for (const p of players) {
+          if (!p.alive || p.hopZ > 0.045) continue; // Hopping dodges shells!
+          if (p.id === s.ownerId && (s.bounces === 0 || s.safeTimer > 0)) continue;
+          if (dist(s.x, s.y, p.x, p.y) < 0.062) {
+            p.hp -= 1;
+            p.hitFlash = 0.35;
+            const shooter = players.find((x) => x.id === s.ownerId);
+            const isBank = s.bounces > 0;
+            const pts = isBank ? 160 : 95;
+            if (shooter && shooter.id !== p.id) {
+              shooter.score += pts;
+              ctx.addPoints(shooter.id, pts, isBank ? 'BANK SHOT!!' : 'Direct Hit');
+              ctx.recordStat(shooter.id, 'fastHits', 1);
+            }
+            if (p.hp <= 0) {
+              p.alive = false;
+              if (shooter && shooter.id !== p.id) {
+                shooter.kills += 1;
+                ctx.recordStat(shooter.id, 'kos', 1);
+              }
+              ctx.recordStat(p.id, 'disasters', 1);
+              ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: isBank ? 'BANK-SHOT KO!!' : 'FOAMED OUT!!' });
+            } else {
+              ctx.emitEvent({ kind: 'bonk', x: p.x, y: p.y, word: isBank ? 'BANK SHOT +160!!' : 'BONK!!' });
+            }
+            hit = true;
+            break;
+          }
+        }
+        if (hit) shells.splice(i, 1);
       }
 
       const alive = players.filter((p) => p.alive);
-      if (players.length > 1 && alive.length <= 1) {
-        ctx.finishNow(alive[0] ? `${alive[0].name} IS TANK CHAMPION!!` : 'MUTUAL BLAST!!');
+      if (alive.length <= 1 && players.length > 1) {
+        if (alive[0]) {
+          alive[0].score += 180;
+          ctx.addPoints(alive[0].id, 180, 'Last Tank Standing');
+          ctx.recordStat(alive[0].id, 'survivals', 1);
+        }
+        ctx.finishNow(alive[0] ? `${alive[0].name} OWNS THE WAREHOUSE!!` : 'DOUBLE FOAM KO!!');
       }
     },
+
     getSnapshot() {
       return {
         kind: 'shell-shocked-studio',
         crates,
-        shells: shells.map((s) => ({ x: +s.x.toFixed(3), y: +s.y.toFixed(3) })),
+        shells: shells.map((s) => ({ id: s.id, x: s.x, y: s.y, bank: s.bounces > 0, color: s.color })),
         players: players.map((p) => ({
-          id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), y: +p.y.toFixed(3), ang: +p.ang.toFixed(2),
-          hp: p.hp, alive: p.alive, hits: p.hits,
+          id: p.id, name: p.name, castId: p.castId, color: p.color,
+          x: p.x, y: p.y, hopZ: p.hopZ, ang: p.ang, hp: p.hp, alive: p.alive,
+          hitFlash: p.hitFlash > 0, ready: p.fireCd <= 0,
+          fireCdFrac: clamp(p.fireCd / 0.68, 0, 1),
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.hp - a.hp) || (b.elimOrder - a.elimOrder) || (b.hits - a.hits));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} BLASTED THE WAREHOUSE!!` };
+      const sorted = [...players].sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.score - a.score || b.hp - a.hp);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} IS BANK-SHOT ACE!!` : 'WAREHOUSE STANDOFF!!',
+      };
     },
   };
 }
 
-// 3. COLOR-DROP STUDIO!! (Hexagon Heat / Mushroom Mix-Up)
+// =============================================================================
+// 3. HEX-HOP PANIC!! (Hexagon Heat — Tap Any Hex to Boing-Leap & Stomp-Bounce Rivals!)
+// =============================================================================
 function createHexDropPanic(ctx) {
-  const hexDefs = [
-    { id: 0, icon: '🍊', label: 'YUZU', color: '#FFE033', x: 0.5, y: 0.5 },
-    { id: 1, icon: '🍣', label: 'SUSHI', color: '#FF5A26', x: 0.5, y: 0.24 },
-    { id: 2, icon: '⭐', label: 'STAR', color: '#1DE9E9', x: 0.72, y: 0.37 },
-    { id: 3, icon: '⚡', label: 'BOLT', color: '#2EE89E', x: 0.72, y: 0.63 },
-    { id: 4, icon: '🎸', label: 'DIVA', color: '#FF2E88', x: 0.5, y: 0.76 },
-    { id: 5, icon: '🍜', label: 'RAMEN', color: '#7C4DFF', x: 0.28, y: 0.63 },
-    { id: 6, icon: '💣', label: 'BONK', color: '#FF9F1C', x: 0.28, y: 0.37 },
+  const HEX_SPECS = [
+    { id: 0, name: 'GOLD',    color: '#FFE033', emoji: '⭐', x: 0.50, y: 0.52 },
+    { id: 1, name: 'MAGENTA', color: '#FF2E88', emoji: '💖', x: 0.50, y: 0.24 },
+    { id: 2, name: 'CYAN',    color: '#1DE9E9', emoji: '💎', x: 0.74, y: 0.38 },
+    { id: 3, name: 'MINT',    color: '#2EE89E', emoji: '🍀', x: 0.74, y: 0.66 },
+    { id: 4, name: 'ORANGE',  color: '#FF5A26', emoji: '🔥', x: 0.50, y: 0.80 },
+    { id: 5, name: 'PURPLE',  color: '#A855F7', emoji: '🔮', x: 0.26, y: 0.66 },
+    { id: 6, name: 'LIME',    color: '#A8F53B', emoji: '⚡', x: 0.26, y: 0.38 },
   ];
-  const players = ctx.players.map((p, i) => ({
-    id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    x: 0.5 + Math.cos(i * 1.1) * 0.14, y: 0.5 + Math.sin(i * 1.1) * 0.14,
-    dx: 0, dy: 0, vx: 0, vy: 0, alive: true, elimOrder: 0, shoveCd: 0,
-  }));
-  let wave = 0;
-  let subPhase = 'announce'; // announce | drop | recover
-  let phaseTimer = 2.8;
-  let safeHex = 0;
-  let elimCounter = 0;
+  const HEX_R = 0.135;
 
-  function pickNextWave() {
-    wave++;
-    safeHex = Math.floor(Math.random() * hexDefs.length);
-    subPhase = 'announce';
-    phaseTimer = Math.max(1.35, 3.1 - wave * 0.26);
-    ctx.emitEvent({ kind: 'reveal', word: `${hexDefs[safeHex].icon} ${hexDefs[safeHex].label}!!` });
+  let roundNum = 1;
+  let subPhase = 'announce'; // announce | fakeout | shake | drop | rise
+  let safeHex = 0;
+  let fakeHex = -1;
+  let phaseTimer = 2.0;
+  let sinkProgress = 0;
+  const ripples = [];
+
+  const players = ctx.players.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    castId: p.castId,
+    isBot: p.isBot,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    hexId: 0,
+    x: 0.50 + Math.cos(i * 1.57) * 0.055,
+    y: 0.52 + Math.sin(i * 1.57) * 0.055,
+    sx: 0.50, sy: 0.52,
+    tx: 0.50 + Math.cos(i * 1.57) * 0.055,
+    ty: 0.52 + Math.sin(i * 1.57) * 0.055,
+    hopT: 0,
+    hopDur: 0.22,
+    hopZ: 0,
+    alive: true,
+    fallT: 0,
+    stun: 0,
+    score: 0,
+    survivals: 0,
+  }));
+
+  function nearestHex(x, y) {
+    let best = 0;
+    let bestD = 999;
+    for (const h of HEX_SPECS) {
+      const d = dist(x, y, h.x, h.y);
+      if (d < bestD) { bestD = d; best = h.id; }
+    }
+    return best;
   }
-  pickNextWave();
+
+  function leapToHex(p, targetHexId, offsetJitter = 0.045) {
+    if (!p || !p.alive || p.stun > 0 || p.hopT > 0.05) return;
+    if (subPhase === 'drop' && targetHexId !== safeHex) return;
+    const hx = HEX_SPECS[targetHexId];
+    if (!hx) return;
+    const ang = Math.random() * Math.PI * 2;
+    const rad = Math.random() * offsetJitter;
+    p.sx = p.x;
+    p.sy = p.y;
+    p.tx = hx.x + Math.cos(ang) * rad;
+    p.ty = hx.y + Math.sin(ang) * rad;
+    p.hexId = targetHexId;
+    p.hopDur = 0.22;
+    p.hopT = p.hopDur;
+    ctx.emitEvent({ kind: 'jump', x: p.x, y: p.y });
+  }
+
+  function onLandStomp(p) {
+    ripples.push({ id: `rp_${Math.random().toString(36).slice(2, 7)}`, x: p.x, y: p.y, t: 0.34, color: HEX_SPECS[p.hexId]?.color || '#FFE033' });
+    // Stomp shockwave bounces nearby rivals slightly!
+    for (const o of players) {
+      if (!o.alive || o.id === p.id || o.hopT > 0.06) continue;
+      const d = dist(p.x, p.y, o.x, o.y);
+      if (d < 0.145) {
+        const ang = Math.atan2(o.y - p.y, o.x - p.x);
+        const push = 0.095;
+        o.x = clamp(o.x + Math.cos(ang) * push, 0.12, 0.88);
+        o.y = clamp(o.y + Math.sin(ang) * push, 0.12, 0.88);
+        o.tx = o.x; o.ty = o.y;
+        o.hexId = nearestHex(o.x, o.y);
+        o.stun = 0.28;
+        ctx.emitEvent({ kind: 'slap', x: o.x, y: o.y, word: 'STOMP BONK!!' });
+      }
+    }
+  }
+
+  function startWave() {
+    safeHex = Math.floor(Math.random() * HEX_SPECS.length);
+    const doFakeout = roundNum >= 2 && Math.random() < 0.42;
+    if (doFakeout) {
+      fakeHex = (safeHex + 1 + Math.floor(Math.random() * 6)) % HEX_SPECS.length;
+      subPhase = 'fakeout';
+      phaseTimer = Math.max(0.85, 1.25 - roundNum * 0.05);
+      ctx.emitEvent({ kind: 'pop', word: `${HEX_SPECS[fakeHex].emoji} ${HEX_SPECS[fakeHex].name}?` });
+    } else {
+      fakeHex = -1;
+      subPhase = 'announce';
+      phaseTimer = Math.max(1.05, 1.95 - roundNum * 0.12);
+      ctx.emitEvent({ kind: 'pop', word: `${HEX_SPECS[safeHex].emoji} HOP TO ${HEX_SPECS[safeHex].name}!!` });
+    }
+  }
+
+  startWave();
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive) return;
-      if (act.kind === 'move') {
-        pl.dx = clamp(Number(act.dx) || 0, -1, 1);
-        pl.dy = clamp(Number(act.dy) || 0, -1, 1);
-      } else if (act.kind === 'btn' || act.kind === 'tap') {
-        if (pl.shoveCd <= 0) {
-          pl.shoveCd = 1.2;
-          for (const o of players) {
-            if (!o.alive || o.id === pl.id) continue;
-            const d = dist(pl.x, pl.y, o.x, o.y);
-            if (d < 0.13 && d > 0.001) {
-              o.vx += ((o.x - pl.x) / d) * 0.42;
-              o.vy += ((o.y - pl.y) / d) * 0.42;
-              ctx.emitEvent({ kind: 'bonk', x: o.x, y: o.y, word: 'SHOVE!' });
-            }
-          }
-        }
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || !p.alive) return;
+      if (a.kind === 'tap') {
+        const hid = nearestHex(clamp(Number(a.x) || 0.5, 0, 1), clamp(Number(a.y) || 0.5, 0, 1));
+        leapToHex(p, hid);
+      } else if (a.kind === 'swipe') {
+        const target = nearestHex(p.x + (Number(a.dx) || 0) * 0.25, p.y + (Number(a.dy) || 0) * 0.25);
+        leapToHex(p, target);
+      } else if (a.kind === 'move' && (Math.abs(a.dx || 0) > 0.3 || Math.abs(a.dy || 0) > 0.3)) {
+        const target = nearestHex(p.x + (a.dx || 0) * 0.26, p.y + (a.dy || 0) * 0.26);
+        if (target !== p.hexId) leapToHex(p, target);
       }
     },
+
     tick(dt) {
       phaseTimer -= dt;
-      const target = hexDefs[safeHex];
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        pl.shoveCd = Math.max(0, pl.shoveCd - dt);
-        if (pl.isBot) {
-          const jitter = Math.sin(Date.now() * 0.004 + pl.x * 12) * 0.04;
-          const tx = target.x + jitter;
-          const ty = target.y - jitter;
-          const d = dist(pl.x, pl.y, tx, ty);
-          if (d > 0.04) {
-            pl.dx = (tx - pl.x) / d;
-            pl.dy = (ty - pl.y) / d;
-          } else {
-            pl.dx = 0; pl.dy = 0;
-          }
-        }
-        pl.vx *= Math.pow(0.84, dt * 20);
-        pl.vy *= Math.pow(0.84, dt * 20);
-        pl.x = clamp(pl.x + (pl.dx * 0.34 + pl.vx) * dt, 0.12, 0.88);
-        pl.y = clamp(pl.y + (pl.dy * 0.34 + pl.vy) * dt, 0.12, 0.88);
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        ripples[i].t -= dt;
+        if (ripples[i].t <= 0) ripples.splice(i, 1);
       }
 
-      if (phaseTimer <= 0) {
-        if (subPhase === 'announce') {
-          subPhase = 'drop';
-          phaseTimer = 1.35;
-          ctx.emitEvent({ kind: 'splash', word: 'DROP!!' });
-          for (const pl of players) {
-            if (!pl.alive) continue;
-            if (dist(pl.x, pl.y, target.x, target.y) > 0.135) {
-              pl.alive = false;
-              pl.elimOrder = ++elimCounter;
-              ctx.recordStat(pl.id, 'disasters', 1);
-              ctx.emitEvent({ kind: 'ko', playerId: pl.id, x: pl.x, y: pl.y, word: 'FOAM PIT!!' });
-            } else {
-              ctx.addPoints(pl.id, 45, '+45 SAFE');
-            }
+      if (subPhase === 'fakeout' && phaseTimer <= 0) {
+        subPhase = 'announce';
+        fakeHex = -1;
+        phaseTimer = Math.max(0.95, 1.55 - roundNum * 0.1);
+        ctx.emitEvent({ kind: 'rimshot', word: `FAKE-OUT!! ${HEX_SPECS[safeHex].emoji} ${HEX_SPECS[safeHex].name}!!` });
+      } else if (subPhase === 'announce' && phaseTimer <= 0) {
+        subPhase = 'shake';
+        phaseTimer = 0.72;
+        ctx.emitEvent({ kind: 'drumroll', word: 'HOLD ON!!' });
+      } else if (subPhase === 'shake' && phaseTimer <= 0) {
+        subPhase = 'drop';
+        phaseTimer = 1.35;
+        sinkProgress = 0.05;
+        ctx.emitEvent({ kind: 'splash', word: 'PLUNGE!! 💦' });
+        const safe = HEX_SPECS[safeHex];
+        for (const p of players) {
+          if (!p.alive) continue;
+          const onSafe = dist(p.x, p.y, safe.x, safe.y) <= HEX_R + 0.02;
+          if (!onSafe) {
+            p.alive = false;
+            p.fallT = 0.01;
+            ctx.recordStat(p.id, 'disasters', 1);
+            ctx.emitEvent({ kind: 'ko', x: p.x, y: p.y, word: `${p.name.slice(0, 7)} SPLASH!!` });
+          } else {
+            p.survivals += 1;
+            p.score += 90;
+            ctx.addPoints(p.id, 90, `Wave ${roundNum} Safe!`);
+            ctx.recordStat(p.id, 'survivals', 1);
           }
-        } else {
+        }
+      } else if (subPhase === 'drop') {
+        sinkProgress = Math.min(1, sinkProgress + dt * 2.6);
+        if (phaseTimer <= 0) {
           const alive = players.filter((p) => p.alive);
-          if ((players.length > 1 && alive.length <= 1) || alive.length === 0 || wave >= 7) {
-            ctx.finishNow(alive.length ? 'SURVIVED THE FOAM PIT!!' : 'EVERYBODY DROPPED!!');
+          if (alive.length <= 1 && players.length > 1) {
+            if (alive[0]) {
+              alive[0].score += 180;
+              ctx.addPoints(alive[0].id, 180, 'Hex Champion!');
+            }
+            ctx.finishNow(alive[0] ? `${alive[0].name} CONQUERED THE HEXES!!` : 'FOAM WIPEOUT!!');
             return;
           }
-          pickNextWave();
+          subPhase = 'rise';
+          phaseTimer = 0.55;
+        }
+      } else if (subPhase === 'rise') {
+        sinkProgress = Math.max(0, sinkProgress - dt * 2.6);
+        if (phaseTimer <= 0) {
+          sinkProgress = 0;
+          roundNum += 1;
+          startWave();
+        }
+      }
+
+      // Update player hops & humanized bots
+      for (const p of players) {
+        if (!p.alive) {
+          if (p.fallT < 1.2) p.fallT += dt * 1.5;
+          continue;
+        }
+        p.stun = Math.max(0, p.stun - dt);
+        if (p.hopT > 0) {
+          p.hopT = Math.max(0, p.hopT - dt);
+          const k = 1 - p.hopT / p.hopDur;
+          p.x = p.sx + (p.tx - p.sx) * k;
+          p.y = p.sy + (p.ty - p.sy) * k;
+          p.hopZ = Math.sin(k * Math.PI) * 0.14;
+          if (p.hopT <= 0) {
+            p.x = p.tx; p.y = p.ty; p.hopZ = 0;
+            onLandStomp(p);
+          }
+        }
+
+        if (p.isBot && p.brain && p.hopT <= 0 && (subPhase === 'announce' || subPhase === 'fakeout' || subPhase === 'shake')) {
+          if (p.brain.shouldThink(dt, subPhase === 'shake' ? 0.6 : 1.05)) {
+            const shown = subPhase === 'fakeout' ? fakeHex : safeHex;
+            const pick = p.brain.wantsBlunder() ? Math.floor(Math.random() * HEX_SPECS.length) : shown;
+            if (p.hexId !== pick || Math.random() < 0.18) {
+              leapToHex(p, pick);
+            }
+          }
         }
       }
     },
+
     getSnapshot() {
       return {
         kind: 'hex-drop-panic',
-        hexes: hexDefs,
-        safeHex,
+        roundNum,
         subPhase,
-        phaseTimer: +Math.max(0, phaseTimer).toFixed(2),
-        wave,
+        safeHex: subPhase === 'fakeout' ? fakeHex : safeHex,
+        isFakeout: subPhase === 'fakeout',
+        sinkProgress,
+        hexes: HEX_SPECS,
+        ripples: ripples.map((r) => ({ ...r })),
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), y: +p.y.toFixed(3), alive: p.alive,
+          x: p.x, y: p.y, hopZ: p.hopZ, alive: p.alive, fallT: p.fallT,
+          stun: p.stun > 0, survivals: p.survivals,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.elimOrder - a.elimOrder));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} CONQUERED COLOR-DROP!!` };
+      const sorted = [...players].sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.score - a.score);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} STAYED DRY ON THE HEXES!!` : 'FOAM PARTY!!',
+      };
     },
   };
 }
 
-// 4. BILLBOARD STAMPEDE!! (Booksquirm)
+// =============================================================================
+// 4. BOOK-SQUIRM LIVE!! (Booksquirm — Tap Cutouts to Spring-Dive + Swipe to Shove!)
+// =============================================================================
 function createSafeZoneStampede(ctx) {
+  const PAGE_THEMES = [
+    { title: 'BONK WEEKLY', bg: '#FF2E88', accent: '#FFE033', tag: 'COVER STORY!!' },
+    { title: 'RAMEN TIMES', bg: '#FF5A26', accent: '#1DE9E9', tag: 'EXTRA SPICY!!' },
+    { title: 'STAR GOSSIP', bg: '#7C4DFF', accent: '#2EE89E', tag: 'EXCLUSIVE!!' },
+    { title: 'CH 88 SPECIAL', bg: '#00C896', accent: '#FFE033', tag: 'BREAKING!!' },
+  ];
+
+  let pageNum = 1;
+  let subPhase = 'shadow'; // shadow | slam | flip
+  let phaseTimer = 2.6;
+  let slamProgress = 0;
+  let flipProgress = 0;
+  let cutouts = [];
+  let pageTheme = PAGE_THEMES[0];
+
   const players = ctx.players.map((p, i) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    x: 0.25 + (i % 4) * 0.16, y: 0.35 + Math.floor(i / 4) * 0.3,
-    dx: 0, dy: 0, alive: true, elimOrder: 0,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    x: 0.25 + (i % 2) * 0.5,
+    y: 0.32 + Math.floor(i / 2) * 0.36,
+    sx: 0.5, sy: 0.5, tx: 0.5, ty: 0.5,
+    diveT: 0, diveDur: 0.22, hopZ: 0,
+    squished: false,
+    squishCount: 0,
+    survivals: 0,
+    score: 0,
+    stun: 0,
   }));
-  let wave = 0;
-  let holes = [];
-  let subPhase = 'warn'; // warn | slam
-  let timer = 3.2;
-  let elimCounter = 0;
 
-  function spawnWave() {
-    wave++;
-    const holeCount = wave <= 2 ? 3 : wave <= 4 ? 2 : 1;
-    const shapes = ['star', 'alpaca', 'sushi'];
-    holes = [];
-    for (let i = 0; i < holeCount; i++) {
-      holes.push({
-        x: 0.22 + Math.random() * 0.56,
-        y: 0.24 + Math.random() * 0.52,
-        r: Math.max(0.085, 0.135 - wave * 0.008),
-        shape: shapes[(wave + i) % shapes.length],
+  function spawnPage() {
+    pageTheme = PAGE_THEMES[(pageNum - 1) % PAGE_THEMES.length];
+    subPhase = 'shadow';
+    slamProgress = 0;
+    flipProgress = 0;
+    phaseTimer = Math.max(1.55, 2.75 - pageNum * 0.16);
+    const count = pageNum <= 2 ? 2 : 1;
+    const shapes = ['circle', 'star', 'rect'];
+    cutouts = [];
+    for (let i = 0; i < count; i++) {
+      const r = Math.max(0.115, 0.165 - pageNum * 0.008);
+      cutouts.push({
+        id: i,
+        shape: shapes[(pageNum + i) % shapes.length],
+        x: count === 2 ? (i === 0 ? 0.28 + Math.random() * 0.12 : 0.60 + Math.random() * 0.12) : 0.25 + Math.random() * 0.5,
+        y: 0.26 + Math.random() * 0.48,
+        r,
       });
     }
-    subPhase = 'warn';
-    timer = Math.max(1.5, 3.2 - wave * 0.24);
+    players.forEach((p) => { p.squished = false; });
+    ctx.emitEvent({ kind: 'pop', word: `PAGE #${pageNum}: FIND THE CUTOUT!!` });
   }
-  spawnWave();
+
+  function diveTo(p, tx, ty) {
+    if (!p || subPhase !== 'shadow' || p.stun > 0) return;
+    p.sx = p.x; p.sy = p.y;
+    p.tx = clamp(tx, 0.1, 0.9);
+    p.ty = clamp(ty, 0.12, 0.88);
+    p.diveDur = Math.max(0.16, Math.min(0.28, dist(p.x, p.y, p.tx, p.ty) * 0.55));
+    p.diveT = p.diveDur;
+    ctx.emitEvent({ kind: 'jump', x: p.x, y: p.y });
+  }
+
+  function shoveDir(p, dx, dy) {
+    if (!p || subPhase !== 'shadow' || p.stun > 0) return;
+    for (const o of players) {
+      if (o.id === p.id) continue;
+      if (dist(p.x, p.y, o.x, o.y) < 0.22) {
+        o.x = clamp(o.x + dx * 0.16, 0.1, 0.9);
+        o.y = clamp(o.y + dy * 0.16, 0.12, 0.88);
+        o.tx = o.x; o.ty = o.y;
+        o.stun = 0.35;
+        ctx.emitEvent({ kind: 'slap', x: o.x, y: o.y, word: 'SHOVED!!' });
+      }
+    }
+  }
+
+  spawnPage();
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive) return;
-      if (act.kind === 'move') {
-        pl.dx = clamp(Number(act.dx) || 0, -1, 1);
-        pl.dy = clamp(Number(act.dy) || 0, -1, 1);
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p) return;
+      if (a.kind === 'tap') diveTo(p, Number(a.x) || 0.5, Number(a.y) || 0.5);
+      else if (a.kind === 'swipe') shoveDir(p, Number(a.dx) || 1, Number(a.dy) || 0);
+      else if (a.kind === 'move' && (a.dx || a.dy)) {
+        diveTo(p, p.x + (a.dx || 0) * 0.18, p.y + (a.dy || 0) * 0.18);
       }
     },
+
     tick(dt) {
-      timer -= dt;
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        if (pl.isBot && holes.length) {
-          const nearest = [...holes].sort((a, b) => dist(pl.x, pl.y, a.x, a.y) - dist(pl.x, pl.y, b.x, b.y))[0];
-          const d = dist(pl.x, pl.y, nearest.x, nearest.y);
-          if (d > nearest.r * 0.35) {
-            pl.dx = (nearest.x - pl.x) / d;
-            pl.dy = (nearest.y - pl.y) / d;
-          } else { pl.dx = 0; pl.dy = 0; }
-        }
-        pl.x = clamp(pl.x + pl.dx * 0.36 * dt, 0.08, 0.92);
-        pl.y = clamp(pl.y + pl.dy * 0.36 * dt, 0.12, 0.88);
-      }
-      if (timer <= 0) {
-        if (subPhase === 'warn') {
-          subPhase = 'slam';
-          timer = 1.1;
-          ctx.emitEvent({ kind: 'bonk', word: 'SLAM!!' });
-          for (const pl of players) {
-            if (!pl.alive) continue;
-            const safe = holes.some((h) => dist(pl.x, pl.y, h.x, h.y) <= h.r + 0.015);
-            if (!safe) {
-              pl.alive = false;
-              pl.elimOrder = ++elimCounter;
-              ctx.recordStat(pl.id, 'disasters', 1);
-              ctx.emitEvent({ kind: 'ko', playerId: pl.id, x: pl.x, y: pl.y, word: 'FLATTENED!!' });
-            } else {
-              ctx.addPoints(pl.id, 50, '+50 SAFE');
+      phaseTimer -= dt;
+      if (subPhase === 'shadow') {
+        const total = Math.max(1.55, 2.75 - pageNum * 0.16);
+        slamProgress = clamp(1 - phaseTimer / total, 0, 1);
+
+        for (const p of players) {
+          p.stun = Math.max(0, p.stun - dt);
+          if (p.diveT > 0) {
+            p.diveT = Math.max(0, p.diveT - dt);
+            const k = 1 - p.diveT / p.diveDur;
+            p.x = p.sx + (p.tx - p.sx) * k;
+            p.y = p.sy + (p.ty - p.sy) * k;
+            p.hopZ = Math.sin(k * Math.PI) * 0.11;
+          } else {
+            p.hopZ = 0;
+          }
+
+          if (p.isBot && p.brain && p.diveT <= 0 && p.brain.shouldThink(dt, 1.1)) {
+            const c = cutouts[Math.floor(Math.random() * cutouts.length)];
+            if (c) {
+              const jitter = p.brain.wantsBlunder() ? c.r * 1.45 : c.r * 0.45;
+              const a = Math.random() * Math.PI * 2;
+              diveTo(p, c.x + Math.cos(a) * jitter, c.y + Math.sin(a) * jitter);
             }
           }
-        } else {
-          const alive = players.filter((p) => p.alive);
-          if (wave >= 6 || (players.length > 1 && alive.length <= 1) || alive.length === 0) {
-            ctx.finishNow('BILLBOARD STAMPEDE COMPLETE!!');
+        }
+
+        if (phaseTimer <= 0) {
+          subPhase = 'slam';
+          slamProgress = 1;
+          phaseTimer = 1.65;
+          ctx.emitEvent({ kind: 'mallet', word: 'SLAM!! 📖💥' });
+          for (const p of players) {
+            const safe = cutouts.some((c) => dist(p.x, p.y, c.x, c.y) <= c.r + 0.015);
+            if (safe) {
+              p.squished = false;
+              p.survivals += 1;
+              p.score += 110;
+              ctx.addPoints(p.id, 110, `Page #${pageNum} Safe!`);
+              ctx.recordStat(p.id, 'survivals', 1);
+            } else {
+              p.squished = true;
+              p.squishCount += 1;
+              ctx.recordStat(p.id, 'disasters', 1);
+              ctx.emitEvent({ kind: 'bonk', x: p.x, y: p.y, word: '🥞 PANCAKED!!' });
+            }
+          }
+        }
+      } else if (subPhase === 'slam') {
+        if (phaseTimer <= 0) {
+          if (pageNum >= 6) {
+            ctx.finishNow('BOOK-SQUIRM EDITION PRINTED!!');
             return;
           }
-          spawnWave();
+          subPhase = 'flip';
+          phaseTimer = 0.52;
+          flipProgress = 0;
+        }
+      } else if (subPhase === 'flip') {
+        flipProgress = clamp(1 - phaseTimer / 0.52, 0, 1);
+        if (phaseTimer <= 0) {
+          pageNum += 1;
+          spawnPage();
         }
       }
     },
+
     getSnapshot() {
       return {
         kind: 'safe-zone-stampede',
-        wave,
+        pageNum,
+        totalPages: 6,
         subPhase,
-        timer: +Math.max(0, timer).toFixed(2),
-        holes,
+        slamProgress,
+        flipProgress,
+        pageTheme,
+        cutouts,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), y: +p.y.toFixed(3), alive: p.alive,
+          x: p.x, y: p.y, hopZ: p.hopZ, squished: p.squished, survivals: p.survivals, score: p.score,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.elimOrder - a.elimOrder));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} DODGED EVERY BILLBOARD!!` };
+      const sorted = [...players].sort((a, b) => b.score - a.score || a.squishCount - b.squishCount);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} DODGED EVERY PAGE SLAM!!` : 'PANCAKE EDITION!!',
+      };
     },
   };
 }
 
-// 5. MIKAN SAYS: POSE!! (Shy Guy Says with fake-outs)
+// =============================================================================
+// 5. MIKAN SAYS: POSE!! (Shy Guy Says — Big 4-Pose Cards + Swipe + Slow-Lift Fake-Outs!)
+// =============================================================================
 function createMikanSays(ctx) {
-  const cues = [
-    { id: 0, icon: '🎬', label: 'ACTION', color: '#FF5A26' },
-    { id: 1, icon: '✂️', label: 'CUT', color: '#1DE9E9' },
-    { id: 2, icon: '🌟', label: 'STAR', color: '#FFE033' },
-    { id: 3, icon: '🦆', label: 'QUACK', color: '#2EE89E' },
+  const CUES = [
+    { id: 0, icon: '🎬', label: 'ACTION!', color: '#FF2E88' },
+    { id: 1, icon: '✂️', label: 'CUT!',    color: '#1DE9E9' },
+    { id: 2, icon: '🌟', label: 'STAR!',   color: '#FFE033' },
+    { id: 3, icon: '🦆', label: 'QUACK!',  color: '#2EE89E' },
   ];
+
+  let roundNum = 1;
+  let subPhase = 'tease'; // tease | lock | result
+  let activeCue = 0;
+  let fakeCue = -1;
+  let liftProgress = 0;
+  let timer = 1.1;
+
   const players = ctx.players.map((p) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    alive: true, pose: -1, elimOrder: 0, correctCount: 0, botReactAt: 0,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    pick: -1,
+    fell: false,
+    score: 0,
+    streak: 0,
+    botPicked: false,
   }));
-  let round = 0;
-  let subPhase = 'tease'; // tease | locked | judge
-  let shownCue = 0;
-  let isFake = false;
-  let timer = 1.4;
-  let elimCounter = 0;
 
-  function startRound() {
-    round++;
-    for (const p of players) p.pose = -1;
-    shownCue = Math.floor(Math.random() * 4);
-    isFake = round >= 2 && Math.random() < 0.42;
-    subPhase = isFake ? 'tease' : 'locked';
-    timer = isFake ? 0.85 : Math.max(1.2, 2.35 - round * 0.16);
-    for (const p of players) {
-      if (p.isBot && p.alive) {
-        p.botReactAt = isFake ? 0.55 + Math.random() * 0.6 : 0.35 + Math.random() * (timer * 0.65);
+  function nextPose() {
+    activeCue = Math.floor(Math.random() * 4);
+    const isFake = roundNum >= 2 && Math.random() < 0.45;
+    fakeCue = isFake ? (activeCue + 1 + Math.floor(Math.random() * 3)) % 4 : -1;
+    subPhase = 'tease';
+    liftProgress = 0;
+    timer = isFake ? 1.15 : 0.65;
+    players.forEach((p) => { p.pick = -1; p.fell = false; p.botPicked = false; });
+  }
+
+  function submitPose(p, cid) {
+    if (!p || p.pick >= 0) return;
+    if (subPhase === 'tease') {
+      // Fell for Mikan's fake-out or jumped the gun!
+      p.pick = cid;
+      p.fell = true;
+      p.streak = 0;
+      ctx.recordStat(p.id, 'disasters', 1);
+      ctx.emitEvent({ kind: 'wrong', word: `${p.name.slice(0, 7)} TRICKED!!` });
+      return;
+    }
+    if (subPhase === 'lock') {
+      p.pick = cid;
+      if (cid === activeCue) {
+        p.streak += 1;
+        const pts = 95 + Math.min(60, Math.round(timer * 45)) + p.streak * 15;
+        p.score += pts;
+        ctx.addPoints(p.id, pts, p.streak >= 3 ? 'Pose Streak!' : 'Nailed Pose!');
+        ctx.recordStat(p.id, 'fastHits', 1);
+        ctx.emitEvent({ kind: 'pop', word: `${CUES[cid].icon} +${pts}!!` });
+      } else {
+        p.fell = true;
+        p.streak = 0;
+        ctx.recordStat(p.id, 'disasters', 1);
+        ctx.emitEvent({ kind: 'wrong', word: 'TRAPDOOR!! 🕳️' });
       }
     }
-    ctx.emitEvent({ kind: 'pop', word: isFake ? 'WAIT…' : `${cues[shownCue].icon} POSE!!` });
   }
-  startRound();
+
+  nextPose();
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive || subPhase === 'judge') return;
-      if (act.kind === 'btn') {
-        const idx = Number(act.id);
-        if (idx >= 0 && idx < 4) {
-          pl.pose = idx;
-          if (subPhase === 'tease') {
-            // Fell for fake-out!
-            pl.alive = false;
-            pl.elimOrder = ++elimCounter;
-            ctx.recordStat(pl.id, 'disasters', 1);
-            ctx.emitEvent({ kind: 'ko', playerId: pl.id, word: 'FAKE-OUT!!' });
-          } else {
-            ctx.emitEvent({ kind: 'pop', playerId: pl.id });
-          }
-        }
-      }
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || a.kind !== 'btn') return;
+      const cid = Number(a.id);
+      if (cid >= 0 && cid <= 3) submitPose(p, cid);
     },
+
     tick(dt) {
       timer -= dt;
-      for (const p of players) {
-        if (!p.isBot || !p.alive || p.pose !== -1) continue;
-        p.botReactAt -= dt;
-        if (p.botReactAt <= 0) {
-          if (subPhase === 'tease') {
-            if (Math.random() < 0.14) {
-              p.pose = shownCue;
-              p.alive = false;
-              p.elimOrder = ++elimCounter;
-              ctx.emitEvent({ kind: 'ko', playerId: p.id, word: 'FOOLED!!' });
-            } else {
-              p.botReactAt = 99;
+      if (subPhase === 'tease') {
+        liftProgress = clamp(liftProgress + dt * 1.1, 0, 0.72);
+        // Clumsy bots sometimes fall for fake-outs!
+        for (const p of players) {
+          if (p.isBot && !p.botPicked && fakeCue >= 0 && liftProgress > 0.45 && p.brain.shouldThink(dt, 1.8)) {
+            if (p.brain.wantsBlunder()) {
+              p.botPicked = true;
+              submitPose(p, fakeCue);
             }
-          } else if (subPhase === 'locked') {
-            p.pose = Math.random() < 0.86 ? shownCue : (shownCue + 1) % 4;
           }
         }
-      }
-
-      if (timer <= 0) {
-        if (subPhase === 'tease') {
-          // Real switch!
-          shownCue = (shownCue + 1 + Math.floor(Math.random() * 3)) % 4;
-          subPhase = 'locked';
-          timer = Math.max(1.15, 2.2 - round * 0.15);
-          for (const p of players) {
-            if (p.isBot && p.alive) p.botReactAt = 0.35 + Math.random() * (timer * 0.65);
+        if (timer <= 0) {
+          subPhase = 'lock';
+          liftProgress = 1;
+          timer = Math.max(1.25, 2.15 - roundNum * 0.11);
+          ctx.emitEvent({ kind: 'pop', word: `MIKAN SAYS: ${CUES[activeCue].icon} ${CUES[activeCue].label}` });
+        }
+      } else if (subPhase === 'lock') {
+        for (const p of players) {
+          if (p.isBot && p.pick < 0 && p.brain.shouldThink(dt, 0.95)) {
+            const pick = p.brain.wantsBlunder() ? Math.floor(Math.random() * 4) : activeCue;
+            submitPose(p, pick);
           }
-          ctx.emitEvent({ kind: 'reveal', word: `REAL CUE: ${cues[shownCue].icon}!!` });
-        } else if (subPhase === 'locked') {
-          subPhase = 'judge';
-          timer = 1.1;
+        }
+        if (timer <= 0 || players.every((p) => p.pick >= 0)) {
           for (const p of players) {
-            if (!p.alive) continue;
-            if (p.pose !== shownCue) {
-              p.alive = false;
-              p.elimOrder = ++elimCounter;
+            if (p.pick < 0) {
+              p.fell = true;
+              p.streak = 0;
               ctx.recordStat(p.id, 'disasters', 1);
-              ctx.emitEvent({ kind: 'ko', playerId: p.id, word: 'DROPPED!!' });
-            } else {
-              p.correctCount++;
-              ctx.addPoints(p.id, 60, '+60 POSE');
-              ctx.recordStat(p.id, 'fastHits', 1);
             }
           }
-        } else {
-          const alive = players.filter((p) => p.alive);
-          if (round >= 7 || (players.length > 1 && alive.length <= 1) || alive.length === 0) {
+          subPhase = 'result';
+          timer = 1.1;
+        }
+      } else if (subPhase === 'result') {
+        if (timer <= 0) {
+          if (roundNum >= 8) {
             ctx.finishNow('MIKAN SAYS: THAT’S A WRAP!!');
             return;
           }
-          startRound();
+          roundNum += 1;
+          nextPose();
         }
       }
     },
+
     getSnapshot() {
       return {
         kind: 'mikan-says',
-        cues,
-        round,
+        roundNum,
+        totalRounds: 8,
         subPhase,
-        shownCue,
-        timer: +Math.max(0, timer).toFixed(2),
+        cues: CUES,
+        activeCue: subPhase === 'tease' ? fakeCue : activeCue,
+        isFakeout: subPhase === 'tease' && fakeCue >= 0,
+        liftProgress,
         players: players.map((p) => ({
-          id: p.id, name: p.name, castId: p.castId, alive: p.alive, pose: p.pose, correctCount: p.correctCount,
+          id: p.id, name: p.name, castId: p.castId,
+          pick: p.pick, fell: p.fell, score: p.score, streak: p.streak,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.correctCount - a.correctCount) || (b.elimOrder - a.elimOrder));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} NAILED EVERY POSE!!` };
+      const sorted = [...players].sort((a, b) => b.score - a.score);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} IS MIKAN’S FAVORITE STAR!!` : 'TRAPDOOR CHAOS!!',
+      };
     },
   };
 }
 
-// 6. PUSHY PIGEONS!! (Pushy Penguins rooftop stampede)
+// =============================================================================
+// 6. PIGEON DODGEBALL!! (Pushy Penguins — Vertical Portrait Rooftop Rail Slide + Flick-Up Hurdle!)
+// =============================================================================
 function createPushyPigeons(ctx) {
   const players = ctx.players.map((p, i) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    x: 0.36 + (i % 2) * 0.14, y: 0.16 + (i / Math.max(1, ctx.players.length)) * 0.68,
-    dx: 0, dy: 0, alive: true, elimOrder: 0, survivedSec: 0,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    x: 0.2 + (i / Math.max(1, ctx.players.length - 1 || 1)) * 0.6,
+    targetX: 0.2 + (i / Math.max(1, ctx.players.length - 1 || 1)) * 0.6,
+    y: 0.78,
+    hopZ: 0,
+    hopT: 0,
+    alive: true,
+    knockT: 0,
+    score: 0,
+    hurdles: 0,
   }));
+
+  let nextPid = 1;
   const pigeons = [];
-  let spawnT = 0.5;
-  let elimCounter = 0;
+  let spawnCd = 0.6;
+  let scoreTick = 0;
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || !pl.alive) return;
-      if (act.kind === 'move') {
-        pl.dx = clamp(Number(act.dx) || 0, -1, 1);
-        pl.dy = clamp(Number(act.dy) || 0, -1, 1);
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || !p.alive) return;
+      if (a.kind === 'rail') {
+        p.targetX = clamp(Number(a.x) || 0.5, 0.08, 0.92);
+      } else if (a.kind === 'tap') {
+        p.targetX = clamp(Number(a.x) || 0.5, 0.08, 0.92);
+      } else if (a.kind === 'move') {
+        p.targetX = clamp(p.targetX + (Number(a.dx) || 0) * 0.07, 0.08, 0.92);
+      } else if (a.kind === 'btn' && a.id === 'hop' && p.hopT <= 0) {
+        p.hopT = 0.44;
+        ctx.emitEvent({ kind: 'jump', x: p.x, y: p.y });
       }
     },
+
     tick(dt, elapsed) {
-      spawnT -= dt;
-      if (spawnT <= 0) {
-        spawnT = Math.max(0.24, 0.72 - elapsed * 0.014);
-        const chonky = Math.random() < 0.25;
+      spawnCd -= dt;
+      scoreTick += dt;
+      if (spawnCd <= 0) {
+        spawnCd = Math.max(0.24, 0.56 - elapsed * 0.008);
+        const roll = Math.random();
+        const type = roll < 0.14 ? 'crumb' : roll < 0.36 ? 'chonker' : 'normal';
         pigeons.push({
-          x: 1.06,
-          y: 0.12 + Math.random() * 0.76,
-          vx: -(0.32 + Math.random() * 0.22 + elapsed * 0.005),
-          r: chonky ? 0.072 : 0.044,
-          chonky,
+          id: `pg_${nextPid++}`,
+          type, // normal (can hurdle) | chonker (must weave!) | crumb (golden bonus!)
+          x: 0.1 + Math.random() * 0.8,
+          y: -0.06,
+          vy: type === 'chonker' ? 0.30 + elapsed * 0.004 : 0.42 + elapsed * 0.006,
+          r: type === 'chonker' ? 0.082 : type === 'crumb' ? 0.048 : 0.052,
+          hurdledBy: {},
         });
       }
 
+      // Move pigeons down the vertical rooftop!
       for (let i = pigeons.length - 1; i >= 0; i--) {
         const g = pigeons[i];
-        g.x += g.vx * dt;
-        if (g.x < -0.1) pigeons.splice(i, 1);
+        g.y += g.vy * dt;
+        if (g.y > 1.12) pigeons.splice(i, 1);
       }
 
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        pl.survivedSec += dt;
-        if (pl.isBot) {
-          let avoidY = 0;
-          let avoidX = 0.55 - pl.x;
-          for (const pg of pigeons) {
-            if (pg.x > pl.x - 0.04 && pg.x - pl.x < 0.32 && Math.abs(pg.y - pl.y) < pg.r + 0.09) {
-              avoidY += pl.y >= pg.y ? 1.5 : -1.5;
+      for (const p of players) {
+        if (!p.alive) {
+          p.y += dt * 0.45;
+          continue;
+        }
+        p.knockT = Math.max(0, p.knockT - dt);
+        if (p.hopT > 0) {
+          p.hopT = Math.max(0, p.hopT - dt);
+          p.hopZ = Math.sin((1 - p.hopT / 0.44) * Math.PI) * 0.15;
+        } else {
+          p.hopZ = 0;
+        }
+
+        if (p.isBot && p.brain && p.brain.shouldThink(dt, 0.75)) {
+          // Find closest incoming hazard
+          const threat = pigeons
+            .filter((g) => g.type !== 'crumb' && g.y < p.y + 0.04 && g.y > p.y - 0.38 && Math.abs(g.x - p.x) < g.r + 0.07)
+            .sort((a, b) => b.y - a.y)[0];
+          if (threat) {
+            if (threat.type === 'normal' && p.hopT <= 0 && Math.random() < 0.45 && !p.brain.wantsBlunder()) {
+              p.hopT = 0.44;
+            } else {
+              const dodgeDir = threat.x > 0.5 ? -1 : 1;
+              p.targetX = clamp(p.x + dodgeDir * (0.18 + Math.random() * 0.12), 0.1, 0.9);
+            }
+          } else {
+            const crumb = pigeons.find((g) => g.type === 'crumb' && g.y < p.y);
+            if (crumb) p.targetX = crumb.x;
+          }
+        }
+
+        const speed = p.isBot ? 6.5 * p.brain.speedScale : 14;
+        p.x += (p.targetX - p.x) * Math.min(1, dt * speed);
+        p.y = Math.max(0.76, p.y - dt * 0.06); // Slowly recover if shoved slightly back
+
+        if (scoreTick >= 1.0) {
+          p.score += 15;
+          ctx.addPoints(p.id, 15);
+        }
+
+        for (let i = pigeons.length - 1; i >= 0; i--) {
+          const g = pigeons[i];
+          const d = dist(p.x, p.y, g.x, g.y);
+          if (d < g.r + 0.045) {
+            if (g.type === 'crumb') {
+              p.score += 80;
+              ctx.addPoints(p.id, 80, 'Golden Crumb!');
+              ctx.emitEvent({ kind: 'pop', x: g.x, y: g.y, word: '🍞 +80!!' });
+              pigeons.splice(i, 1);
+            } else if (g.type === 'normal' && p.hopZ > 0.05) {
+              if (!g.hurdledBy[p.id]) {
+                g.hurdledBy[p.id] = true;
+                p.hurdles += 1;
+                p.score += 35;
+                ctx.addPoints(p.id, 35, 'Style Hurdle!');
+                ctx.recordStat(p.id, 'fastHits', 1);
+                ctx.emitEvent({ kind: 'pop', x: p.x, y: p.y, word: 'STYLE HOP +35!!' });
+              }
+            } else if (p.knockT <= 0) {
+              p.y += g.type === 'chonker' ? 0.14 : 0.095;
+              p.knockT = 0.45;
+              ctx.emitEvent({ kind: 'bonk', x: p.x, y: p.y, word: g.type === 'chonker' ? 'CHONK SHOVE!!' : 'COO BONK!!' });
+              if (p.y > 0.96) {
+                p.alive = false;
+                ctx.recordStat(p.id, 'disasters', 1);
+                ctx.emitEvent({ kind: 'ko', x: p.x, y: 0.94, word: `${p.name.slice(0, 7)} SWEPT OFF!!` });
+              }
             }
           }
-          pl.dx = clamp(avoidX * 2, -1, 1);
-          pl.dy = clamp(avoidY || (0.5 - pl.y) * 0.6, -1, 1);
-        }
-        pl.x = clamp(pl.x + pl.dx * 0.3 * dt, 0.02, 0.88);
-        pl.y = clamp(pl.y + pl.dy * 0.38 * dt, 0.08, 0.92);
-
-        for (const pg of pigeons) {
-          if (dist(pl.x, pl.y, pg.x, pg.y) < pg.r + 0.036) {
-            pl.x -= (pg.chonky ? 0.45 : 0.3) * dt;
-            if (Math.random() < 0.25) ctx.emitEvent({ kind: 'bonk', x: pl.x, y: pl.y, word: 'COO!!' });
-          }
-        }
-        if (pl.x <= 0.045) {
-          pl.alive = false;
-          pl.elimOrder = ++elimCounter;
-          ctx.recordStat(pl.id, 'disasters', 1);
-          ctx.emitEvent({ kind: 'ko', playerId: pl.id, x: pl.x, y: pl.y, word: 'SHOVED OFF!!' });
         }
       }
+      if (scoreTick >= 1.0) scoreTick = 0;
 
       const alive = players.filter((p) => p.alive);
-      if (players.length > 1 && alive.length <= 1) {
-        ctx.finishNow(alive[0] ? `${alive[0].name} OUTLASTED THE FLOCK!!` : 'PIGEON APOCALYPSE!!');
-      } else if (players.length === 1 && alive.length === 0) {
-        ctx.finishNow('SHOVED OFF THE ROOF!!');
+      if (alive.length <= 1 && players.length > 1) {
+        if (alive[0]) {
+          alive[0].score += 180;
+          ctx.addPoints(alive[0].id, 180, 'Rooftop Survivor');
+          ctx.recordStat(alive[0].id, 'survivals', 1);
+        }
+        ctx.finishNow(alive[0] ? `${alive[0].name} OUT-DODGED THE FLOCK!!` : 'PIGEON STAMPEDE!!');
       }
     },
+
     getSnapshot() {
       return {
         kind: 'pushy-pigeons',
-        pigeons: pigeons.map((g) => ({ x: +g.x.toFixed(3), y: +g.y.toFixed(3), r: g.r, chonky: g.chonky })),
+        pigeons: pigeons.map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, r: g.r })),
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), y: +p.y.toFixed(3), alive: p.alive,
+          x: p.x, y: p.y, hopZ: p.hopZ, alive: p.alive, knock: p.knockT > 0, score: p.score,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.survivedSec - a.survivedSec));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} SURVIVED THE PIGEONS!!` };
+      const sorted = [...players].sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.score - a.score);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} IS ROOFTOP DODGE KING!!` : 'FEATHERS EVERYWHERE!!',
+      };
     },
   };
 }
 
-// 7. HOT LASER JUMP!! (Hot Rope Jump with tempo feints & REVERSE!!)
+// =============================================================================
+// 7. HOT LASER JUMP!! (Hot Rope Jump — Tap Anywhere to Jump + Feints + Reverse Flips!)
+// =============================================================================
 function createHotRopeLaser(ctx) {
-  const n = ctx.players.length;
+  let ropeAngle = -Math.PI * 0.5; // 0 = right, PI/2 = bottom (player line!), PI = left, -PI/2 = top
+  let laserDir = 1;
+  let laserSpeed = 2.05;
+  let reverseCd = 7.5;
+  let reverseFlash = 0;
+  let feintTimer = 0;
+  let totalJumps = 0;
+
   const players = ctx.players.map((p, i) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    angle: (i / Math.max(1, n)) * Math.PI * 2,
-    z: 0, vz: 0, alive: true, jumps: 0, elimOrder: 0,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    slot: i,
+    x: 0.20 + (i / Math.max(1, ctx.players.length - 1 || 1)) * 0.60,
+    hopZ: 0,
+    vy: 0,
+    alive: true,
+    crispy: false,
+    jumps: 0,
+    score: 0,
+    clearedPass: false,
   }));
-  let beamAngle = -Math.PI / 2;
-  let dir = 1;
-  let speed = 1.65;
-  let reverseFlash = 0;
-  let nextTwistAt = 8;
-  let elimCounter = 0;
 
-  function doJump(pl) {
-    if (!pl.alive || pl.z > 0.02) return;
-    pl.vz = 2.6;
-    ctx.emitEvent({ kind: 'jump', playerId: pl.id });
+  function doJump(p) {
+    if (!p || !p.alive || p.hopZ > 0.01) return;
+    p.vy = 1.65;
+    p.hopZ = 0.02;
+    ctx.emitEvent({ kind: 'jump', x: p.x, y: 0.66 });
   }
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (pl && (act.kind === 'btn' || act.kind === 'tap')) doJump(pl);
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p) return;
+      if ((a.kind === 'btn' && a.id === 'jump') || a.kind === 'tap') {
+        doJump(p);
+      }
     },
+
     tick(dt, elapsed) {
       reverseFlash = Math.max(0, reverseFlash - dt);
-      if (elapsed >= nextTwistAt) {
-        nextTwistAt += 6.5 + Math.random() * 4;
-        if (Math.random() < 0.55) {
-          dir *= -1;
-          reverseFlash = 1.2;
-          ctx.emitEvent({ kind: 'reveal', word: 'REVERSE!! 🔄' });
-        } else {
-          speed = Math.min(4.2, speed + 0.55);
-          ctx.emitEvent({ kind: 'reveal', word: 'TURBO LASER!! ⚡' });
-        }
+      reverseCd -= dt;
+      if (reverseCd <= 0 && elapsed > 6) {
+        laserDir = -laserDir;
+        reverseFlash = 1.1;
+        reverseCd = 6.5 + Math.random() * 4.5;
+        ctx.emitEvent({ kind: 'rimshot', word: '🔄 REVERSE LASER!!' });
       }
-      const curSpeed = (speed + elapsed * 0.045) * (reverseFlash > 0.6 ? 0.35 : 1);
-      const prevAngle = beamAngle;
-      beamAngle = (beamAngle + dir * curSpeed * dt + Math.PI * 20) % (Math.PI * 2);
 
-      for (const pl of players) {
-        if (!pl.alive) continue;
-        // Angular distance to beam
-        let diff = ((pl.angle - beamAngle) * dir + Math.PI * 4) % (Math.PI * 2);
-        if (pl.isBot && pl.z <= 0.01 && diff < 0.55 && diff > 0.08) {
-          if (Math.random() < 0.88 - elapsed * 0.008) doJump(pl);
+      // Occasional dramatic slow-mo feint
+      if (feintTimer > 0) feintTimer -= dt;
+      else if (Math.random() < dt * 0.14 && elapsed > 5) feintTimer = 0.9;
+
+      const baseSpd = Math.min(4.4, 2.05 + elapsed * 0.068);
+      laserSpeed = feintTimer > 0 ? baseSpd * 0.48 : baseSpd;
+
+      const prevSin = Math.sin(ropeAngle);
+      ropeAngle += laserDir * laserSpeed * dt;
+      const curSin = Math.sin(ropeAngle);
+      const nearGround = curSin > 0.86; // Bottom of swing = right at player feet!
+
+      // Reset pass flag when laser swings overhead
+      if (curSin < 0 && prevSin >= 0) {
+        players.forEach((p) => { p.clearedPass = false; });
+      }
+
+      for (const p of players) {
+        if (!p.alive) continue;
+        if (p.hopZ > 0 || p.vy > 0) {
+          p.hopZ += p.vy * dt;
+          p.vy -= 5.2 * dt;
+          if (p.hopZ <= 0) { p.hopZ = 0; p.vy = 0; }
         }
-        if (pl.z > 0 || pl.vz !== 0) {
-          pl.z += pl.vz * dt;
-          pl.vz -= 8.4 * dt;
-          if (pl.z <= 0) { pl.z = 0; pl.vz = 0; }
+
+        // Humanized bot timing
+        if (p.isBot && p.brain && p.hopZ <= 0 && curSin > 0.45 && curSin < 0.88 && !p.clearedPass) {
+          if (p.brain.shouldThink(dt, 0.55)) {
+            if (!p.brain.wantsBlunder() || elapsed < 5) {
+              doJump(p);
+            }
+          }
         }
-        // Check sweep crossing
-        const dPrev = Math.abs(Math.atan2(Math.sin(pl.angle - prevAngle), Math.cos(pl.angle - prevAngle)));
-        const dNow = Math.abs(Math.atan2(Math.sin(pl.angle - beamAngle), Math.cos(pl.angle - beamAngle)));
-        if (dNow < 0.14 && dPrev >= 0.06) {
-          if (pl.z > 0.16) {
-            pl.jumps++;
-            ctx.addPoints(pl.id, 30, '+30 LEAP');
+
+        if (nearGround && !p.clearedPass) {
+          if (p.hopZ > 0.055) {
+            p.clearedPass = true;
+            p.jumps += 1;
+            totalJumps += 1;
+            const perfect = p.hopZ > 0.14;
+            const pts = perfect ? 55 : 35;
+            p.score += pts;
+            ctx.addPoints(p.id, pts, perfect ? 'Perfect Jump!' : 'Cleared!');
+            ctx.recordStat(p.id, 'fastHits', 1);
+            if (perfect) ctx.emitEvent({ kind: 'pop', x: p.x, y: 0.58, word: '⚡ PERFECT +55!' });
           } else {
-            pl.alive = false;
-            pl.elimOrder = ++elimCounter;
-            ctx.recordStat(pl.id, 'disasters', 1);
-            ctx.emitEvent({ kind: 'ko', playerId: pl.id, word: 'ZAPPED!!' });
+            p.alive = false;
+            p.crispy = true;
+            ctx.recordStat(p.id, 'disasters', 1);
+            ctx.emitEvent({ kind: 'ko', x: p.x, y: 0.66, word: `${p.name.slice(0, 7)} CRISPY!! 🔥` });
           }
         }
       }
 
       const alive = players.filter((p) => p.alive);
-      if (players.length > 1 && alive.length <= 1) {
-        ctx.finishNow(alive[0] ? `${alive[0].name} MASTERED THE LASER!!` : 'LASER WIPEOUT!!');
-      } else if (players.length === 1 && alive.length === 0) {
-        ctx.finishNow('ZAPPED BY THE LASER!!');
+      if (alive.length <= 1 && players.length > 1) {
+        if (alive[0]) {
+          alive[0].score += 180;
+          ctx.addPoints(alive[0].id, 180, 'Laser Master!');
+          ctx.recordStat(alive[0].id, 'survivals', 1);
+        }
+        ctx.finishNow(alive[0] ? `${alive[0].name} OUT-JUMPED THE FIRE CABLE!!` : 'EVERYONE GOT TOASTED!!');
       }
     },
+
     getSnapshot() {
       return {
         kind: 'hot-rope-laser',
-        beamAngle: +beamAngle.toFixed(3),
-        dir,
+        ropeAngle,
+        laserDir,
+        laserSpeed,
         reverseFlash: reverseFlash > 0,
+        feintSlow: feintTimer > 0,
+        totalJumps,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          angle: +p.angle.toFixed(3), z: +p.z.toFixed(3), alive: p.alive, jumps: p.jumps,
+          x: p.x, hopZ: p.hopZ, alive: p.alive, crispy: p.crispy, jumps: p.jumps, score: p.score,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.jumps - a.jumps) || (b.elimOrder - a.elimOrder));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} JUMPED THE FIRE!!` };
+      const sorted = [...players].sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.score - a.score);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} JUMPED TO VICTORY!!` : 'TOASTY STUDIO!!',
+      };
     },
   };
 }
 
-// 8. DON'T LOOK LIVE!! (Look Away — 1-vs-All camera direction mind-game)
+// =============================================================================
+// 8. DON'T LOOK LIVE!! (Look Away — Swipe Any Direction Before 3-2-1 SNAP!!)
+// =============================================================================
 function createLookAwayCamera(ctx) {
-  const dirs = ['up', 'down', 'left', 'right'];
+  const DIRS = ['up', 'down', 'left', 'right'];
+  let roundNum = 1;
+  let subPhase = 'pick'; // pick | snap
+  let timer = 2.6;
+  let cameraIdx = 0;
+
   const players = ctx.players.map((p) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    dir: 'up', caughtCount: 0, catches: 0, alive: true,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    dir: 'up',
+    busted: false,
+    score: 0,
+    picked: false,
   }));
-  let round = 0;
-  let camIdx = 0;
-  let subPhase = 'pick'; // pick | snap
-  let timer = 3.2;
 
   function nextRound() {
-    round++;
-    camIdx = (round - 1) % players.length;
     subPhase = 'pick';
-    timer = 3.2;
-    for (const p of players) p.dir = dirs[Math.floor(Math.random() * 4)];
+    timer = 2.5;
+    cameraIdx = (roundNum - 1) % players.length;
+    players.forEach((p) => { p.dir = DIRS[Math.floor(Math.random() * 4)]; p.busted = false; p.picked = false; });
+    ctx.emitEvent({ kind: 'pop', word: `SHOT #${roundNum}: SWIPE AWAY!!` });
   }
+
   nextRound();
 
   return {
-    onAction(pid, act) {
-      if (subPhase !== 'pick') return;
-      const pl = players.find((p) => p.id === pid);
-      if (pl && dirs.includes(act.id)) {
-        pl.dir = act.id;
-        ctx.emitEvent({ kind: 'pop', playerId: pl.id });
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || subPhase !== 'pick') return;
+      if (a.kind === 'btn' && DIRS.includes(a.id)) {
+        p.dir = a.id;
+        p.picked = true;
       }
     },
+
     tick(dt) {
       timer -= dt;
-      if (timer <= 0) {
-        if (subPhase === 'pick') {
+      if (subPhase === 'pick') {
+        for (const p of players) {
+          if (p.isBot && !p.picked && p.brain.shouldThink(dt, 1.3)) {
+            p.dir = DIRS[Math.floor(Math.random() * 4)];
+            p.picked = true;
+          }
+        }
+        if (timer <= 0) {
           subPhase = 'snap';
-          timer = 2.0;
-          const cam = players[camIdx];
-          ctx.emitEvent({ kind: 'shutter', word: `SNAP!! ${cam.dir.toUpperCase()}!` });
+          timer = 1.85;
+          const cam = players[cameraIdx];
+          let caught = 0;
+          ctx.emitEvent({ kind: 'shutter', word: '📸 SNAP!!' });
           for (const p of players) {
             if (p.id === cam.id) continue;
             if (p.dir === cam.dir) {
-              p.caughtCount++;
-              cam.catches++;
-              ctx.addPoints(cam.id, 100, '+100 CAUGHT');
-              ctx.recordStat(cam.id, 'kos', 1);
+              p.busted = true;
+              caught += 1;
               ctx.recordStat(p.id, 'disasters', 1);
+              ctx.emitEvent({ kind: 'wrong', word: `${p.name.slice(0, 7)} BUSTED!! 📸` });
             } else {
-              ctx.addPoints(p.id, 85, '+85 DODGED');
+              p.score += 90;
+              ctx.addPoints(p.id, 90, 'Looked Away!');
+              ctx.recordStat(p.id, 'survivals', 1);
             }
           }
-        } else {
-          if (round >= Math.min(6, Math.max(4, players.length))) {
-            ctx.finishNow('CAMERAS OFF!!');
+          if (caught > 0) {
+            const pts = caught * 105;
+            cam.score += pts;
+            ctx.addPoints(cam.id, pts, `Caught ${caught}!`);
+            ctx.recordStat(cam.id, 'kos', caught);
+          }
+        }
+      } else if (subPhase === 'snap') {
+        if (timer <= 0) {
+          if (roundNum >= 6) {
+            ctx.finishNow('PAPARAZZI SHOOT COMPLETE!!');
             return;
           }
+          roundNum += 1;
           nextRound();
         }
       }
     },
-    getSnapshot(forPlayerId) {
-      const cam = players[camIdx];
+
+    getSnapshot(viewerId) {
+      const cam = players[cameraIdx];
       return {
         kind: 'look-away-camera',
-        round,
+        roundNum,
+        totalRounds: 6,
         subPhase,
-        timer: +Math.max(0, timer).toFixed(2),
+        countdown: Math.max(0, timer),
         cameraPlayerId: cam?.id,
-        cameraDir: subPhase === 'snap' ? cam?.dir : (forPlayerId === cam?.id ? cam?.dir : null),
+        camDir: subPhase === 'snap' ? cam?.dir : null,
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          dir: subPhase === 'snap' || forPlayerId === p.id ? p.dir : null,
-          caught: subPhase === 'snap' && p.id !== cam?.id && p.dir === cam?.dir,
-          catches: p.catches,
-          caughtCount: p.caughtCount,
+          dir: subPhase === 'snap' || p.id === viewerId ? p.dir : null,
+          busted: p.busted,
+          score: p.score,
+          isCamera: p.id === cam?.id,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => (b.catches - a.catches) - (b.caughtCount - a.caughtCount));
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} DODGED THE SPOTLIGHT!!` };
+      const sorted = [...players].sort((a, b) => b.score - a.score);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} OUTSMARTED THE LENS!!` : 'CAMERA CHAOS!!',
+      };
     },
   };
 }
 
-// 9. GRANDMA'S COOKIE VAULT!! (Sneak 'n' Snore)
+// =============================================================================
+// 9. COOKIE SABOTAGE!! (Hold to Tiptoe UP Olga's Sunny Bakery + Tap Rival to Toss Squeaky Chicken!)
+// =============================================================================
 function createSneakNSnore(ctx) {
+  let olgaState = 'sleep'; // sleep | twitch | awake
+  let stateTimer = 2.4;
+  let snoreSize = 0;
+  let coneAngle = Math.PI * 0.5;
+  let fakeoutSnort = false;
+  let nextChickenId = 1;
+  const chickens = []; // flying rubber chickens!
+
   const players = ctx.players.map((p, i) => ({
     id: p.id, name: p.name, castId: p.castId, isBot: p.isBot,
-    x: 0.08, lane: i, sneaking: false, caught: false, finished: false, finishOrder: 0,
+    brain: p.isBot ? createBotBrain(p.castId, ctx.botDifficulty) : null,
+    laneX: 0.16 + (i / Math.max(1, ctx.players.length - 1 || 1)) * 0.68,
+    progress: 0, // 0 = bottom start, 1 = Golden Cookie Vault at top!
+    holding: false,
+    hiding: true,
+    boxDropT: 0,
+    rattledT: 0, // >0 means hit by a Squeaky Chicken -> noisy box attracts Olga!
+    chickenCd: 2.0,
+    strikes: 0,
+    maxStrikes: 3,
+    bonkT: 0,
+    finished: false,
+    finishRank: 99,
+    score: 0,
+    clutchBonusGiven: false,
   }));
-  let finishCounter = 0;
-  let olgaState = 'sleep'; // sleep | twitch | awake
-  let olgaTimer = 2.4;
+
+  let finishCount = 0;
+
+  function throwSqueakyChicken(thrower, targetId = null) {
+    if (!thrower || thrower.finished || thrower.chickenCd > 0) return;
+    let target = targetId ? players.find((x) => x.id === targetId && x.id !== thrower.id && !x.finished) : null;
+    if (!target) {
+      target = [...players]
+        .filter((x) => x.id !== thrower.id && !x.finished)
+        .sort((a, b) => b.progress - a.progress)[0];
+    }
+    if (!target) return;
+    thrower.chickenCd = 4.6;
+    const sy = 0.85 - thrower.progress * 0.62;
+    const ty = 0.85 - target.progress * 0.62;
+    chickens.push({
+      id: `ch_${nextChickenId++}`,
+      ownerId: thrower.id,
+      targetId: target.id,
+      sx: thrower.laneX, sy,
+      tx: target.laneX, ty,
+      x: thrower.laneX, y: sy,
+      t: 0, dur: 0.36,
+    });
+    ctx.emitEvent({ kind: 'pop', x: thrower.laneX, y: sy, word: '🐔 SQUEAK TOSS!!' });
+  }
 
   return {
-    onAction(pid, act) {
-      const pl = players.find((p) => p.id === pid);
-      if (!pl || pl.caught || pl.finished) return;
-      if (act.kind === 'hold') pl.sneaking = Boolean(act.down);
-      else if (act.kind === 'move') pl.sneaking = (Number(act.dx) || 0) > 0.15;
+    onAction(playerId, a) {
+      const p = players.find((x) => x.id === playerId);
+      if (!p || p.finished) return;
+      if (a.kind === 'hold') {
+        const wasHolding = p.holding;
+        p.holding = Boolean(a.down);
+        p.hiding = !p.holding;
+        if (wasHolding && !p.holding) {
+          p.boxDropT = 0.25;
+          if (olgaState === 'twitch' && !p.clutchBonusGiven) {
+            p.clutchBonusGiven = true;
+            p.score += 40;
+            ctx.addPoints(p.id, 40, 'Clutch Hide!');
+            ctx.emitEvent({ kind: 'pop', x: p.laneX, y: 0.85 - p.progress * 0.62, word: '📦 CLUTCH +40!' });
+          }
+        }
+      } else if (a.kind === 'btn' && a.id === 'chicken') {
+        throwSqueakyChicken(p);
+      } else if (a.kind === 'tap') {
+        // Tapping directly on a rival's lane chucks a Squeaky Chicken at them!
+        const tx = clamp(Number(a.screenX ?? a.x) || 0.5, 0, 1);
+        const rival = players.find((o) => o.id !== p.id && !o.finished && Math.abs(o.laneX - tx) < 0.14);
+        if (rival) throwSqueakyChicken(p, rival.id);
+      }
     },
+
     tick(dt) {
-      olgaTimer -= dt;
-      if (olgaTimer <= 0) {
-        if (olgaState === 'sleep') {
+      stateTimer -= dt;
+      if (olgaState === 'sleep') {
+        snoreSize = 0.35 + Math.abs(Math.sin(stateTimer * 2.6)) * 0.65;
+        if (stateTimer <= 0) {
           olgaState = 'twitch';
-          olgaTimer = 0.65;
-          ctx.emitEvent({ kind: 'pop', word: 'Zzz… HM?!' });
-        } else if (olgaState === 'twitch') {
-          if (Math.random() < 0.28) {
+          fakeoutSnort = Math.random() < 0.28;
+          stateTimer = 0.62 + Math.random() * 0.22;
+          players.forEach((p) => { p.clutchBonusGiven = false; });
+          ctx.emitEvent({ kind: 'pop', x: 0.5, y: 0.16, word: '👂 OLGA TWITCHED!!' });
+        }
+      } else if (olgaState === 'twitch') {
+        snoreSize = Math.max(0, snoreSize - dt * 2.5);
+        if (stateTimer <= 0) {
+          if (fakeoutSnort) {
             olgaState = 'sleep';
-            olgaTimer = 1.6 + Math.random() * 1.4;
+            stateTimer = 1.6 + Math.random() * 1.4;
+            ctx.emitEvent({ kind: 'rimshot', x: 0.5, y: 0.16, word: 'SNORT… FALSE ALARM!!' });
           } else {
             olgaState = 'awake';
-            olgaTimer = 1.35 + Math.random() * 0.7;
-            ctx.emitEvent({ kind: 'bonk', word: 'OLGA SEES YOU!! 👀' });
+            stateTimer = 1.45 + Math.random() * 0.55;
+            coneAngle = Math.PI * 0.5;
+            ctx.emitEvent({ kind: 'buzzer', x: 0.5, y: 0.16, word: '👀 WHO’S THERE?!' });
           }
-        } else {
+        }
+      } else if (olgaState === 'awake') {
+        coneAngle = Math.PI * 0.5 + Math.sin(stateTimer * 6.5) * 0.52;
+        if (stateTimer <= 0) {
           olgaState = 'sleep';
-          olgaTimer = 1.8 + Math.random() * 1.8;
+          stateTimer = 1.85 + Math.random() * 1.55;
         }
       }
 
-      for (const pl of players) {
-        if (pl.caught || pl.finished) continue;
-        if (pl.isBot) {
-          if (olgaState === 'sleep') pl.sneaking = true;
-          else if (olgaState === 'twitch') pl.sneaking = Math.random() < 0.15;
-          else pl.sneaking = Math.random() < 0.03;
+      // Update flying rubber chickens!
+      for (let i = chickens.length - 1; i >= 0; i--) {
+        const ch = chickens[i];
+        ch.t += dt;
+        const k = clamp(ch.t / ch.dur, 0, 1);
+        const tgt = players.find((x) => x.id === ch.targetId);
+        if (tgt) ch.ty = 0.85 - tgt.progress * 0.62;
+        ch.x = ch.sx + (ch.tx - ch.sx) * k;
+        ch.y = ch.sy + (ch.ty - ch.sy) * k - Math.sin(k * Math.PI) * 0.18;
+        if (k >= 1) {
+          if (tgt && !tgt.finished) {
+            tgt.rattledT = 1.65;
+            const owner = players.find((x) => x.id === ch.ownerId);
+            if (owner) {
+              owner.score += 35;
+              ctx.addPoints(owner.id, 35, '🐔 Squeak Sabotage!');
+              ctx.recordStat(owner.id, 'kos', 1);
+            }
+            ctx.emitEvent({ kind: 'rimshot', x: tgt.laneX, y: ch.ty, word: '🐔 HONK!! BOX RATTLED!' });
+          }
+          chickens.splice(i, 1);
         }
-        if (pl.sneaking) {
-          if (olgaState === 'awake') {
-            pl.caught = true;
-            pl.sneaking = false;
-            ctx.recordStat(pl.id, 'disasters', 1);
-            ctx.emitEvent({ kind: 'ko', playerId: pl.id, word: 'BUSTED!! 🍪' });
-          } else {
-            pl.x += 0.145 * dt;
-            if (pl.x >= 0.86) {
-              pl.finished = true;
-              pl.sneaking = false;
-              pl.finishOrder = ++finishCounter;
-              ctx.addPoints(pl.id, 150, '+150 COOKIE!');
-              ctx.emitEvent({ kind: 'reveal', playerId: pl.id, word: 'COOKIE SNAGGED!!' });
+      }
+
+      for (const p of players) {
+        if (p.finished) continue;
+        p.bonkT = Math.max(0, p.bonkT - dt);
+        p.boxDropT = Math.max(0, p.boxDropT - dt);
+        p.rattledT = Math.max(0, p.rattledT - dt);
+        p.chickenCd = Math.max(0, p.chickenCd - dt);
+
+        if (p.isBot && p.brain) {
+          if (olgaState === 'sleep') {
+            if (!p.holding && p.brain.shouldThink(dt, 0.85)) {
+              p.holding = true; p.hiding = false;
+            }
+          } else if (olgaState === 'twitch' || olgaState === 'awake') {
+            if (p.holding && p.brain.shouldThink(dt, 0.65)) {
+              if (!p.brain.wantsBlunder() || olgaState === 'awake') {
+                p.holding = false; p.hiding = true; p.boxDropT = 0.22;
+              }
+            }
+            // Cheeky bots toss Squeaky Chickens right as Olga twitches!
+            if (olgaState === 'twitch' && p.chickenCd <= 0 && Math.random() < dt * 0.55) {
+              throwSqueakyChicken(p);
+            }
+          }
+        }
+
+        // Caught by Grandma Olga: EITHER moving while awake OR rattling from a Squeaky Chicken!
+        if (olgaState === 'awake' && p.bonkT <= 0 && (p.holding || p.rattledT > 0)) {
+          const wasSabotaged = p.rattledT > 0 && !p.holding;
+          p.strikes += 1;
+          p.bonkT = 0.9;
+          p.rattledT = 0;
+          p.holding = false;
+          p.hiding = true;
+          p.progress = Math.max(0, p.progress - (p.strikes >= p.maxStrikes ? 0.32 : 0.22));
+          ctx.recordStat(p.id, 'disasters', 1);
+          ctx.emitEvent({
+            kind: 'mallet',
+            x: p.laneX,
+            y: 0.84 - p.progress * 0.60,
+            word: wasSabotaged ? '🐔 RATTED OUT!! BONK!' : 'BUSTED!! BACK UP!!',
+          });
+          continue;
+        }
+
+        if (p.holding && p.bonkT <= 0) {
+          const spd = p.isBot ? 0.145 * p.brain.speedScale : 0.165;
+          p.progress = Math.min(1, p.progress + spd * dt);
+          if (p.progress >= 1) {
+            p.finished = true;
+            finishCount += 1;
+            p.finishRank = finishCount;
+            const pts = Math.max(120, 320 - (finishCount - 1) * 75);
+            p.score += pts;
+            ctx.addPoints(p.id, pts, finishCount === 1 ? '🍪 COOKIE THIEF #1!!' : `Finished #${finishCount}`);
+            ctx.recordStat(p.id, 'survivals', 1);
+            ctx.emitEvent({ kind: 'reveal', x: p.laneX, y: 0.22, word: `🍪 ${p.name.slice(0, 7)} GOT THE COOKIE!!` });
+            if (finishCount >= Math.min(2, players.length)) {
+              ctx.finishNow(`${players.find((x) => x.finishRank === 1)?.name || p.name} RAIDED THE COOKIE VAULT!!`);
+              return;
             }
           }
         }
       }
-
-      const active = players.filter((p) => !p.caught && !p.finished);
-      if (active.length === 0) ctx.finishNow('COOKIE VAULT CLOSED!!');
     },
+
     getSnapshot() {
       return {
         kind: 'sneak-n-snore-olga',
         olgaState,
+        snoreSize,
+        coneAngle,
+        chickens: chickens.map((c) => ({ id: c.id, x: c.x, y: c.y })),
         players: players.map((p) => ({
           id: p.id, name: p.name, castId: p.castId,
-          x: +p.x.toFixed(3), lane: p.lane, sneaking: p.sneaking, caught: p.caught, finished: p.finished,
+          laneX: p.laneX, progress: p.progress,
+          holding: p.holding, hiding: p.hiding, boxDropT: p.boxDropT,
+          rattled: p.rattledT > 0, chickenReady: p.chickenCd <= 0,
+          bonk: p.bonkT > 0, strikes: p.strikes, maxStrikes: p.maxStrikes,
+          finished: p.finished, score: p.score,
         })),
       };
     },
+
     finalize() {
-      const ranked = [...players].sort((a, b) => {
-        if (a.finished !== b.finished) return a.finished ? -1 : 1;
-        if (a.finished && b.finished) return a.finishOrder - b.finishOrder;
-        if (a.caught !== b.caught) return a.caught ? 1 : -1;
-        return b.x - a.x;
-      });
-      return { winners: awardPlacementPoints(ctx, ranked.map((p) => p.id)), headline: `${ranked[0]?.name || 'STAR'} RAIDED THE COOKIE VAULT!!` };
+      for (const p of players) {
+        if (!p.finished) {
+          const pts = Math.round(p.progress * 150);
+          p.score += pts;
+          ctx.addPoints(p.id, pts, 'Sneak Distance');
+        }
+      }
+      const sorted = [...players].sort((a, b) => a.finishRank - b.finishRank || b.progress - a.progress);
+      return {
+        winners: sorted[0] ? [sorted[0].id] : [],
+        headline: sorted[0] ? `${sorted[0].name} STOLE GRANDMA’S GOLDEN COOKIE!!` : 'COOKIE SABOTAGE!!',
+      };
     },
   };
 }

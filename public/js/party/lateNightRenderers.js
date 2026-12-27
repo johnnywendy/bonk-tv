@@ -51,8 +51,10 @@ export function renderLateNightBackdrop(g, w, h, t, snap, meta) {
  */
 function renderDoodleSVG(strokes = []) {
   const paths = (strokes || []).map((st) => {
-    if (!st.pts || st.pts.length < 2) return '';
-    const d = st.pts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${(pt[0] * 160).toFixed(1)} ${(pt[1] * 110).toFixed(1)}`).join(' ');
+    if (!st || !Array.isArray(st.pts) || st.pts.length < 2) return '';
+    const validPts = st.pts.filter((pt) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1])));
+    if (validPts.length < 2) return '';
+    const d = validPts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${(Number(pt[0]) * 160).toFixed(1)} ${(Number(pt[1]) * 110).toFixed(1)}`).join(' ');
     return `<path d="${d}" fill="none" stroke="${esc(st.color || '#FFE033')}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
   }).join('');
   return `<svg viewBox="0 0 160 110" class="pitch-doodle-svg"><rect width="160" height="110" rx="10" fill="#161026" stroke="#12101A" stroke-width="4"/>${paths}</svg>`;
@@ -66,11 +68,21 @@ function renderDoodleSVG(strokes = []) {
 export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendAction, uiState }) {
   if (!snap || !container) return;
 
-  // Dynamic timer/status update without wiping active text inputs or doodle canvas!
+  // Dynamic timer/status/hints/dots update without wiping active text inputs or doodle canvas!
   const timerEl = container.querySelector('[data-ln-timer]');
   if (timerEl && snap.timer !== undefined) timerEl.textContent = `${snap.timer}s`;
   const potEl = container.querySelector('[data-ln-pot]');
   if (potEl && snap.pot !== undefined) potEl.textContent = `★ ${snap.pot}`;
+  const hintsEl = container.querySelector('[data-ln-hints]');
+  if (hintsEl && Array.isArray(snap.hints)) {
+    hintsEl.textContent = snap.hints.length ? `💡 HINT: ${snap.hints.join(' • ')}` : '';
+    hintsEl.style.display = snap.hints.length ? '' : 'none';
+  }
+  const dotsEl = container.querySelector('[data-ln-dots]');
+  if (dotsEl && Array.isArray(snap.players)) {
+    const flagKey = dotsEl.dataset.lnDots;
+    if (flagKey) dotsEl.innerHTML = renderPlayerDots(snap.players, flagKey);
+  }
 
   // Handle BONK SCREW hazard overlay dynamically!
   const screwEl = container.querySelector('.screw-hazard-overlay');
@@ -112,7 +124,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
               <button id="ln-lie-help" class="btn btn-yellow btn-small">🎲 ALFONSO HELP!</button>
             </div>
           `}
-          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+          <div class="ln-status-row" data-ln-dots="submitted">${renderPlayerDots(snap.players, 'submitted')}</div>
         </div>`;
       const inp = container.querySelector('#ln-lie-input');
       const submit = () => {
@@ -161,7 +173,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
               <button id="ln-cap-help" class="btn btn-yellow btn-small">🎲 QUIP ME!</button>
             </div>
           `}
-          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+          <div class="ln-status-row" data-ln-dots="submitted">${renderPlayerDots(snap.players, 'submitted')}</div>
         </div>`;
       const inp = container.querySelector('#ln-cap-input');
       const submit = () => { if (inp?.value.trim()) sendAction({ kind: 'text', value: inp.value.trim() }); };
@@ -209,7 +221,7 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
           <div class="ln-kicker">🦎 CLUE WAVE ${snap.waveIdx + 1}/2 • <span data-ln-timer>${snap.timer}s</span></div>
           <div class="ln-headline">${esc(promptText)}</div>
           ${inputHtml}
-          <div class="ln-status-row">${renderPlayerDots(snap.players, 'submitted')}</div>
+          <div class="ln-status-row" data-ln-dots="submitted">${renderPlayerDots(snap.players, 'submitted')}</div>
         </div>`;
       container.querySelectorAll('.ln-clue-btn').forEach((b) => {
         b.addEventListener('click', () => sendAction({ kind: 'clue', value: b.dataset.val }));
@@ -447,13 +459,14 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
 
   // 8. GIBBERISH BROADCAST!!
   if (kind === 'gibberish-tv') {
+    const screwTargets = (snap.players || []).filter((p) => p.id !== myPlayerId && !p.solved && !p.lockedOut);
     container.innerHTML = `
       <div class="ln-stage-card">
         <div class="ln-kicker">🗣️ SAY IT OUT LOUD! • CLUE: ${esc(snap.clue)} • <span data-ln-pot>★ ${snap.pot}</span> • <span data-ln-timer>${snap.timer}s</span></div>
         <div class="ln-gibberish-big">“${esc(snap.gibberish)}”</div>
-        ${(snap.hints || []).length ? `<div class="ln-quip">💡 HINT: ${esc(snap.hints.join(' • '))}</div>` : ''}
+        <div class="ln-quip" data-ln-hints style="${(snap.hints || []).length ? '' : 'display:none'}">${(snap.hints || []).length ? `💡 HINT: ${esc(snap.hints.join(' • '))}` : ''}</div>
         ${isTvHost ? `<div class="ln-tv-hint">📱 Stars are racing to decode the gibberish!</div>` : snap.mySolved ? `
-          <div class="ln-locked-box">✅ DECODED!! Waiting for rivals…</div>
+          <div class="ln-locked-box">✅ LOCKED IN!! Waiting for rivals…</div>
         ` : snap.inPanic ? `
           <div class="ln-kicker" style="background:var(--magenta);color:var(--cream)">🚨 FINAL 8s PANIC MODE — PICK ONE!</div>
           <div class="ln-choice-grid">${(snap.panicChoices || []).map((c, i) => `<button class="ln-choice-btn ln-panic-btn" data-idx="${i}"><div class="ln-choice-txt">${esc(c)}</div></button>`).join('')}</div>
@@ -463,13 +476,20 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
             <button id="ln-gib-send" class="btn btn-primary btn-small">DECODE!</button>
           </div>
         `}
-        <div class="ln-status-row">${renderPlayerDots(snap.players, 'solved')}</div>
+        ${!isTvHost && !snap.mySolved && snap.myScrewsLeft > 0 && screwTargets.length > 0 ? `
+          <div class="ln-screw-bar">
+            <span>🔩 BONK SCREW (${snap.myScrewsLeft} LEFT):</span>
+            ${screwTargets.map((t) => `<button class="btn btn-small btn-magenta ln-screw-btn" data-tid="${t.id}">🔩 SCREW ${esc(t.name)}</button>`).join('')}
+          </div>
+        ` : ''}
+        <div class="ln-status-row" data-ln-dots="solved">${renderPlayerDots(snap.players, 'solved')}</div>
       </div>`;
     const gi = container.querySelector('#ln-gib-in');
     const go = () => { if (gi?.value.trim()) { sendAction({ kind: 'guess', value: gi.value.trim() }); gi.value = ''; } };
     container.querySelector('#ln-gib-send')?.addEventListener('click', go);
     gi?.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     container.querySelectorAll('.ln-panic-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'panicPick', value: Number(b.dataset.idx) })));
+    container.querySelectorAll('.ln-screw-btn').forEach((b) => b.addEventListener('click', () => sendAction({ kind: 'screw', targetId: b.dataset.tid })));
     return;
   }
 
@@ -549,14 +569,16 @@ export function updateLateNightUI(container, snap, { myPlayerId, isTvHost, sendA
 function buildRenderKey(snap, myPlayerId, isTvHost) {
   const k = snap.kind;
   const tv = isTvHost ? 'tv' : 'pl';
-  if (k === 'fake-news') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myLie)}:${snap.myVote}:${(snap.players || []).filter((p) => p.submitted || p.voted).length}`;
-  if (k === 'caption-chaos') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myCaption)}:${snap.myVote}:${(snap.players || []).filter((p) => p.submitted || p.voted).length}`;
-  if (k === 'impostor-star') return `${k}:${tv}:${snap.subPhase}:${snap.waveIdx}:${Boolean(snap.myClue)}:${snap.myAccuse}:${(snap.players || []).filter((p) => p.submitted).length}`;
+  // Keep keys free of other players' submission/hint counts during text-entry phases
+  // so active inputs & keyboard focus are NEVER destroyed mid-typing!
+  if (k === 'fake-news') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myLie)}:${snap.myVote}`;
+  if (k === 'caption-chaos') return `${k}:${tv}:${snap.subPhase}:${Boolean(snap.myCaption)}:${snap.myVote}`;
+  if (k === 'impostor-star') return `${k}:${tv}:${snap.subPhase}:${snap.waveIdx}:${Boolean(snap.myClue)}:${snap.myAccuse}`;
   if (k === 'pitch-tank') return `${k}:${tv}:${snap.subPhase}:${snap.mySubmitted}:${snap.myBucksLeft}:${(snap.pitches || []).map((p) => p.funding).join(',')}`;
   if (k === 'majority-meltdown') return `${k}:${tv}:${snap.act}:${snap.subPhase}:${snap.myPick}`;
   if (k === 'ydk-bonk') return `${k}:${tv}:${snap.qIdx}:${snap.subPhase}:${snap.myPick}:${snap.myScrewsLeft}:${(snap.players || []).filter((p) => p.answered).length}`;
   if (k === 'dis-or-dat') return `${k}:${tv}:${snap.myIdx}:${snap.myDone}:${(snap.players || []).map((p) => p.idx).join(',')}`;
-  if (k === 'gibberish-tv') return `${k}:${tv}:${snap.inPanic}:${(snap.hints || []).length}:${snap.mySolved}:${(snap.players || []).filter((p) => p.solved).length}`;
+  if (k === 'gibberish-tv') return `${k}:${tv}:${snap.inPanic}:${snap.mySolved}:${snap.myScrewsLeft}`;
   if (k === 'auction-doom') return `${k}:${tv}:${snap.crateIdx}:${snap.subPhase}:${snap.highBid}:${snap.highBidderId}:${snap.mySideBet}`;
   if (k === 'bonk-attack') return `${k}:${tv}:${snap.pairIdx}:${snap.claimedBy}:${snap.myLocked}`;
   return `${k}:${tv}`;

@@ -5,6 +5,7 @@ import { SCENES } from './art/sceneBackdrops.js';
 import { soundEngine } from './audio/soundEngine.js';
 import { SocketClient } from './net/socketClient.js';
 import { StageHost } from './engine/stageHost.js';
+import { DifficultyScaler } from './engine/difficultyScaler.js';
 import { PartyHost } from './party/partyHost.js';
 import { drawQRCode } from './ui/qrCode.js';
 import { GAME_REGISTRY, getGameModule } from './games/registry.js';
@@ -28,6 +29,7 @@ const state = {
   ramps: {},
   partyPresets: {},
   speedTiers: [],
+  mutators: {},
   randomNames: FALLBACK_RANDOM_NAMES,
   myCastId: localStorage.getItem('bonk_cast') || 'alpaca',
   myName: localStorage.getItem('bonk_name') || '',
@@ -38,6 +40,8 @@ const state = {
   practiceMode: false,
   practiceGameId: null,
   practiceLevel: 1,
+  practiceOverclock: 0,
+  practiceMutator: 'none', // none | random | mutatorId
   arcadeTab: 'micro', // micro | bonkparty | latenight
   arcadeFilter: 'all',
   feverBg: false,
@@ -119,7 +123,9 @@ function pickRandomName() {
 }
 
 // Pre-Join Green Room Peek (GET /api/room/:code)
+let roomPeekSeq = 0;
 async function fetchRoomPeek(rawCode) {
+  const reqId = ++roomPeekSeq;
   const code = String(rawCode || '').trim().toUpperCase();
   const card = $('room-peek-card');
   if (!card) return;
@@ -130,12 +136,14 @@ async function fetchRoomPeek(rawCode) {
   }
   try {
     const res = await fetch(`/api/room/${encodeURIComponent(code)}`);
+    if (reqId !== roomPeekSeq) return;
     if (!res.ok) {
       card.classList.remove('hidden');
       card.innerHTML = `<div class="peek-empty">📡 Channel <strong>${escapeHtml(code)}</strong> not live yet — double-check the 4-letter code!</div>`;
       return;
     }
     const data = await res.json();
+    if (reqId !== roomPeekSeq) return;
     const pills = (data.players || [])
       .map(
         (p) => `
@@ -157,6 +165,7 @@ async function fetchRoomPeek(rawCode) {
       ${data.takenCastIds?.length ? `<div class="peek-taken">Claimed stars: ${data.takenCastIds.map((id) => getCastMember(id).name).join(', ')}</div>` : ''}
     `;
   } catch {
+    if (reqId !== roomPeekSeq) return;
     card.classList.add('hidden');
   }
 }
@@ -305,12 +314,22 @@ function renderLobby() {
     updateMyStickerButton();
   }
 
+  const maxPlayers = room.maxPlayers || (room.mode === 'bonkparty' ? 4 : 8);
   $('lobby-code').textContent = room.code;
   $('lobby-tv-tag').classList.toggle('hidden', !state.isTvHost);
   $('lobby-tv-connected').classList.toggle('hidden', !room.hasTvScreen || state.isTvHost);
   $('cast-picker-panel').classList.toggle('hidden', state.isTvHost);
   $('lobby-name-editor').classList.toggle('hidden', state.isTvHost);
   $('lobby-count').textContent = String(room.players.length);
+  const maxEl = $('lobby-max');
+  if (maxEl) maxEl.textContent = String(maxPlayers);
+  const fillBtn = $('btn-fill-bots');
+  if (fillBtn) {
+    fillBtn.textContent = `⚡ FILL TO ${maxPlayers}`;
+    fillBtn.disabled = room.players.length >= maxPlayers;
+  }
+  const addBtn = $('btn-add-bot');
+  if (addBtn) addBtn.disabled = room.players.length >= maxPlayers;
 
   // Sync stage name input cleanly when not actively focused
   const nameInp = $('lobby-name-input');
@@ -342,15 +361,16 @@ function renderLobby() {
   const joinUrl = `${location.origin}/?join=${room.code}`;
   try { drawQRCode(qrCanvas, joinUrl, '#12101A', '#FFFFFF'); } catch { /* ignore */ }
 
-  // 8-SEAT STUDIO WAITING STAGE (Filled Stars + Styled Empty Open Seats!)
+  // DYNAMIC 4-SEAT (Party) OR 8-SEAT (Blitz/Late Night) STUDIO WAITING STAGE!
   const seatsHtml = [];
-  for (let i = 0; i < 8; i++) {
+  const slotCount = Math.max(maxPlayers, room.players.length);
+  for (let i = 0; i < slotCount; i++) {
     const p = room.players[i];
     if (p) {
       const c = getCastMember(p.castId);
       const isPMe = p.id === state.playerId;
       const isPHost = p.id === room.hostId;
-      const badge = isPHost ? '👑 HOST' : p.isBot ? '🤖 AI BOT' : p.ready ? '✅ READY' : 'LIVE';
+      const badge = isPHost ? '👑 HOST' : p.isBot ? '🤖 BOT' : p.ready ? '✅ READY' : 'LIVE';
       seatsHtml.push(`
         <div class="seat-card filled ${isPMe ? 'is-me' : ''} ${p.ready || isPHost ? 'is-ready' : ''}">
           <div class="rc-ava">${renderCastSVG(p.castId, p.ready || isPHost ? 'hyped' : 'happy')}</div>
@@ -364,12 +384,14 @@ function renderLobby() {
       seatsHtml.push(`
         <div class="seat-card empty">
           <div class="seat-empty-icon">🎙️</div>
-          <div class="seat-empty-txt">WAITING FOR STAR…</div>
+          <div class="seat-empty-txt">OPEN SEAT</div>
         </div>`);
     }
   }
-  $('lobby-players').innerHTML = seatsHtml.join('');
-  $('lobby-players').querySelectorAll('.rm-bot').forEach((btn) => {
+  const playersBox = $('lobby-players');
+  playersBox.classList.toggle('seats-4', maxPlayers <= 4);
+  playersBox.innerHTML = seatsHtml.join('');
+  playersBox.querySelectorAll('.rm-bot').forEach((btn) => {
     btn.addEventListener('click', () => socket.send({ type: 'remove_bot', botId: btn.dataset.bot }));
   });
 
@@ -453,7 +475,7 @@ function renderLobby() {
     }
   } else {
     const presets = state.partyPresets?.[room.mode] || {};
-    $('party-preset-head').textContent = room.mode === 'bonkparty' ? 'PARTY LENGTH (25 ZERO-TYPING GAMES)' : 'LATE NIGHT FORMAT (10 JACKBOX/YDKJ GAMES)';
+    $('party-preset-head').textContent = room.mode === 'bonkparty' ? 'PARTY LENGTH (10 PURE-PVP GAMES)' : 'LATE NIGHT FORMAT (10 JACKBOX/YDKJ GAMES)';
     const pBox = $('party-preset-selector');
     pBox.innerHTML = Object.values(presets)
       .map(
@@ -472,6 +494,26 @@ function renderLobby() {
           } else {
             socket.send({ type: 'set_party_preset', preset: btn.dataset.preset });
           }
+        });
+      });
+    }
+  }
+
+  const botBox = $('bot-difficulty-selector');
+  if (botBox && state.botDifficulties) {
+    botBox.innerHTML = Object.values(state.botDifficulties)
+      .map(
+        (bd) => `
+        <button class="ramp-btn ${(room.botDifficulty || 'normal') === bd.id ? 'active' : ''}" data-botdiff="${bd.id}" title="${escapeHtml(bd.desc)}" ${isHost ? '' : 'disabled'}>
+          ${escapeHtml(bd.name)}
+        </button>`
+      )
+      .join('');
+    if (isHost) {
+      botBox.querySelectorAll('.ramp-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundEngine.pop(1.2);
+          socket.send({ type: 'set_bot_difficulty', difficulty: btn.dataset.botdiff });
         });
       });
     }
@@ -555,7 +597,8 @@ function renderLiveStrip() {
     })
     .join('');
 
-  if (state.isTvHost && !state.inPartySession) renderTvMonitor();
+  const me = room.players.find((p) => p.id === state.playerId);
+  if ((state.isTvHost || (me && me.eliminated)) && !state.inPartySession) renderTvMonitor();
 }
 
 function renderTvMonitor() {
@@ -583,7 +626,16 @@ function renderTvMonitor() {
     .join('');
 }
 
-// Solo Practice Arcade — 3 Tabs (60 Micro-Blitz + 25 Super BONK Party + 10 Late Night BONK = 95 Games!)
+function updateArcadeHeading() {
+  if (state.arcadeTab !== 'micro') return;
+  const lvlStr = state.practiceOverclock > 0 ? `OC +${state.practiceOverclock} ⚡` : `LVL ${state.practiceLevel}`;
+  const mutStr = state.practiceMutator && state.practiceMutator !== 'none'
+    ? ` • ${state.practiceMutator === 'random' ? '🎲 RANDOM MUTATOR' : (state.mutators?.[state.practiceMutator]?.badge || state.practiceMutator)}`
+    : '';
+  $('arcade-heading').textContent = `60 MICRO-BLITZ STAGES (${lvlStr}${mutStr})`;
+}
+
+// Solo Practice Arcade — 3 Tabs (60 Micro-Blitz + 10 Super BONK Party + 10 Late Night BONK = 80 Games!)
 function renderArcade() {
   const grid = $('arcade-grid');
   const isMicro = state.arcadeTab === 'micro';
@@ -591,7 +643,12 @@ function renderArcade() {
   $('arcade-party-note').classList.toggle('hidden', isMicro);
 
   if (isMicro) {
-    $('arcade-heading').textContent = `60 MICRO-BLITZ STAGES & BOSSES (LVL ${state.practiceLevel})`;
+    document.querySelectorAll('#arcade-lvl-picker .lvl-pill').forEach((btn) => {
+      const lvl = Number(btn.dataset.lvl) || 1;
+      const oc = Number(btn.dataset.oc) || 0;
+      btn.classList.toggle('active', lvl === state.practiceLevel && oc === (state.practiceOverclock || 0));
+    });
+    updateArcadeHeading();
     const list = state.catalog.filter((g) => {
       if (state.arcadeFilter === 'boss') return g.isBoss;
       if (state.arcadeFilter === 'standard') return !g.isBoss;
@@ -622,10 +679,10 @@ function renderArcade() {
     const mode = state.arcadeTab;
     const list = state.partyGames.filter((g) => g.mode === mode);
     $('arcade-heading').textContent = mode === 'bonkparty'
-      ? '25 SUPER BONK PARTY!! GAMES (ZERO TYPING!)'
+      ? '10 SUPER BONK PARTY!! PURE-PVP SHOWDOWNS'
       : '10 LATE NIGHT BONK!! SHOWDOWNS';
     $('arcade-party-note').textContent = mode === 'bonkparty'
-      ? '🎲 Tap any game to launch immediately with 3 lively AI Bots — big zero-typing touch & arrow controls!'
+      ? '🎲 10 curated 4-player PvP couch brawls & mind-games — zero filler, bright stages, phone-native controls!'
       : '🎙️ Tap any Jackbox or You Don’t Know Jack showdown to play immediately against 3 hilarious AI Bots!';
 
     grid.innerHTML = list
@@ -661,75 +718,129 @@ function renderArcade() {
   }
 }
 
-function launchPractice(gameId, level = state.practiceLevel) {
+function resolvePracticeMutator(mutKey) {
+  if (!mutKey || mutKey === 'none') return null;
+  const list = Object.values(state.mutators || {}).filter((m) => m.practiceAllowed !== false);
+  if (mutKey === 'random') {
+    return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  }
+  return state.mutators?.[mutKey] || null;
+}
+
+function updateMutatorChip(mutator) {
+  const el = $('hud-mutator');
+  if (!el) return;
+  if (!mutator) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.textContent = mutator.badge || mutator.name || '⚡ MUTATOR';
+  const cls = mutator.color === 'cyan'
+    ? 'chip-cyan'
+    : mutator.color === 'yellow' || mutator.color === 'gold'
+      ? 'chip-yellow'
+      : mutator.color === 'kaizo'
+        ? 'chip-kaizo'
+        : 'chip-magenta';
+  el.className = `hud-chip ${cls}`;
+}
+
+function launchPractice(gameId, level = state.practiceLevel, overclock = state.practiceOverclock, mutKey = state.practiceMutator) {
   const meta = state.catalog.find((g) => g.id === gameId);
   if (!meta) return;
   partyHost.stop();
   state.inPartySession = false;
   const lvl = Math.max(1, Math.min(10, Number(level) || 1));
+  const oc = lvl >= 10 ? Math.max(0, Math.min(6, Number(overclock) || 0)) : 0;
   state.practiceLevel = lvl;
-  const tier = state.speedTiers[lvl - 1] || { level: lvl, multiplier: 1 + (lvl - 1) * 0.135, introMs: Math.max(900, 1550 - (lvl - 1) * 72), badge: `LVL ${lvl}` };
-  const durationMs = Math.max(meta.isBoss ? 8800 : 2700, Math.round(meta.baseDurationMs / tier.multiplier));
+  state.practiceOverclock = oc;
+  const mutator = resolvePracticeMutator(mutKey);
+
+  const tier = state.speedTiers[lvl - 1] || DifficultyScaler.getTier(lvl);
+  const gameDurationMs = DifficultyScaler.computeDurationMs(meta.baseDurationMs, lvl, meta.isBoss, meta.control);
+  const simSpeed = DifficultyScaler.computeSimSpeed(oc, { control: meta.control, mutatorId: mutator?.id || null });
+  const durationMs = Math.round(gameDurationMs / simSpeed);
+  const rawIntro = meta.isBoss
+    ? Math.max(1150, 1780 - (lvl - 1) * 55 - oc * 35)
+    : Math.max(580, (tier.introMs || 1450) - oc * 42);
+  const introMs = mutator?.introScale ? Math.max(540, Math.round(rawIntro * mutator.introScale)) : rawIntro;
 
   const mod = getGameModule(gameId);
   state.practiceMode = true;
   state.practiceGameId = gameId;
-  state.feverBg = Boolean(meta.isBoss || lvl >= 7);
+  state.feverBg = Boolean(meta.isBoss || lvl >= 7 || oc > 0 || mutator);
   showScreen('stage');
   $('tv-monitor').classList.add('hidden');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.remove('hidden');
   $('hud-round').textContent = meta.isBoss ? 'BOSS LAB' : meta.control.toUpperCase();
-  $('hud-speed').textContent = tier.badge;
-  $('hud-speed').className = `hud-chip ${lvl >= 9 ? 'chip-kaizo' : lvl >= 6 ? 'chip-magenta' : lvl >= 3 ? 'chip-yellow' : 'chip-cyan'}`;
+  $('hud-speed').textContent = oc > 0 ? `OC +${oc} 💀` : tier.badge;
+  $('hud-speed').className = `hud-chip ${lvl >= 9 || oc > 0 ? 'chip-kaizo' : lvl >= 6 ? 'chip-magenta' : lvl >= 3 ? 'chip-yellow' : 'chip-cyan'}`;
+  updateMutatorChip(mutator);
   $('hud-lives').classList.add('hidden');
-  $('hud-score').textContent = `LVL ${lvl}/10`;
+  $('hud-score').textContent = oc > 0 ? `OC +${oc}` : `LVL ${lvl}/10`;
   renderLiveStrip();
 
-  if (lvl >= 9) soundEngine.startGroove(tier.multiplier, 'finale');
-  else if (lvl >= 6) soundEngine.startGroove(tier.multiplier, 'party');
-  else soundEngine.startGroove(tier.multiplier, 'normal');
+  const musicMult = (tier.multiplier || 1) * simSpeed;
+  if (lvl >= 9 || oc > 0) soundEngine.startGroove(musicMult, 'finale');
+  else if (lvl >= 6) soundEngine.startGroove(musicMult, 'party');
+  else soundEngine.startGroove(musicMult, 'normal');
 
   stageHost.setCastContext(state.myCastId, ['alpaca', 'capybara', 'shiba', 'owl', 'goat', 'mouse', 'hippo']);
   stageHost.start(mod, {
     meta,
     durationMs,
-    introMs: meta.isBoss ? Math.max(1250, 1800 - (lvl - 1) * 55) : (tier.introMs || 1450),
+    gameDurationMs,
+    simSpeed,
+    overclock: oc,
+    mutator,
+    introMs,
     outroMs: 1050,
     difficulty: lvl,
     seed: Math.floor(Math.random() * 99999),
     mode: 'vs',
     speedBanner: meta.isBoss
-      ? `🚨 BOSS SHOWDOWN • LVL ${lvl} 🚨`
-      : lvl >= 9
-      ? `💀 ${tier.label} 💀`
-      : '',
+      ? `🚨 BOSS SHOWDOWN • ${oc > 0 ? `OC +${oc}` : `LVL ${lvl}`} 🚨`
+      : oc > 0
+        ? `⚡ OVERCLOCK +${oc} (${simSpeed.toFixed(2)}×) ⚡`
+        : lvl >= 9
+          ? `💀 ${tier.label} 💀`
+          : '',
     onProgress: () => {},
     onComplete: () => {},
     onOutroEnd: (won) => {
       if (!state.practiceMode || state.screen !== 'stage') return;
       soundEngine.stopGroove();
-      $('overlay-kicker').textContent = won ? `LVL ${lvl} CLEAR!!` : `LVL ${lvl} BONKED!!`;
-      $('overlay-kicker').classList.toggle('boss', !won || lvl >= 9);
+      const lvlTag = oc > 0 ? `OC +${oc}` : `LVL ${lvl}`;
+      $('overlay-kicker').textContent = won ? `${lvlTag} CLEAR!!` : `${lvlTag} BONKED!!`;
+      $('overlay-kicker').classList.toggle('boss', !won || lvl >= 9 || oc > 0);
       $('overlay-title').textContent = meta.title;
       $('overlay-sub').textContent = won
-        ? lvl < 10
-          ? `Crushed it! Ready to crank up to LVL ${lvl + 1}${lvl + 1 >= 9 ? ' 💀 KAIZO' : ''}?`
-          : 'YOU CONQUERED LVL 10 MAX BONK!! CHANNEL 88 IMMORTAL!!'
+        ? oc > 0
+          ? `OVERCLOCK +${oc} CONQUERED!! Try pushing even higher or adding a Mutator!`
+          : lvl < 10
+            ? `Crushed it! Ready to crank up to LVL ${lvl + 1}${lvl + 1 >= 9 ? ' 💀 KAIZO' : ''}?`
+            : 'YOU CONQUERED LVL 10 MAX BONK!! Ready for OVERCLOCK +1 ⚡?'
         : 'Shake it off and try again!';
       $('overlay-cast-row').innerHTML = `
         <div class="ov-mini ${won ? 'passed' : 'failed'}">
           <div class="ov-ava">${renderCastSVG(meta.star, won ? 'hyped' : 'shocked')}</div>
           <span>${getCastMember(meta.star).name}</span>
         </div>`;
+      const nextBtn = lvl < 10
+        ? `<button id="btn-next-lvl" class="btn btn-small btn-magenta">⚡ TRY LVL ${lvl + 1}!</button>`
+        : oc < 6
+          ? `<button id="btn-next-oc" class="btn btn-small btn-magenta">⚡ TRY OC +${oc + 1}!</button>`
+          : '';
       $('overlay-callouts').innerHTML = `
-        <button id="btn-retry-prac" class="btn btn-small btn-yellow">🔁 RETRY LVL ${lvl}</button>
-        ${lvl < 10 ? `<button id="btn-next-lvl" class="btn btn-small btn-magenta">⚡ TRY LVL ${lvl + 1}!</button>` : ''}
-        <button id="btn-all-prac" class="btn btn-small btn-cyan">🕹️ ALL 95 GAMES</button>
+        <button id="btn-retry-prac" class="btn btn-small btn-yellow">🔁 RETRY ${lvlTag}</button>
+        ${nextBtn}
+        <button id="btn-all-prac" class="btn btn-small btn-cyan">🕹️ ALL 80 GAMES</button>
       `;
       $('stage-overlay').classList.remove('hidden');
-      $('btn-retry-prac')?.addEventListener('click', () => launchPractice(gameId, lvl));
-      $('btn-next-lvl')?.addEventListener('click', () => launchPractice(gameId, lvl + 1));
+      $('btn-retry-prac')?.addEventListener('click', () => launchPractice(gameId, lvl, oc, mutKey));
+      $('btn-next-lvl')?.addEventListener('click', () => launchPractice(gameId, lvl + 1, 0, mutKey));
+      $('btn-next-oc')?.addEventListener('click', () => launchPractice(gameId, 10, oc + 1, mutKey));
       $('btn-all-prac')?.addEventListener('click', () => {
         stageHost.stop();
         state.practiceMode = false;
@@ -787,7 +898,21 @@ socket.on('cast_locked', (msg) => {
 
 socket.on('error_msg', (msg) => {
   if (state.screen === 'lobby') showError('lobby-error', msg.error);
-  else showError('title-error', msg.error);
+  else if (state.screen === 'title') showError('title-error', msg.error);
+  else {
+    let toast = document.getElementById('global-error-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'global-error-toast';
+      toast.className = 'error-banner';
+      toast.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;max-width:min(92vw,520px);';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg.error;
+    toast.classList.remove('hidden');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toast.classList.add('hidden'), 4200);
+  }
   soundEngine.bonk();
 });
 
@@ -800,7 +925,10 @@ socket.on('round_start', (msg) => {
   state.room = msg.room;
   state.inPartySession = false;
   partyHost.stop();
-  state.feverBg = Boolean(msg.isBoss || (msg.speedTier?.level >= 7));
+  const oc = Number(msg.overclock) || 0;
+  const simSpeed = Number(msg.simSpeed) || 1;
+  const mutator = msg.mutator || null;
+  state.feverBg = Boolean(msg.isBoss || (msg.speedTier?.level >= 7) || oc > 0 || mutator);
   showScreen('stage');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.add('hidden');
@@ -810,8 +938,9 @@ socket.on('round_start', (msg) => {
   $('hud-round').textContent = endlessLike ? `SEG ${msg.roundIndex}` : `SEG ${msg.roundIndex}/${msg.roundLimit}`;
   if (msg.speedTier) {
     $('hud-speed').textContent = msg.speedTier.badge;
-    $('hud-speed').className = `hud-chip ${msg.speedTier.level >= 9 ? 'chip-kaizo' : msg.speedTier.level >= 6 ? 'chip-magenta' : msg.speedTier.level >= 3 ? 'chip-yellow' : 'chip-cyan'}`;
+    $('hud-speed').className = `hud-chip ${msg.speedTier.level >= 9 || oc > 0 ? 'chip-kaizo' : msg.speedTier.level >= 6 ? 'chip-magenta' : msg.speedTier.level >= 3 ? 'chip-yellow' : 'chip-cyan'}`;
   }
+  updateMutatorChip(mutator);
   const me = state.room.players.find((p) => p.id === state.playerId);
   if (state.room.mode === 'coop' || state.room.mode === 'endless') {
     $('hud-lives').classList.remove('hidden');
@@ -825,8 +954,10 @@ socket.on('round_start', (msg) => {
   $('hud-score').textContent = `★ ${me ? me.score : state.room.teamScore}`;
 
   if (msg.isBoss) soundEngine.bossAlarm();
-  else if (msg.speedChanged) soundEngine.airhorn();
-  if (msg.speedTier) soundEngine.startGroove(msg.speedTier.multiplier, msg.speedTier.level >= 9 ? 'finale' : msg.speedTier.level >= 6 ? 'party' : 'normal');
+  else if (msg.speedChanged || mutator) soundEngine.airhorn();
+  if (msg.speedTier) {
+    soundEngine.startGroove(msg.speedTier.multiplier, msg.speedTier.level >= 9 || oc > 0 ? 'finale' : msg.speedTier.level >= 6 ? 'party' : 'normal');
+  }
 
   renderLiveStrip();
 
@@ -835,22 +966,32 @@ socket.on('round_start', (msg) => {
     $('tv-monitor').classList.remove('hidden');
     $('tv-game-title').textContent = `${msg.game.title} — ${msg.game.prompt}`;
     $('tv-game-sub').textContent =
-      me && me.eliminated
-        ? 'You’re cheering from the studio audience! Spam stickers below!'
-        : msg.game.subtitle;
+      mutator
+        ? `${mutator.banner} — ${mutator.desc}`
+        : me && me.eliminated
+          ? 'You’re cheering from the studio audience! Spam stickers below!'
+          : msg.game.subtitle;
     renderTvMonitor();
     const introMs = msg.introMs || 1450;
     const dur = msg.durationMs;
     const startAt = performance.now() + introMs;
+    const hideClock = mutator?.id === 'hidden_clock';
     const tickTvTimer = () => {
       if (!state.room || (state.room.phase !== 'playing' && state.room.phase !== 'intro')) return;
       const now = performance.now();
       if (now < startAt) {
-        $('timer-fill').style.width = '100%';
-        $('timer-text').textContent = `3-2-1`;
+        $('timer-fill').style.width = hideClock ? '48%' : '100%';
+        $('timer-fill').classList.toggle('urgent', hideClock);
+        $('timer-text').textContent = hideClock ? '???' : `3-2-1`;
+      } else if (hideClock) {
+        const glitchPct = 42 + Math.sin(now / 110) * 18;
+        $('timer-fill').style.width = `${glitchPct.toFixed(1)}%`;
+        $('timer-fill').classList.add('urgent');
+        $('timer-text').textContent = '???';
       } else {
         const rem = Math.max(0, dur - (now - startAt));
         $('timer-fill').style.width = `${((rem / dur) * 100).toFixed(1)}%`;
+        $('timer-fill').classList.toggle('urgent', rem < 1600);
         $('timer-text').textContent = `${(rem / 1000).toFixed(1)}s`;
       }
       requestAnimationFrame(tickTvTimer);
@@ -864,13 +1005,19 @@ socket.on('round_start', (msg) => {
   stageHost.setCastContext(state.myCastId, others);
   const mod = getGameModule(msg.game.id);
   const speedBanner = msg.isBoss
-    ? `🚨 BOSS SHOWDOWN • LVL ${msg.difficulty} 🚨`
+    ? `🚨 BOSS SHOWDOWN • ${oc > 0 ? `OC +${oc}` : `LVL ${msg.difficulty}`} 🚨`
     : msg.speedChanged
-    ? `⚡ LEVEL UP!! ${msg.speedTier?.label || ''} ⚡`
-    : '';
+      ? `⚡ ${oc > 0 ? `OVERCLOCK +${oc}!!` : `LEVEL UP!! ${msg.speedTier?.label || ''}`} ⚡`
+      : oc > 0
+        ? `⚡ OVERCLOCK +${oc} (${simSpeed.toFixed(2)}×) ⚡`
+        : '';
   stageHost.start(mod, {
     meta: msg.game,
     durationMs: msg.durationMs,
+    gameDurationMs: msg.gameDurationMs || null,
+    simSpeed,
+    overclock: oc,
+    mutator,
     introMs: msg.introMs,
     outroMs: msg.outroMs || 1050,
     difficulty: msg.difficulty,
@@ -948,6 +1095,7 @@ socket.on('party_intro', (msg) => {
   $('tv-monitor').classList.add('hidden');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.toggle('hidden', !state.room.isArcadeParty);
+  updateMutatorChip(null);
 
   const isParty = msg.meta.mode === 'bonkparty';
   $('hud-round').textContent = `GAME ${msg.gameIdx + 1}/${msg.totalGames}`;
@@ -1074,6 +1222,23 @@ socket.on('match_gameover', (msg) => {
       </div>`
     )
     .join('');
+
+  const rest = (msg.standings || []).slice(3);
+  const fullEl = $('full-standings');
+  if (fullEl) {
+    fullEl.classList.toggle('hidden', rest.length === 0);
+    fullEl.innerHTML = rest
+      .map(
+        (s) => `
+        <div class="standing-row">
+          <span class="st-rank">#${s.rank}</span>
+          <div class="st-ava">${renderCastSVG(s.castId, 'happy', { badge: false })}</div>
+          <span class="st-name">${escapeHtml(s.name)}</span>
+          <span class="st-score">★ ${s.score.toLocaleString()}</span>
+        </div>`
+      )
+      .join('');
+  }
 
   $('awards-grid').innerHTML = (msg.awards || [])
     .map(
@@ -1230,9 +1395,9 @@ function wireUI() {
     });
   });
 
-  document.querySelectorAll('.filter-pill').forEach((pill) => {
+  document.querySelectorAll('.arcade-filters .filter-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
-      document.querySelectorAll('.filter-pill').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('.arcade-filters .filter-pill').forEach((p) => p.classList.remove('active'));
       pill.classList.add('active');
       state.arcadeFilter = pill.dataset.filter;
       renderArcade();
@@ -1244,10 +1409,19 @@ function wireUI() {
       document.querySelectorAll('.lvl-pill').forEach((p) => p.classList.remove('active'));
       pill.classList.add('active');
       state.practiceLevel = Number(pill.dataset.lvl) || 1;
-      soundEngine.combo(state.practiceLevel);
-      if (state.arcadeTab === 'micro') {
-        $('arcade-heading').textContent = `60 MICRO-BLITZ STAGES & BOSSES (LVL ${state.practiceLevel})`;
-      }
+      state.practiceOverclock = Number(pill.dataset.oc) || 0;
+      soundEngine.combo(state.practiceLevel + state.practiceOverclock);
+      updateArcadeHeading();
+    });
+  });
+
+  document.querySelectorAll('.mut-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('.mut-pill').forEach((p) => p.classList.remove('active'));
+      pill.classList.add('active');
+      state.practiceMutator = pill.dataset.mut || 'none';
+      soundEngine.pop(state.practiceMutator === 'none' ? 0.9 : 1.3);
+      updateArcadeHeading();
     });
   });
 
@@ -1325,20 +1499,26 @@ async function boot() {
     state.partyGames = data.partyGames || [];
     state.modes = data.modes || {};
     state.ramps = data.ramps || {};
+    state.botDifficulties = data.botDifficulties || {};
     state.partyPresets = data.partyPresets || {};
     state.speedTiers = data.speedTiers || [];
+    state.mutators = data.mutators || {};
     if (Array.isArray(data.randomNames) && data.randomNames.length) {
       state.randomNames = data.randomNames;
     }
+    if (state.screen === 'arcade') renderArcade();
+    else if (state.screen === 'lobby' && state.room) renderLobby();
   } catch { /* ignore */ }
 
   const params = new URLSearchParams(location.search);
   const joinCode = params.get('join');
   const practiceId = params.get('practice');
   const lvlParam = Number(params.get('lvl')) || 1;
+  const ocParam = Number(params.get('oc')) || 0;
+  const mutParam = params.get('mut') || 'none';
 
   if (practiceId) {
-    setTimeout(() => launchPractice(practiceId, lvlParam), 120);
+    setTimeout(() => launchPractice(practiceId, lvlParam, ocParam, mutParam), 120);
   } else if (joinCode) {
     const clean = joinCode.toUpperCase().slice(0, 4);
     $('input-code').value = clean;

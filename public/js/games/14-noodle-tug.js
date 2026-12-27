@@ -12,7 +12,7 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       rivalPull: DS.lerpLvl(l, 0.12, 0.34),
-      altBonus: DS.lerpLvl(l, 0.095, 0.068),
+      altBonus: DS.lerpLvl(l, 0.095, 0.074),
       sameBonus: DS.lerpLvl(l, 0.045, 0.018),
       surgeAmp: l >= 8 ? 0.10 : 0,
       twist: DS.hasTwist(l),
@@ -88,22 +88,64 @@ export const noodleTug = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawSushiKitchen(g, w, h, t);
+        // Slightly calmer conveyor belt motion so the noodle knot reads cleanly
+        ctx.scenes.drawSushiKitchen(g, w, h, t * 0.24);
+
+        // Subtle contrast scrim across the conveyor track behind the noodle
+        g.save();
+        g.fillStyle = 'rgba(18, 16, 26, 0.26)';
+        g.fillRect(0, h * 0.55, w, h * 0.26);
+        g.restore();
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'LEGENDARY SLURP!!' : done ? 'NOODLE STOLEN!!' : 'ALTERNATE LEFT & RIGHT TO SLURP!',
+          won ? 'LEGENDARY SLURP!!' : done ? 'NOODLE STOLEN!!' : 'TAP L ⇄ R FAST!',
           w * 0.5,
           30,
           won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
           done && !won ? ctx.palette.cream : ctx.palette.ink,
-          14
+          15
         );
 
         const leftX = w * 0.17;
         const rightX = w * 0.83;
         const midY = h * 0.54;
         const pSize = Math.min(144, w * 0.28);
+
+        // Clear WIN (left) & LOSE (right) flag markers along the noodle span!
+        const spanStart = leftX + 46;
+        const spanLen = rightX - leftX - 92;
+        const winX = spanStart + 0.08 * spanLen;
+        const loseX = spanStart + 0.92 * spanLen;
+        for (const [fx, label, fill, txtCol, dir] of [
+          [winX, 'WIN', ctx.palette.mint, ctx.palette.ink, 1],
+          [loseX, 'LOSE', ctx.palette.magenta, ctx.palette.cream, -1],
+        ]) {
+          g.save();
+          // Dashed goal line across noodle
+          g.strokeStyle = fill;
+          g.lineWidth = 3.5;
+          g.setLineDash([6, 5]);
+          g.beginPath();
+          g.moveTo(fx, midY - 34);
+          g.lineTo(fx, midY + 46);
+          g.stroke();
+          g.setLineDash([]);
+          // Flag pole + pennant badge above noodle
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          g.beginPath();
+          g.moveTo(fx, midY - 58);
+          g.lineTo(fx, midY - 12);
+          g.stroke();
+          g.fillStyle = fill;
+          g.beginPath();
+          g.roundRect(dir > 0 ? fx - 2 : fx - 44, midY - 62, 46, 22, 6);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, label, dir > 0 ? fx + 21 : fx - 21, midY - 50, 12, txtCol);
+          g.restore();
+        }
 
         // Capybara Mochi pulling hard on left!
         const ms = mochiSpring.v;
@@ -127,7 +169,7 @@ export const noodleTug = {
         });
 
         // Giant 10-foot vibrating golden ramen noodle stretched between them!
-        const knotX = leftX + 46 + tug * (rightX - leftX - 92);
+        const knotX = spanStart + tug * spanLen;
         const vib = Math.sin(t * 42) * 5;
         g.save();
         g.strokeStyle = ctx.palette.ink;

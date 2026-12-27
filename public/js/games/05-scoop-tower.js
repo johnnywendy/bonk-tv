@@ -102,10 +102,11 @@ export const scoopTower = {
 
         const wind = gustDir * p.windStrength * (burstTimer > 0 ? 1.38 : 1.0);
         // Classic broom balance: moving RIGHT under a right-leaning cone pushes angle back LEFT!
-        // Plus positional hold assist so sliding toward the lean side & holding steadily recovers balance!
+        // Positional hold assist ONLY helps recover when leaning toward the held side (fades to 0 near vertical).
         const velocityTorque = -velNorm * p.controlGain;
-        const holdAssistTorque = -posNorm * 3.8;
-        const centerDamp = Math.abs(angle) < 0.12 ? -angle * 0.4 : 0;
+        const sameSideLean = posNorm * angle > 0 ? Math.min(1, Math.abs(angle) / 0.24) : 0;
+        const holdAssistTorque = -posNorm * 3.4 * sameSideLean;
+        const centerDamp = Math.abs(angle) < 0.14 ? -angle * 1.1 - angVel * 0.55 : 0;
 
         angVel += (Math.sin(angle) * p.gravity + wind + velocityTorque + holdAssistTorque + centerDamp) * dt;
         angVel *= Math.exp(-p.damping * dt);
@@ -149,6 +150,53 @@ export const scoopTower = {
         ctx.h = h;
         ctx.scenes.drawIceCreamParlor(g, w, h, t);
 
+        // Visible studio wind fan prop on the side blowing the active gust!
+        const fanSide = gustDir > 0 ? -1 : 1; // blowing right -> fan on left wall
+        const fanX = fanSide < 0 ? 34 : w - 34;
+        const fanY = h * 0.36;
+        g.save();
+        g.translate(fanX, fanY);
+        g.scale(-fanSide, 1); // face inward
+        // Wall mount bracket
+        g.fillStyle = '#334155';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(-30, -12, 20, 24, 6);
+        g.fill();
+        g.stroke();
+        // Chrome fan housing
+        g.fillStyle = burstTimer > 0 ? '#FFE0E9' : '#E2EAF4';
+        g.beginPath();
+        g.roundRect(-14, -36, 32, 72, 12);
+        g.fill();
+        g.stroke();
+        // Spinning fan blades visible in front louver
+        const bladeSpin = t * (burstTimer > 0 ? 44 : 26);
+        g.fillStyle = burstTimer > 0 ? ctx.palette.magenta : ctx.palette.cyan;
+        for (let b = 0; b < 3; b++) {
+          const by = Math.sin(bladeSpin + b * 2.09) * 20;
+          g.beginPath();
+          g.ellipse(16, by, 6, 11, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+        // Protective grille bars + active LED
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        for (let gy = -24; gy <= 24; gy += 12) {
+          g.beginPath();
+          g.moveTo(10, gy);
+          g.lineTo(22, gy);
+          g.stroke();
+        }
+        g.fillStyle = burstTimer > 0 ? ctx.palette.magenta : ctx.palette.mint;
+        g.beginPath();
+        g.arc(-2, -22, 5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+
+        // Sweeping wind gust ribbons streaming from the studio fan!
         g.save();
         g.strokeStyle = burstTimer > 0 ? 'rgba(255, 46, 136, 0.72)' : 'rgba(29, 233, 233, 0.55)';
         g.lineWidth = burstTimer > 0 ? 6 : 4;
@@ -226,6 +274,49 @@ export const scoopTower = {
           }
           ctx.drawProp(g, 'cherry', curX, curY - 2, 38, 38, angle * 0.4);
           g.restore();
+
+          // Curved recovery arrow near top scoop when tilting dangerously!
+          if (!done && Math.abs(angle) > p.maxAngle * 0.46) {
+            const cosA = Math.cos(angle);
+            const sinA = Math.sin(angle);
+            const topWorldX = handX + curX * cosA - (curY - 12) * sinA;
+            const topWorldY = baseY - 24 + curX * sinA + (curY - 12) * cosA;
+            const dir = angle > 0 ? -1 : 1; // point back toward upright center
+            const pulse = 1 + Math.sin(t * 18) * 0.12;
+            g.save();
+            g.translate(
+              Math.max(46, Math.min(w - 46, topWorldX + dir * 34)),
+              Math.max(66, topWorldY - 10)
+            );
+            g.scale(pulse, pulse);
+            g.lineCap = 'round';
+            g.lineJoin = 'round';
+            // Arc curving back toward center
+            const drawArc = () => {
+              g.beginPath();
+              if (dir < 0) {
+                g.arc(10, 18, 28, -0.35, -1.95, true);
+              } else {
+                g.arc(-10, 18, 28, -Math.PI + 0.35, -Math.PI + 1.95, false);
+              }
+              g.stroke();
+              // Arrowhead at upright tip of curve
+              const tipX = dir < 0 ? 10 + Math.cos(-1.95) * 28 : -10 + Math.cos(-Math.PI + 1.95) * 28;
+              const tipY = 18 + Math.sin(-1.95) * 28;
+              g.beginPath();
+              g.moveTo(tipX - dir * 10, tipY - 8);
+              g.lineTo(tipX, tipY);
+              g.lineTo(tipX - dir * 10, tipY + 10);
+              g.stroke();
+            };
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 10;
+            drawArc();
+            g.strokeStyle = danger ? ctx.palette.yellow : ctx.palette.mint;
+            g.lineWidth = 5;
+            drawArc();
+            g.restore();
+          }
         }
       },
       onTimeout() {

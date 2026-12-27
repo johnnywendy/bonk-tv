@@ -12,15 +12,16 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       hasFeint: l >= 2,
+      doubleFeint: l >= 9,
       waitSec: DS.lerpLvl(l, 0.92, 0.44),
-      feintSec: DS.lerpLvl(l, 0.62, 0.34),
-      flashWindow: DS.lerpLvl(l, 1.15, 0.36),
+      feintSec: DS.lerpLvl(l, 0.62, 0.36),
+      flashWindow: DS.lerpLvl(l, 1.15, 0.38),
       twist: DS.hasTwist(l),
     };
   },
   estimateMinClearTimeSec(lvl) {
     const p = this.params(lvl);
-    return p.waitSec + (p.hasFeint ? p.feintSec : 0) + 0.15;
+    return p.waitSec + (p.hasFeint ? p.feintSec * (p.doubleFeint ? 1.8 : 1) : 0) + 0.15;
   },
 };
 
@@ -30,7 +31,8 @@ export const photoBomb = {
   create(ctx) {
     const pCfg = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
-    const hasFeint = pCfg.hasFeint;
+    let feintsLeft = pCfg.doubleFeint ? (rng() < 0.72 ? 2 : 1) : pCfg.hasFeint ? (rng() < 0.78 ? 1 : 0) : 0;
+    let feintCount = 0;
     let phase = 'wait'; // wait | feint | flash | done
     let timer = pCfg.waitSec * (0.85 + rng() * 0.3);
     const flashWindow = pCfg.flashWindow;
@@ -38,6 +40,13 @@ export const photoBomb = {
     let won = false;
     let posedEarly = false;
     const poseSpring = ctx.spring(1, 340, 12);
+
+    function startFlash() {
+      phase = 'flash';
+      timer = flashWindow;
+      ctx.sound.pop(1.5);
+      ctx.juice.flash('#FFF6E5', 0.45);
+    }
 
     function hitPose() {
       if (done) return;
@@ -70,7 +79,7 @@ export const photoBomb = {
     }
 
     return {
-      _debugState: () => ({ phase, timer, done, won }),
+      _debugState: () => ({ phase, timer, feintsLeft, feintCount, done, won }),
       onPointerDown() { hitPose(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') hitPose(); },
       update(dt) {
@@ -78,22 +87,30 @@ export const photoBomb = {
         if (done) return;
         timer -= dt;
         if (phase === 'wait' && timer <= 0) {
-          if (hasFeint && rng() < 0.78) {
+          if (feintsLeft > 0) {
+            feintsLeft--;
+            feintCount++;
             phase = 'feint';
             timer = pCfg.feintSec;
             ctx.sound.tick(false);
-            ctx.juice.popWord('WAIT—NOT YET!', ctx.w * 0.5, ctx.h * 0.42, ctx.palette.cyan, 30);
+            ctx.juice.popWord(
+              feintCount >= 2 ? 'PSYCH!! STILL WAIT!' : 'WAIT—NOT YET!',
+              ctx.w * 0.5,
+              ctx.h * 0.42,
+              ctx.palette.cyan,
+              28
+            );
           } else {
-            phase = 'flash';
-            timer = flashWindow;
-            ctx.sound.pop(1.5);
-            ctx.juice.flash('#FFF6E5', 0.4);
+            startFlash();
           }
         } else if (phase === 'feint' && timer <= 0) {
-          phase = 'flash';
-          timer = flashWindow;
-          ctx.sound.pop(1.5);
-          ctx.juice.flash('#FFF6E5', 0.45);
+          if (feintsLeft > 0) {
+            // Brief readable beat between feint #1 and feint #2 on LVL 9-10!
+            phase = 'wait';
+            timer = 0.24;
+          } else {
+            startFlash();
+          }
         } else if (phase === 'flash') {
           ctx.progress(Math.min(95, 50 + (1 - timer / flashWindow) * 45));
           if (timer <= 0) {
@@ -108,7 +125,8 @@ export const photoBomb = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawRedCarpet(g, w, h, t);
+        const quietCarpet = !done && (phase === 'wait' || phase === 'feint');
+        ctx.scenes.drawRedCarpet(g, w, h, t, { quiet: quietCarpet });
 
         const isFlash = phase === 'flash' && !done;
         ctx.scenes.drawComicPill(
@@ -120,10 +138,10 @@ export const photoBomb = {
               ? 'CAUGHT BLINKING!!'
               : 'TOO SLOW!!'
             : isFlash
-            ? '📸 TAP TO POSE NOW!! 📸'
+            ? '📸 POSE NOW!! 📸'
             : phase === 'feint'
-            ? 'HOLD IT... FAKE FLASH!'
-            : 'WAIT FOR GOLDEN FLASH...',
+            ? 'HOLD STILL... FAKE!'
+            : 'HOLD STILL...',
           w * 0.5,
           30,
           isFlash ? ctx.palette.mint : phase === 'feint' ? ctx.palette.cyan : ctx.palette.yellow,
@@ -164,6 +182,42 @@ export const photoBomb = {
           g.lineTo(cx, cy + sy * len);
           g.stroke();
         }
+
+        // Closing Golden Camera Shutter-Aperture Ring during 'flash'!
+        if (isFlash) {
+          const remain = Math.max(0, Math.min(1, timer / flashWindow));
+          const maxR = Math.min(vw, vh) * 0.56;
+          const minR = 54;
+          const apR = minR + (maxR - minR) * remain;
+          const acx = w * 0.5;
+          const acy = h * 0.52;
+
+          // Outer glow ring + countdown arc
+          g.strokeStyle = 'rgba(255, 224, 51, 0.35)';
+          g.lineWidth = 14;
+          g.beginPath();
+          g.arc(acx, acy, apR, 0, Math.PI * 2);
+          g.stroke();
+
+          g.strokeStyle = ctx.palette.yellow;
+          g.lineWidth = 6;
+          g.beginPath();
+          g.arc(acx, acy, apR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain);
+          g.stroke();
+
+          // 6 closing golden shutter iris blades
+          g.strokeStyle = 'rgba(255, 246, 200, 0.85)';
+          g.lineWidth = 3;
+          const rotBase = (1 - remain) * 0.9;
+          for (let i = 0; i < 6; i++) {
+            const a1 = rotBase + (i * Math.PI) / 3;
+            const a2 = a1 + Math.PI * 0.44;
+            g.beginPath();
+            g.moveTo(acx + Math.cos(a1) * (apR + 14), acy + Math.sin(a1) * (apR + 14));
+            g.lineTo(acx + Math.cos(a2) * apR, acy + Math.sin(a2) * apR);
+            g.stroke();
+          }
+        }
         g.restore();
 
         // Big Bottom Shutter / Pose Button
@@ -183,7 +237,14 @@ export const photoBomb = {
           g.roundRect(bx, by, bw, bh, 16);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, isFlash ? '📸 POSE NOW!!' : 'WAIT...', w * 0.5, by + bh / 2 + 1, 22, isFlash ? ctx.palette.ink : ctx.palette.cream);
+          ctx.scenes.drawCelText(
+            g,
+            isFlash ? '📸 POSE NOW!!' : 'HOLD STILL...',
+            w * 0.5,
+            by + bh / 2 + 1,
+            21,
+            isFlash ? ctx.palette.ink : ctx.palette.cream
+          );
         }
       },
       onTimeout() {

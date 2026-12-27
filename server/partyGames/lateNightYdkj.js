@@ -32,17 +32,20 @@ function levenshtein(a, b) {
 }
 
 function fuzzyMatchPhrase(guess, answer) {
-  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const norm = (s) => String(s || '').slice(0, 120).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
   const g = norm(guess);
   const a = norm(answer);
-  if (!g) return false;
+  if (!g || g.length > 80) return false;
   if (g === a) return true;
-  if (levenshtein(g, a) <= Math.max(2, Math.floor(a.length * 0.2))) return true;
-  const gWords = g.split(' ');
+  if (Math.abs(g.length - a.length) <= Math.max(4, Math.floor(a.length * 0.45))) {
+    if (levenshtein(g, a) <= Math.max(2, Math.floor(a.length * 0.2))) return true;
+  }
   const aWords = a.split(' ');
+  const gWords = g.split(' ');
+  if (gWords.length > Math.max(8, aWords.length * 2 + 2)) return false;
   let matched = 0;
   for (const aw of aWords) {
-    if (gWords.some((gw) => gw === aw || levenshtein(gw, aw) <= 1)) matched++;
+    if (gWords.some((gw) => gw === aw || (Math.abs(gw.length - aw.length) <= 1 && levenshtein(gw, aw) <= 1))) matched++;
   }
   return aWords.length >= 2 && matched / aWords.length >= 0.78;
 }
@@ -92,6 +95,7 @@ function createYdkBonk(ctx) {
         const atk = players.find((x) => x.id === p.screwedBy);
         if (atk) {
           atk.roundPts -= 200;
+          p.roundPts += 150;
           ctx.addPoints(atk.id, -200, '-200 COUNTER-BONKED!');
           ctx.addPoints(p.id, 150, '+150 SURVIVED SCREW!');
           ctx.emitEvent({ kind: 'bonk', word: 'COUNTER-BONKED!! 🔩' });
@@ -299,9 +303,13 @@ function createGibberishTv(ctx) {
   let elapsed = 0;
 
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1) players.splice(idx, 1);
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
-      if (!pl || pl.solved) return;
+      if (!pl || pl.solved || pl.lockedOut) return;
       const inPanic = elapsed >= 20;
       const pot = inPanic ? 160 : Math.max(150, Math.round(450 - elapsed * 12));
       if (act.kind === 'guess') {
@@ -320,12 +328,13 @@ function createGibberishTv(ctx) {
           ctx.addPoints(pl.id, 150, '+150 PANIC SAVE!');
           ctx.emitEvent({ kind: 'buzzer', playerId: pl.id });
         } else {
-          pl.solved = true;
+          pl.lockedOut = true;
+          pl.pts = -80;
           ctx.addPoints(pl.id, -80, '-80 WRONG');
           ctx.emitEvent({ kind: 'wrong', playerId: pl.id });
         }
       } else if (act.kind === 'screw' && pl.ref.screwsLeft > 0) {
-        const target = players.find((x) => x.id === act.targetId && x.id !== pl.id && !x.solved && !x.screwed);
+        const target = players.find((x) => x.id === act.targetId && x.id !== pl.id && !x.solved && !x.lockedOut && !x.screwed);
         if (target) {
           pl.ref.screwsLeft -= 1;
           target.screwed = true;
@@ -337,16 +346,18 @@ function createGibberishTv(ctx) {
     tick(dt) {
       elapsed += dt;
       for (const p of players) {
-        if (p.isBot && !p.solved && elapsed >= p.botAt) {
-          p.solved = true;
+        if (p.isBot && !p.solved && !p.lockedOut && elapsed >= p.botAt) {
           if (Math.random() < 0.72) {
+            p.solved = true;
             const pot = Math.max(150, Math.round(450 - elapsed * 12));
             p.pts = pot;
             ctx.addPoints(p.id, pot, `+${pot} DECODED`);
+          } else {
+            p.lockedOut = true;
           }
         }
       }
-      if (elapsed >= 28 || players.every((p) => p.solved)) {
+      if (elapsed >= 28 || (players.length > 0 && players.every((p) => p.solved || p.lockedOut))) {
         ctx.finishNow(`IT WAS "${puzzle.ans.toUpperCase()}"!!`);
       }
     },
@@ -364,11 +375,11 @@ function createGibberishTv(ctx) {
         panicChoices: inPanic ? panicChoices : [],
         pot,
         timer: +Math.max(0, 28 - elapsed).toFixed(1),
-        mySolved: Boolean(me && me.solved),
+        mySolved: Boolean(me && (me.solved || me.lockedOut)),
         myScrewed: Boolean(me && me.screwed),
         myScrewsLeft: me ? me.ref.screwsLeft : 0,
         players: players.map((p) => ({
-          id: p.id, name: p.name, castId: p.castId, solved: p.solved, pts: p.pts,
+          id: p.id, name: p.name, castId: p.castId, solved: p.solved, lockedOut: Boolean(p.lockedOut), pts: p.pts,
         })),
       };
     },
@@ -391,6 +402,7 @@ function createAuctionDoom(ctx) {
   let timer = 10;
   let highBid = 50;
   let highBidder = null;
+  let bidExtensions = 0;
   let darePick = -1;
   let darePassed = false;
 
@@ -399,6 +411,7 @@ function createAuctionDoom(ctx) {
     timer = 10;
     highBid = 50;
     highBidder = null;
+    bidExtensions = 0;
     darePick = -1;
     darePassed = false;
     for (const p of players) { p.sideBet = null; p.botAt = 1.2 + Math.random() * 2.6; }
@@ -434,15 +447,27 @@ function createAuctionDoom(ctx) {
   }
 
   return {
+    onPlayerLeave(pid) {
+      const idx = players.findIndex((p) => p.id === pid);
+      if (idx !== -1) players.splice(idx, 1);
+      if (highBidder && highBidder.id === pid) {
+        highBidder = players[0] || null;
+      }
+    },
     onAction(pid, act) {
       const pl = players.find((p) => p.id === pid);
       if (!pl) return;
       if (subPhase === 'bid' && act.kind === 'bid') {
         const inc = act.amount === 'allin' ? 200 : Math.max(50, Math.min(200, Number(act.amount) || 50));
         if (highBidder?.id === pl.id) return;
+        const maxAllowed = Math.max(250, Math.min(800, (pl.ref.score || 0) + 250));
+        if (highBid + inc > maxAllowed) return;
         highBid += inc;
         highBidder = pl;
-        timer = Math.max(timer, 3.0);
+        if (bidExtensions < 4) {
+          timer = Math.max(timer, 3.0);
+          bidExtensions += 1;
+        }
         ctx.emitEvent({ kind: 'pop', word: `${pl.name.toUpperCase()} BIDS ${highBid}!! 🔨` });
       } else if (subPhase === 'dare') {
         if (highBidder && pid === highBidder.id && act.kind === 'answer') {
@@ -468,11 +493,11 @@ function createAuctionDoom(ctx) {
           }
         }
         if (timer <= 0) {
-          if (!highBidder) highBidder = pickOne(players);
+          if (!highBidder && players.length) highBidder = pickOne(players);
           subPhase = 'dare';
           timer = 10;
           for (const p of players) p.botAt = 1.8 + Math.random() * 3.0;
-          ctx.emitEvent({ kind: 'drumroll', word: `SOLD TO ${highBidder.name.toUpperCase()}!!` });
+          ctx.emitEvent({ kind: 'drumroll', word: highBidder ? `SOLD TO ${highBidder.name.toUpperCase()}!!` : 'SOLD!!' });
         }
       } else if (subPhase === 'dare') {
         const cr = crates[cIdx];

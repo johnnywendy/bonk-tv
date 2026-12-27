@@ -705,10 +705,13 @@ export function drawComicSpeech(g, text, x, y, side = 'right') {
   g.save();
   g.font = `900 13.5px 'Space Grotesk', system-ui, sans-serif`;
   const padX = 11;
-  const tw = g.measureText(text).width + padX * 2;
+  const rawTw = g.measureText(text).width + padX * 2;
   const bh = 28;
-  const dpr = Math.min(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
-  const canvasW = (g.canvas?.width || 800) / dpr;
+  const tf = g.getTransform ? g.getTransform() : null;
+  const scaleX = tf ? Math.max(0.5, Math.hypot(tf.a, tf.b)) : Math.min(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
+  const canvasW = (g.canvas?.width || 800) / scaleX;
+  const fit = Math.min(1, (canvasW - 20) / Math.max(1, rawTw));
+  const tw = rawTw * fit;
   let bx = side === 'left' ? x - tw : side === 'center' ? x - tw / 2 : x;
   bx = Math.max(10, Math.min(canvasW - tw - 10, bx));
   const by = Math.max(48, y - bh / 2);
@@ -730,6 +733,6 @@ export function drawComicSpeech(g, text, x, y, side = 'right') {
   g.fillStyle = INK;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, bx + tw / 2, by + bh / 2 + 1);
+  g.fillText(text, bx + tw / 2, by + bh / 2 + 1, Math.max(40, tw - padX * 1.5));
   g.restore();
 }

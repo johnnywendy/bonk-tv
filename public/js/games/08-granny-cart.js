@@ -45,7 +45,7 @@ export const grannyCart = {
 
     function setLaneFromX(x, w) {
       if (done) return;
-      const next = x < w * 0.36 ? 0 : x > w * 0.64 ? 2 : 1;
+      const next = x < w / 3 ? 0 : x > (w * 2) / 3 ? 2 : 1;
       if (next !== lane) {
         lane = next;
         cartSpring.impulse(5);
@@ -99,13 +99,13 @@ export const grannyCart = {
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
           hz.depth += speed * dt;
-          if (hz.depth >= 0.82 && hz.depth <= 1.04 && hz.lane === lane) {
+          if (hz.depth >= 0.76 && hz.depth <= 0.90 && hz.lane === lane) {
             done = true;
             crashed = true;
             ctx.sound.bonk();
             ctx.juice.mangaFlash(2, ctx.palette.magenta);
             ctx.juice.punch(0, 16, 0.12, 20);
-            ctx.juice.burst(cartX, ctx.h * 0.78, {
+            ctx.juice.burst(cartX, ctx.h * 0.76, {
               count: 24,
               shape: 'star',
               colors: ['#24B558', ctx.palette.yellow, ctx.palette.magenta],
@@ -116,10 +116,10 @@ export const grannyCart = {
             ctx.complete(false, 0);
             return;
           }
-          if (!hz.dodged && hz.depth > 1.04) {
+          if (!hz.dodged && hz.depth > 0.90) {
             hz.dodged = true;
             ctx.sound.combo(2);
-            ctx.juice.popWord('SWERVE!!', cartX, ctx.h * 0.64, ctx.palette.cyan, 22);
+            ctx.juice.popWord('SWERVE!!', cartX, ctx.h * 0.62, ctx.palette.cyan, 22);
           }
           if (hz.depth > 1.3) hazards.splice(i, 1);
         }
@@ -139,13 +139,53 @@ export const grannyCart = {
 
         ctx.scenes.drawComicPill(
           g,
-          crashed ? 'AISLE WIPEOUT!!' : done ? 'TURBO CHECKOUT!!' : 'TAP / DRAG LANES TO DODGE!',
+          crashed ? 'AISLE WIPEOUT!!' : done ? 'TURBO CHECKOUT!!' : 'TAP L / C / R LANE TO DODGE!',
           w * 0.5,
           30,
           crashed ? ctx.palette.magenta : done ? ctx.palette.mint : ctx.palette.yellow,
           crashed ? ctx.palette.cream : ctx.palette.ink,
           14
         );
+
+        // Floor danger lane warning stripes for lanes with active incoming hazards!
+        const dangerLanes = [false, false, false];
+        for (const hz of hazards) {
+          if (hz.depth >= 0.04 && hz.depth <= 0.90) dangerLanes[hz.lane] = true;
+        }
+        for (let l = 0; l < 3; l++) {
+          if (!dangerLanes[l]) continue;
+          const topX = laneX(l, w, 0.08);
+          const botX = laneX(l, w, 1.0);
+          const topHalf = w * 0.055;
+          const botHalf = w * 0.135;
+          const yTop = h * 0.37;
+          const yBot = h * 0.88;
+          const pulseAlpha = 0.20 + Math.abs(Math.sin(t * 14)) * 0.16;
+          g.save();
+          g.fillStyle = `rgba(255, 46, 136, ${pulseAlpha.toFixed(2)})`;
+          g.beginPath();
+          g.moveTo(topX - topHalf, yTop);
+          g.lineTo(topX + topHalf, yTop);
+          g.lineTo(botX + botHalf, yBot);
+          g.lineTo(botX - botHalf, yBot);
+          g.closePath();
+          g.fill();
+          // Pulsing yellow hazard chevron bars across floor lane
+          g.strokeStyle = `rgba(255, 224, 51, ${(pulseAlpha * 2.1).toFixed(2)})`;
+          g.lineWidth = 4;
+          for (let s = 0; s < 3; s++) {
+            const sd = 0.28 + s * 0.24;
+            const sy = h * 0.36 + h * 0.52 * (sd * sd);
+            const sx = laneX(l, w, sd);
+            const sh = w * (0.05 + sd * 0.065);
+            g.beginPath();
+            g.moveTo(sx - sh, sy);
+            g.lineTo(sx, sy + 10);
+            g.lineTo(sx + sh, sy);
+            g.stroke();
+          }
+          g.restore();
+        }
 
         // Render incoming rolling watermelons & banana peels with perspective scaling!
         const sorted = [...hazards].sort((a, b) => a.depth - b.depth);
@@ -163,7 +203,7 @@ export const grannyCart = {
         }
 
         // Rocket-Boosted Shopping Cart with Grandma Olga inside!
-        const cy = h * 0.79;
+        const cy = h * 0.76;
         const cs = cartSpring.v;
         g.save();
         g.translate(cartX, cy);
@@ -224,10 +264,43 @@ export const grannyCart = {
         g.stroke();
         g.restore();
 
-        // Subtle tap-lane arrows at bottom corners
+        // 3 clear clickable L | C | R lane tap-pads at bottom!
         if (!done) {
-          ctx.scenes.drawCelText(g, '◀', w * 0.14, h * 0.9, 26, ctx.palette.tangerine);
-          ctx.scenes.drawCelText(g, '▶', w * 0.86, h * 0.9, 26, ctx.palette.tangerine);
+          const padGap = 10;
+          const padW = (w - padGap * 4) / 3;
+          const padH = 44;
+          const padY = h - padH - 8;
+          const labels = ['◀ L', 'C', 'R ▶'];
+          for (let l = 0; l < 3; l++) {
+            const px = padGap + l * (padW + padGap);
+            const active = lane === l;
+            const warn = dangerLanes[l];
+            g.save();
+            g.fillStyle = ctx.palette.ink;
+            g.beginPath();
+            g.roundRect(px + 3, padY + 3, padW, padH, 12);
+            g.fill();
+            g.fillStyle = active
+              ? (warn ? ctx.palette.tangerine : ctx.palette.yellow)
+              : warn
+              ? '#5A1B3D'
+              : '#251C3D';
+            g.strokeStyle = warn ? ctx.palette.magenta : ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.roundRect(px, padY, padW, padH, 12);
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(
+              g,
+              warn && !active ? `⚠ ${labels[l]}` : labels[l],
+              px + padW / 2,
+              padY + padH / 2 + 1,
+              w < 420 ? 15 : 17,
+              active ? ctx.palette.ink : ctx.palette.cream
+            );
+            g.restore();
+          }
         }
       },
       onTimeout() {

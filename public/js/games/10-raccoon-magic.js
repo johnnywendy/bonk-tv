@@ -29,11 +29,16 @@ export const raccoonMagic = {
   create(ctx) {
     const pCfg = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
+    function slotX(slot, w) {
+      const span = Math.min(260, w * 0.68);
+      return w * 0.5 + (slot - 1) * (span * 0.5);
+    }
+
     const hats = [0, 1, 2].map((i) => ({
       id: i,
       slot: i,
-      x: 0,
-      y: 0,
+      x: slotX(i, ctx.w),
+      y: ctx.h * 0.68,
       hasBunny: i === (ctx.seed % 3),
       lift: 0,
     }));
@@ -42,15 +47,12 @@ export const raccoonMagic = {
     let timer = pCfg.revealSec;
     const totalSwaps = pCfg.totalSwaps;
     let swapsLeft = totalSwaps;
-    let activeSwap = null; // { a, b, t, dur }
+    let activeSwap = null; // { a, b, slotA, slotB, t, dur }
+    let lastSwapPair = '';
+    const swapTrails = [];
     let pickedHat = null;
     let done = false;
     let won = false;
-
-    function slotX(slot, w) {
-      const span = Math.min(260, w * 0.68);
-      return w * 0.5 + (slot - 1) * (span * 0.5);
-    }
 
     function startNextSwap() {
       if (swapsLeft <= 0) {
@@ -60,9 +62,14 @@ export const raccoonMagic = {
         return;
       }
       swapsLeft--;
-      const i = Math.floor(rng() * 3);
-      let j = Math.floor(rng() * 2);
-      if (j >= i) j++;
+      const pairs = [
+        [0, 1],
+        [1, 2],
+        [0, 2],
+      ].filter(([a, b]) => hats[a].slot !== hats[b].slot && `${a}-${b}` !== lastSwapPair);
+      const chosen = pairs[Math.floor(rng() * pairs.length)] || [0, 1];
+      const [i, j] = chosen;
+      lastSwapPair = `${i}-${j}`;
       activeSwap = {
         a: hats[i],
         b: hats[j],
@@ -109,12 +116,16 @@ export const raccoonMagic = {
       _debugState: () => ({ phase, hats, done, won }),
       onPointerDown(x, y) {
         if (phase !== 'pick' || done) return;
+        let best = null;
+        let bestD = Math.max(76, Math.min(118, ctx.w * 0.27) * 0.68);
         for (const h of hats) {
-          if (Math.hypot(x - h.x, y - h.y) < 74) {
-            pickHat(h);
-            return;
+          const d = Math.hypot(x - h.x, y - h.y);
+          if (d < bestD) {
+            bestD = d;
+            best = h;
           }
         }
+        if (best) pickHat(best);
       },
       onKeyDown(code) {
         if (phase !== 'pick' || done) return;
@@ -126,12 +137,18 @@ export const raccoonMagic = {
       },
       update(dt, _t, w, h) {
         const baseY = h * 0.68;
+        for (let i = swapTrails.length - 1; i >= 0; i--) {
+          swapTrails[i].life -= dt * 3.8;
+          if (swapTrails[i].life <= 0) swapTrails.splice(i, 1);
+        }
+
         if (phase === 'reveal') {
           timer -= dt;
+          const revP = Math.max(0, Math.min(1, (pCfg.revealSec - timer) / Math.max(0.05, pCfg.revealSec)));
           for (const hat of hats) {
             hat.x = slotX(hat.slot, w);
             hat.y = baseY;
-            hat.lift = hat.hasBunny ? Math.sin(Math.min(1, (0.9 - timer) / 0.9) * Math.PI) : 0;
+            hat.lift = hat.hasBunny ? Math.sin(revP * Math.PI) : 0;
           }
           if (timer <= 0) {
             phase = 'shuffle';
@@ -149,6 +166,12 @@ export const raccoonMagic = {
           activeSwap.b.x = xB0 + (xA0 - xB0) * ease;
           activeSwap.b.y = baseY + Math.sin(p * Math.PI) * 44;
 
+          swapTrails.push(
+            { x: activeSwap.a.x, y: activeSwap.a.y + 8, color: ctx.palette.yellow, life: 1, r: 9 },
+            { x: activeSwap.b.x, y: activeSwap.b.y + 8, color: ctx.palette.cyan, life: 1, r: 8 }
+          );
+          if (swapTrails.length > 48) swapTrails.splice(0, swapTrails.length - 48);
+
           for (const hat of hats) {
             if (hat !== activeSwap.a && hat !== activeSwap.b) {
               hat.x = slotX(hat.slot, w);
@@ -159,6 +182,8 @@ export const raccoonMagic = {
           if (p >= 1) {
             activeSwap.a.slot = activeSwap.slotB;
             activeSwap.b.slot = activeSwap.slotA;
+            activeSwap.a.x = slotX(activeSwap.a.slot, w);
+            activeSwap.b.x = slotX(activeSwap.b.slot, w);
             activeSwap.a.y = baseY;
             activeSwap.b.y = baseY;
             activeSwap = null;
@@ -175,6 +200,14 @@ export const raccoonMagic = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
+        // Keep hats cleanly anchored on pre-roll or resize when not mid-swap
+        if (!activeSwap) {
+          const baseY = h * 0.68;
+          for (const hat of hats) {
+            hat.x = slotX(hat.slot, w);
+            hat.y = baseY;
+          }
+        }
         ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: won });
 
         ctx.scenes.drawComicPill(
@@ -203,15 +236,52 @@ export const raccoonMagic = {
           speechSide: 'right',
         });
 
-        // Crimson velvet magician table
+        // Crimson velvet magician table with bright gold trim rim contrast!
         const ty = h * 0.72;
-        g.fillStyle = '#7A163D';
+        const tableGrad = g.createLinearGradient(0, ty, 0, h);
+        tableGrad.addColorStop(0, '#9B1D4E');
+        tableGrad.addColorStop(1, '#580D2B');
+        g.fillStyle = tableGrad;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 5;
-        g.fillRect(w * 0.08, ty, w * 0.84, h - ty);
-        g.strokeRect(w * 0.08, ty, w * 0.84, h - ty);
+        g.fillRect(w * 0.06, ty, w * 0.88, h - ty);
+        g.strokeRect(w * 0.06, ty, w * 0.88, h - ty);
+        // Bright gold table top rim + glossy highlight
         g.fillStyle = ctx.palette.yellow;
-        g.fillRect(w * 0.08, ty, w * 0.84, 12);
+        g.fillRect(w * 0.06, ty - 2, w * 0.88, 16);
+        g.fillStyle = '#FFF7B2';
+        g.fillRect(w * 0.08, ty, w * 0.84, 5);
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.strokeRect(w * 0.06, ty - 2, w * 0.88, 16);
+        // Soft stage glow pad behind dark hats so silhouettes pop cleanly
+        g.save();
+        g.fillStyle = 'rgba(255, 224, 51, 0.14)';
+        g.beginPath();
+        g.ellipse(w * 0.5, h * 0.68, Math.min(200, w * 0.44), 48, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+
+        // Sparkle magic trails left behind shuffling hats!
+        for (const tr of swapTrails) {
+          g.save();
+          g.globalAlpha = Math.max(0, tr.life * 0.85);
+          g.translate(tr.x, tr.y);
+          g.fillStyle = tr.color;
+          const sr = tr.r * tr.life;
+          g.beginPath();
+          g.moveTo(0, -sr * 1.4);
+          g.lineTo(sr * 0.42, -sr * 0.42);
+          g.lineTo(sr * 1.4, 0);
+          g.lineTo(sr * 0.42, sr * 0.42);
+          g.lineTo(0, sr * 1.4);
+          g.lineTo(-sr * 0.42, sr * 0.42);
+          g.lineTo(-sr * 1.4, 0);
+          g.lineTo(-sr * 0.42, -sr * 0.42);
+          g.closePath();
+          g.fill();
+          g.restore();
+        }
 
         // Draw all 3 illustrated magician top hats + twitching white bunny under winner!
         const hatSize = Math.min(118, w * 0.27);

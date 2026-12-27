@@ -22,6 +22,8 @@ const scalingSpec = {
   },
 };
 
+const LANE_LABELS = ['TOP', 'MID', 'LOW'];
+
 export const alpacasInOrbit = {
   id: 'alpacas-in-orbit',
   scalingSpec,
@@ -50,7 +52,7 @@ export const alpacasInOrbit = {
     }
 
     return {
-      _debugState: () => ({ lane, hazards, elapsed, goalSec, done, won }),
+      _debugState: () => ({ lane, shipYFrac, hazards, elapsed, goalSec, done, won }),
       onPointerDown(_x, y) { setLaneFromY(y, ctx.h); },
       onPointerMove(_x, y, _dx, _dy, down) { if (down) setLaneFromY(y, ctx.h); },
       onKeyDown(code) {
@@ -62,22 +64,31 @@ export const alpacasInOrbit = {
         if (done) return;
         elapsed += dt;
         ctx.progress(Math.min(98, (elapsed / goalSec) * 100));
-        shipYFrac += (laneYFrac(lane) - shipYFrac) * Math.min(1, dt * 16);
+        shipYFrac += (laneYFrac(lane) - shipYFrac) * Math.min(1, dt * 18);
 
         spawnT -= dt;
         if (spawnT <= 0 && elapsed < goalSec - 0.5) {
           const openLane = Math.floor(rng() * 3);
           const blocked = [0, 1, 2].filter((l) => l !== openLane);
           for (let i = 0; i < p.perWave; i++) {
-            hazards.push({ lane: blocked[i % blocked.length], xFrac: 1.08, prop: i % 2 === 0 ? 'rubberChicken' : 'tomato' });
+            const turbo = p.twist >= 1 && i === 0 && rng() < (p.twist >= 2 ? 0.5 : 0.3);
+            hazards.push({
+              lane: blocked[i % blocked.length],
+              xFrac: 1.08,
+              speedMult: turbo ? 1.18 : 1.0,
+              turbo,
+              prop: i % 2 === 0 ? 'rubberChicken' : 'tomato',
+            });
           }
           spawnT = p.spawnInterval;
         }
 
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
-          hz.xFrac -= p.speedFrac * dt;
-          if (Math.abs(hz.xFrac - 0.22) < 0.065 && hz.lane === lane) {
+          hz.xFrac -= p.speedFrac * (hz.speedMult || 1) * dt;
+          const hzYFrac = laneYFrac(hz.lane);
+          // Compare collision against actual smooth shipYFrac instead of stale lane int!
+          if (Math.abs(hz.xFrac - 0.22) < 0.068 && Math.abs(hzYFrac - shipYFrac) < 0.095) {
             done = true;
             hit = true;
             ctx.sound.cannon();
@@ -113,26 +124,128 @@ export const alpacasInOrbit = {
           14
         );
 
-        // Space lane rails
-        g.save();
-        g.strokeStyle = 'rgba(29, 233, 233, 0.2)';
-        g.lineWidth = 2;
-        g.setLineDash([10, 10]);
+        // Clickable glowing 3-lane track bands
+        const bandH = h * 0.19;
         for (let l = 0; l < 3; l++) {
           const ly = h * laneYFrac(l);
-          g.beginPath(); g.moveTo(0, ly); g.lineTo(w, ly); g.stroke();
+          const active = l === lane;
+          const hasIncoming = hazards.some((hz) => hz.lane === l && hz.xFrac > 0.24);
+          g.save();
+          g.fillStyle = active
+            ? 'rgba(29, 233, 233, 0.18)'
+            : hasIncoming
+              ? 'rgba(255, 46, 136, 0.09)'
+              : 'rgba(255, 255, 255, 0.05)';
+          g.strokeStyle = active ? 'rgba(29, 233, 233, 0.65)' : 'rgba(29, 233, 233, 0.22)';
+          g.lineWidth = active ? 3 : 1.5;
+          g.beginPath();
+          g.roundRect(10, ly - bandH * 0.5, w - 20, bandH, 14);
+          g.fill();
+          g.stroke();
+
+          // Lane center guide line
+          g.strokeStyle = active ? 'rgba(255, 224, 51, 0.45)' : 'rgba(29, 233, 233, 0.18)';
+          g.lineWidth = 2;
+          g.setLineDash([10, 12]);
+          g.lineDashOffset = t * 90;
+          g.beginPath();
+          g.moveTo(22, ly);
+          g.lineTo(w - 22, ly);
+          g.stroke();
+          g.setLineDash([]);
+
+          // Left lane tag
+          g.globalAlpha = active ? 0.95 : 0.45;
+          ctx.scenes.drawCelText(g, LANE_LABELS[l], 34, ly, 11, active ? ctx.palette.cyan : ctx.palette.cream);
+          g.restore();
         }
-        g.setLineDash([]);
-        g.restore();
+
+        // Responsive starship scale for 390px phones
+        const shipScale = Math.max(0.66, Math.min(1, w / 520));
+        const shipX = w * 0.22;
+        const sy = h * shipYFrac;
+
+        // Animated plasma thruster flame trail behind starship!
+        if (!hit) {
+          g.save();
+          const flameLen = (48 + Math.sin(t * 48) * 14) * shipScale;
+          const tailX = shipX - 48 * shipScale;
+          // Outer orange/magenta flame
+          g.fillStyle = ctx.palette.tangerine;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.moveTo(tailX, sy - 14 * shipScale);
+          g.lineTo(tailX - flameLen, sy + Math.sin(t * 36) * 4);
+          g.lineTo(tailX, sy + 14 * shipScale);
+          g.closePath();
+          g.fill();
+          g.stroke();
+          // Inner cyan/yellow core flame
+          g.fillStyle = ctx.palette.yellow;
+          g.beginPath();
+          g.moveTo(tailX, sy - 7 * shipScale);
+          g.lineTo(tailX - flameLen * 0.62, sy);
+          g.lineTo(tailX, sy + 7 * shipScale);
+          g.closePath();
+          g.fill();
+          // Trailing plasma sparks
+          for (let k = 0; k < 4; k++) {
+            const off = ((t * 180 + k * 24) % 72) * shipScale;
+            g.fillStyle = k % 2 === 0 ? ctx.palette.cyan : ctx.palette.yellow;
+            g.globalAlpha = Math.max(0, 1 - off / (72 * shipScale));
+            g.beginPath();
+            g.arc(tailX - off, sy + Math.sin(t * 25 + k * 2.1) * 9 * shipScale, 3.5 * shipScale, 0, Math.PI * 2);
+            g.fill();
+          }
+          g.restore();
+        }
 
         // Chrome Channel 88 Starship with Captain Alfonso!
-        const sy = h * shipYFrac;
-        ctx.drawProp(g, 'starship', w * 0.22, sy, 128, 86, Math.sin(t * 9) * 0.05);
-        ctx.drawPuppet(g, 'alpaca', hit ? 'shocked' : 'smug', w * 0.22, sy - 26, 54);
+        const tilt = (laneYFrac(lane) - shipYFrac) * 0.9 + Math.sin(t * 9) * 0.04;
+        ctx.drawProp(g, 'starship', shipX, sy, 122 * shipScale, 82 * shipScale, tilt);
+        ctx.drawPuppet(g, 'alpaca', hit ? 'shocked' : won ? 'hyped' : 'smug', shipX, sy - 24 * shipScale, 52 * shipScale, {
+          sticker: true,
+        });
 
-        // Space Chickens & Asteroid Tomatoes!
+        // Space Chickens & Asteroid Tomatoes + Right-Edge Danger Warnings!
+        const hzSize = Math.min(64, Math.max(46, w * 0.13));
+        const warnedLanes = new Set();
         for (const hz of hazards) {
-          ctx.drawProp(g, hz.prop, hz.xFrac * w, h * laneYFrac(hz.lane), 66, 66, t * 6);
+          const hx = hz.xFrac * w;
+          const hy = h * laneYFrac(hz.lane);
+          if (hz.turbo) {
+            g.save();
+            g.strokeStyle = ctx.palette.magenta;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.moveTo(hx + hzSize * 0.35, hy);
+            g.lineTo(hx + hzSize * 0.95, hy);
+            g.stroke();
+            g.restore();
+          }
+          ctx.drawProp(g, hz.prop, hx, hy, hzSize, hzSize, t * (hz.turbo ? 10 : 6));
+
+          // Incoming right-edge '!' danger warning indicator
+          if (hz.xFrac > 0.68 && !warnedLanes.has(hz.lane)) {
+            warnedLanes.add(hz.lane);
+            const pulse = 1 + Math.sin(t * 28) * 0.14;
+            g.save();
+            g.translate(w - 28, hy);
+            g.scale(pulse, pulse);
+            g.fillStyle = hz.turbo ? ctx.palette.magenta : ctx.palette.tangerine;
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.moveTo(0, -18);
+            g.lineTo(18, 14);
+            g.lineTo(-18, 14);
+            g.closePath();
+            g.fill();
+            g.stroke();
+            ctx.scenes.drawCelText(g, '!', 0, 4, 16, ctx.palette.yellow);
+            g.restore();
+          }
         }
       },
       onTimeout() {

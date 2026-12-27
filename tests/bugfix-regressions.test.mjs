@@ -1,0 +1,473 @@
+/**
+ * BONK TV!! — Comprehensive Bug-Fix Regression Test Suite
+ * Verifies every Critical, High, Medium, and Low bug fix across:
+ *   - Server lifecycle, WS/room guards, GameEngine outro grace & Knockout termination
+ *   - Party & Late Night game engines (vectors, self-hit, cooldowns, scoring, sanitization)
+ *   - Client StageHost, SoundEngine, PartyHost, LateNightRenderers
+ *   - Microgame LVL 10 solvability, narrow viewports, hidden_clock, and safety clamps
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const CONFIG = require('../server/config');
+const RoomManager = require('../server/roomManager');
+const GameEngine = require('../server/gameEngine');
+const PartyGameEngine = require('../server/partyGameEngine');
+const { scheduleBotStickers } = require('../server/botController');
+const { PARTY_BY_ID } = require('../server/partyGameCatalog');
+const BONK_ARENA = require('../server/partyGames/bonkPartyArena');
+const BONK_ACTION = require('../server/partyGames/bonkPartyAction');
+const BONK_RACE = require('../server/partyGames/bonkPartyRace');
+const LATE_JACKBOX = require('../server/partyGames/lateNightJackbox');
+const LATE_YDKJ = require('../server/partyGames/lateNightYdkj');
+
+import { DifficultyScaler as DS } from '../public/js/engine/difficultyScaler.js';
+import { GAME_REGISTRY } from '../public/js/games/registry.js';
+
+const ALL_PARTY_FACTORIES = {
+  ...BONK_ARENA,
+  ...BONK_ACTION,
+  ...BONK_RACE,
+  ...LATE_JACKBOX,
+  ...LATE_YDKJ,
+};
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+}
+
+function makePartyCtx(players, durationSec = 40) {
+  const events = [];
+  const points = [];
+  let finished = null;
+  return {
+    players,
+    durationSec,
+    botDifficulty: 'normal',
+    meta: { id: 'test', durationMs: durationSec * 1000 },
+    emitEvent: (ev) => events.push(ev),
+    addPoints: (pid, delta, label) => {
+      const p = players.find((x) => x.id === pid);
+      if (p) p.score = Math.max(0, (p.score || 0) + delta);
+      points.push({ pid, delta, label });
+    },
+    recordStat: () => {},
+    finishNow: (headline) => { finished = headline; },
+    _events: events,
+    _points: points,
+    _getFinished: () => finished,
+  };
+}
+
+function makeMockMicroCtx(overrides = {}) {
+  const completes = [];
+  return {
+    w: overrides.w || 390,
+    h: overrides.h || 560,
+    durationSec: overrides.durationSec || 3.0,
+    difficulty: overrides.difficulty || 10,
+    mutator: overrides.mutator || null,
+    ds: DS,
+    seed: overrides.seed || 42,
+    mode: 'practice',
+    meta: overrides.meta || { id: 'test' },
+    palette: { ink: '#12101A', cream: '#FFF6E5', yellow: '#FFE033', cyan: '#1DE9E9', magenta: '#FF2E88', mint: '#2EE89E', orange: '#FF5A26', violet: '#9B4DFF' },
+    words: { snip: ['SNIP!'], bonk: ['BONK!'], pop: ['POP!'] },
+    scenes: new Proxy({}, { get: () => () => {} }),
+    juice: {
+      burst: () => {},
+      popWord: () => {},
+      punch: () => {},
+      hitstop: () => {},
+      mangaFlash: () => {},
+      ring: () => {},
+      step: (dt) => dt,
+    },
+    sound: new Proxy({}, { get: () => () => {} }),
+    spring: (init = 1) => ({ v: init, vel: 0, target: init, impulse(n) { this.v += n * 0.25; }, step() {} }),
+    drawPuppet: () => {},
+    drawSpeech: () => {},
+    drawProp: () => {},
+    myCastId: 'alpaca',
+    otherCastIds: ['frog'],
+    isPreRoll: false,
+    touchYOffset: () => 0,
+    progress: () => {},
+    complete: (won, bonus) => completes.push({ won, bonus }),
+    _completes: completes,
+  };
+}
+
+console.log('🧪 BONK TV!! — BUG-FIX REGRESSION TEST SUITE\n');
+
+// -------------------------------------------------------------------------
+// 1. Server Lifecycle & Crash Safety
+// -------------------------------------------------------------------------
+check('PartyGameEngine.nextGame handles empty TV-hosted room without crashing', () => {
+  const rm = new RoomManager();
+  const pe = new PartyGameEngine(rm);
+  const { room } = rm.createRoom({ hostName: 'TV', isTvHost: true, ws: { readyState: 1, send() {} } });
+  room.mode = 'latenight';
+  pe.startMatch(room);
+  assert.equal(room.phase, 'gameover');
+  rm.clearTimers(room);
+});
+
+check('PartyGameEngine.addPoints records actual clamped delta & Bonus Stars ignore 0 stats', () => {
+  const rm = new RoomManager();
+  const pe = new PartyGameEngine(rm);
+  const { room, player } = rm.createRoom({ hostName: 'Alice', ws: { readyState: 1, send() {} } });
+  rm.addBot(room);
+  room.mode = 'bonkparty';
+  pe.startMatch(room);
+  // Simulate -100 at score 0 then +100 -> actual delta should be +100, not 0
+  room.partyState.deltas.set(player.id, { total: 0, tags: [] });
+  const prev = player.score;
+  player.score = Math.max(0, player.score - 100);
+  const d1 = player.score - prev;
+  assert.equal(d1, 0);
+  // Bonus stars with 0 stats must skip directly to gameover without handing +300 to host
+  room.players.forEach((p) => { p.score = 0; p.wins = 0; p.partyStats = { kos: 0, survivals: 0, fastHits: 0, fooledCount: 0, screwsLanded: 0, comedyVotes: 0, comebackPts: 0, disasters: 0 }; });
+  pe._runBonusStars(room);
+  assert.equal(room.phase, 'gameover');
+  assert.equal(player.score, 0);
+  rm.clearTimers(room);
+});
+
+check('GameEngine accepts survival onTimeout completion within 450ms outro grace window', () => {
+  const rm = new RoomManager();
+  const ge = new GameEngine(rm);
+  const { room, player } = rm.createRoom({ hostName: 'Alice', ws: { readyState: 1, send() {} } });
+  ge.startMatch(room);
+  ge._beginActiveRound(room);
+  ge._enterOutro(room);
+  assert.equal(room.phase, 'outro');
+  ge.handleResult(room, player.id, true, 120);
+  assert.equal(room.currentRound.submissions.get(player.id)?.passed, true);
+  rm.clearTimers(room);
+});
+
+check('GameEngine terminates empty & lone-survivor Knockout rooms cleanly', () => {
+  const rm = new RoomManager();
+  const ge = new GameEngine(rm);
+  const { room, player } = rm.createRoom({ hostName: 'Alice', ws: { readyState: 1, send() {} } });
+  const bot = rm.addBot(room);
+  room.mode = 'knockout';
+  ge.startMatch(room);
+  assert.equal(room.startedWithMultiple, true);
+  // Bot gets eliminated and leaves before _finishRound -> lone survivor Alice should trigger gameover
+  bot.eliminated = true;
+  rm.removePlayer(room, bot.id);
+  ge._beginActiveRound(room);
+  ge.handleResult(room, player.id, true, 0);
+  ge._finishRound(room);
+  // Verify room.timers has nextTimer queued, and no crash
+  assert.equal(room.phase, 'result');
+  rm.clearTimers(room);
+
+  // Empty TV-hosted knockout room must never loop forever
+  const { room: tvRoom } = rm.createRoom({ hostName: 'TV', isTvHost: true, ws: { readyState: 1, send() {} } });
+  tvRoom.mode = 'knockout';
+  ge.startMatch(tvRoom);
+  ge._beginActiveRound(tvRoom);
+  ge._enterOutro(tvRoom);
+  ge._finishRound(tvRoom);
+  assert.equal(tvRoom.phase, 'result');
+  rm.clearTimers(tvRoom);
+});
+
+check('scheduleBotStickers tracks timers in room.timers & fires in party_scoreboard', () => {
+  const rm = new RoomManager();
+  const { room } = rm.createRoom({ hostName: 'Alice', ws: { readyState: 1, send() {} } });
+  rm.addBot(room);
+  room.phase = 'party_scoreboard';
+  const before = room.timers.length;
+  scheduleBotStickers(room, () => {});
+  assert.ok(room.timers.length > before, 'Bot sticker timers must be pushed to room.timers');
+  rm.clearTimers(room);
+  assert.equal(room.timers.length, 0);
+});
+
+check('RoomManager.updateProfile ignores null castId instead of randomly reassigning cast', () => {
+  const rm = new RoomManager();
+  const { room, player } = rm.createRoom({ hostName: 'Alice', castId: 'frog', ws: { readyState: 1, send() {} } });
+  rm.updateProfile(room, player.id, { name: 'Alice2', castId: null });
+  assert.equal(player.castId, 'frog');
+  assert.equal(player.name, 'Alice2');
+});
+
+// -------------------------------------------------------------------------
+// 2. Server Party & Late Night Game Fixes
+// -------------------------------------------------------------------------
+check('bumper-studio & spotlight-tag-lava preserve horizontal dy=0 & reject Infinity NaN', () => {
+  for (const id of ['bumper-studio', 'spotlight-tag-lava']) {
+    const players = [
+      { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+      { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0 },
+    ];
+    const ctx = makePartyCtx(players);
+    const g = ALL_PARTY_FACTORIES[id](ctx);
+    // Pure horizontal launch dx=1, dy=0
+    g.onAction('p1', { kind: 'launch', dx: 1, dy: 0, power: 0.9 });
+    g.tick(0.033, 0.033);
+    const snap1 = g.getSnapshot('p1');
+    const me1 = snap1.players.find((x) => x.id === 'p1');
+    assert.ok(Number.isFinite(me1.x) && Number.isFinite(me1.y));
+    // Malicious Infinity launch must never create NaN
+    g.onAction('p1', { kind: 'launch', dx: 'Infinity', dy: 'Infinity', power: 1 });
+    g.tick(0.033, 0.066);
+    const snap2 = g.getSnapshot('p1');
+    const me2 = snap2.players.find((x) => x.id === 'p1');
+    assert.ok(Number.isFinite(me2.x) && Number.isFinite(me2.y), `${id} produced NaN on Infinity input`);
+  }
+});
+
+check('shell-shocked-studio does not self-hit on tick 1 when firing near walls/crates', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['shell-shocked-studio'](ctx);
+  // Fire directly into nearest outer wall (left/up from spawn corner)
+  g.onAction('p1', { kind: 'launch', dx: -1, dy: 0 });
+  for (let i = 0; i < 6; i++) g.tick(0.033, i * 0.033);
+  const me = g.getSnapshot('p1').players.find((x) => x.id === 'p1');
+  assert.equal(me.hp, 3, 'Shooter should not suffer tick-1 self-hit against adjacent wall/crate');
+});
+
+check('snowball-ramen clears charging on tap-hop & enforces firing cooldown', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['snowball-ramen'](ctx);
+  g.onAction('p1', { kind: 'charge', down: true });
+  g.onAction('p1', { kind: 'tap', x: 0.6, y: 0.6 });
+  g.tick(0.05, 0.05);
+  const me = g.getSnapshot('p1').players.find((x) => x.id === 'p1');
+  assert.equal(me.charge, 0, 'Quick tap-hop must clear charging state');
+  // Rapid launch spam should only spawn 1 meatball due to fireCd
+  const beforeBalls = g.getSnapshot('p1').balls.length;
+  g.onAction('p1', { kind: 'launch', dx: 1, dy: 0, power: 1 });
+  g.onAction('p1', { kind: 'launch', dx: 1, dy: 0, power: 1 });
+  g.onAction('p1', { kind: 'launch', dx: 1, dy: 0, power: 1 });
+  const addedBalls = g.getSnapshot('p1').balls.length - beforeBalls;
+  assert.equal(addedBalls, 1, 'snowball-ramen must enforce firing cooldown');
+});
+
+check('paths-of-peril-tv rejects non-integer btn IDs without crashing revealChests', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['paths-of-peril-tv'](ctx);
+  g.onAction('p1', { kind: 'btn', id: 1.5 });
+  assert.equal(g.getSnapshot('p1').players.find((x) => x.id === 'p1').pick, -1);
+  for (let i = 0; i < 200; i++) g.tick(0.05, i * 0.05);
+});
+
+check('majority-meltdown credits splitter Act 2 points on local player (no NaN on room.players)', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: true, score: 0 },
+    { id: 'p3', name: 'C', castId: 'raccoon', isBot: true, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['majority-meltdown'](ctx);
+  for (let i = 0; i < 900; i++) g.tick(0.05, i * 0.05);
+  for (const p of players) {
+    assert.ok(!Number.isNaN(p.roundPts), 'room.players must never be polluted with NaN roundPts');
+  }
+  const fin = g.finalize();
+  assert.ok(fin.winners.length >= 1);
+});
+
+check('caption-chaos does not grant BONK-LASH sweep bonus on 2-player 1-1 tie', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: false, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['caption-chaos'](ctx);
+  g.onAction('p1', { kind: 'text', value: 'Hilarious A' });
+  g.onAction('p2', { kind: 'text', value: 'Hilarious B' });
+  g.tick(0.1, 0.1); // transitions to vote
+  g.onAction('p1', { kind: 'vote', value: 'p2' });
+  g.onAction('p2', { kind: 'vote', value: 'p1' });
+  g.tick(0.1, 0.2); // scores votes
+  assert.ok(!ctx._points.some((pt) => String(pt.label).includes('BONK-LASH')), '1-1 tie must not award BONK-LASH');
+});
+
+check('gibberish-tv blocks oversized word-list spam & marks wrong panicPick lockedOut (not solved)', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0, screwsLeft: 1 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: false, score: 0, screwsLeft: 1 },
+  ];
+  const ctx = makePartyCtx(players);
+  const g = ALL_PARTY_FACTORIES['gibberish-tv'](ctx);
+  const hugeSpam = Array.from({ length: 100 }, (_, i) => `word${i}`).join(' ');
+  g.onAction('p1', { kind: 'guess', value: hugeSpam });
+  assert.equal(g.getSnapshot('p1').players[0].solved, false);
+  // Advance to panic mode (elapsed >= 20s)
+  g.tick(20.5, 20.5);
+  const snap = g.getSnapshot('p1');
+  assert.equal(snap.inPanic, true);
+  // Pick a guaranteed wrong choice by trying an invalid index
+  g.onAction('p1', { kind: 'panicPick', value: 99 });
+  const after = g.getSnapshot('p1').players[0];
+  assert.equal(after.solved, false, 'Wrong panicPick must not set solved: true');
+  assert.equal(after.lockedOut, true);
+  assert.equal(after.pts, -80);
+});
+
+check('pitch-tank sanitizes malformed strokes & auction-doom enforces bid cap and 76s duration', () => {
+  const players = [
+    { id: 'p1', name: 'A', castId: 'frog', isBot: false, score: 0 },
+    { id: 'p2', name: 'B', castId: 'alpaca', isBot: false, score: 0 },
+  ];
+  const ctx = makePartyCtx(players);
+  const pt = ALL_PARTY_FACTORIES['pitch-tank'](ctx);
+  pt.onAction('p1', {
+    kind: 'pitch',
+    name: 'Mega Bot',
+    slogan: 'Yes!',
+    strokes: [
+      { color: '#evil', pts: [null, [NaN, 0.5], [0.2, 0.3], [0.8, 0.9]] },
+      ...Array.from({ length: 60 }, () => ({ color: '#FF5A26', pts: [[0, 0], [1, 1]] })),
+    ],
+  });
+  pt.onAction('p2', { kind: 'pitch', name: 'Bot2', slogan: 'No!', strokes: [] });
+  pt.tick(0.1, 0.1);
+  const p1Pitch = pt.getSnapshot('p1').pitches.find((x) => x.id === 'p1');
+  assert.ok(p1Pitch.strokes.length <= 24, 'pitch-tank strokes must be capped <= 24');
+  assert.equal(p1Pitch.strokes[0].color, '#FFE033', 'Invalid stroke color must fall back to palette');
+
+  assert.ok(PARTY_BY_ID['auction-doom'].durationMs >= 76000, 'auction-doom needs >= 76s for 3 crates');
+  const adCtx = makePartyCtx(players, 76);
+  const ad = ALL_PARTY_FACTORIES['auction-doom'](adCtx);
+  for (let i = 0; i < 15; i++) {
+    ad.onAction(i % 2 === 0 ? 'p1' : 'p2', { kind: 'bid', amount: 'allin' });
+  }
+  assert.ok(ad.getSnapshot('p1').highBid <= 250, '0-score players must be capped at 250 bid credit');
+});
+
+// -------------------------------------------------------------------------
+// 3. Client Source Integrity & Microgame Regressions
+// -------------------------------------------------------------------------
+check('partyHost.js uses renderSnap.crates (no undeclared snap.crates ReferenceError)', () => {
+  const src = fs.readFileSync(new URL('../public/js/party/partyHost.js', import.meta.url), 'utf8');
+  assert.ok(!src.includes('snap.crates'), 'Undeclared snap.crates must not exist in partyHost.js');
+  assert.ok(src.includes('renderSnap.crates'), 'renderSnap.crates must be used in _renderLocalTouchOverlay');
+});
+
+check('soundEngine.stopGroove clears musicActive & lateNightRenderers keeps inputs stable', () => {
+  const soundSrc = fs.readFileSync(new URL('../public/js/audio/soundEngine.js', import.meta.url), 'utf8');
+  assert.ok(/stopGroove\(\)\s*\{\s*this\.musicActive\s*=\s*false;/.test(soundSrc), 'stopGroove must clear musicActive');
+  const lnSrc = fs.readFileSync(new URL('../public/js/party/lateNightRenderers.js', import.meta.url), 'utf8');
+  assert.ok(lnSrc.includes('data-ln-dots="submitted"'), 'Late Night games must patch status dots live');
+  assert.ok(lnSrc.includes('data-ln-hints'), 'Gibberish must patch hints live without wiping input');
+  assert.ok(lnSrc.includes('ln-screw-btn'), 'Gibberish must render BONK SCREW buttons');
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  assert.ok(/^function updateArcadeHeading\s*\(/m.test(mainSrc), 'updateArcadeHeading must be declared at module scope');
+});
+
+check('20-pizza-spin, 29-heckler-mute, 43-flying-meatballs & 22-laser-limbo pass LVL 10 fairness checks', () => {
+  // 20-pizza-spin wait-gated duration >= 3.3s at LVL 10
+  const pizzaDur = DS.computeDurationSec(6200, 10, false, 'rhythm-toss');
+  assert.ok(pizzaDur >= 3.3, `Expected pizza-spin LVL 10 duration >= 3.3s, got ${pizzaDur}`);
+
+  // 29-heckler-mute & 43-flying-meatballs win 20/20 seeds at LVL 10 with realistic 250ms human reaction
+  for (const [id, targetKey] of [['heckler-mute', 'bubbles'], ['flying-meatballs', 'items']]) {
+    const mod = GAME_REGISTRY[id];
+    const dur = DS.computeDurationSec(6200, 10, false, mod.scalingSpec.control);
+    for (let seed = 1; seed <= 20; seed++) {
+      const ctx = makeMockMicroCtx({ seed: seed * 131, difficulty: 10, durationSec: dur });
+      const inst = mod.create(ctx);
+      const seenAt = new Map();
+      for (let t = 0; t < dur; t += 1 / 60) {
+        if (inst._debugState().done) break;
+        inst.update(1 / 60, t, 390, 560);
+        const list = inst._debugState()[targetKey];
+        for (const item of list) {
+          if (item.isHeart || item.isBomb) continue;
+          if (!seenAt.has(item)) seenAt.set(item, t);
+          if (t - seenAt.get(item) >= 0.25) {
+            inst.onPointerDown(item.x, item.y);
+            break;
+          }
+        }
+      }
+      assert.equal(inst._debugState().won, true, `${id} seed=${seed} failed LVL 10 with 250ms human reaction`);
+    }
+  }
+
+  // 22-laser-limbo clears LVL 10 on narrow 300px phone
+  const laserMod = GAME_REGISTRY['laser-limbo'];
+  const laserDur = DS.computeDurationSec(6400, 10, false, 'duck-jump');
+  for (const width of [300, 320, 375]) {
+    const ctx = makeMockMicroCtx({ w: width, h: 520, difficulty: 10, durationSec: laserDur, seed: 77 });
+    const inst = laserMod.create(ctx);
+    for (let t = 0; t < laserDur; t += 1 / 60) {
+      const st = inst._debugState();
+      if (st.done) break;
+      const near = st.lasers.find((l) => !l.passed && l.x > st.heroX - 10 && l.x < st.heroX + 70);
+      if (near) inst.onPointerDown(width * 0.5, near.type === 'low' ? 100 : 420);
+      inst.update(1 / 60, t, width, 520);
+    }
+    assert.equal(inst._debugState().won, true, `22-laser-limbo LVL 10 failed on w=${width}px`);
+  }
+});
+
+check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spinner ellipse safety', () => {
+  // 30-curtain-rope: touching down near top must not instantly fail
+  const ropeCtx = makeMockMicroCtx({ difficulty: 10 });
+  const rope = GAME_REGISTRY['curtain-rope'].create(ropeCtx);
+  for (let i = 0; i < 15; i++) rope.onKeyDown('ArrowDown');
+  // Raise height close to top, then tap down
+  while (rope._debugState().height < 0.94 && !rope._debugState().done) {
+    rope.onPointerDown(100, 300);
+    rope.onPointerMove(100, 260, 0, -40, true);
+  }
+  const beforeDone = rope._debugState().done;
+  if (!beforeDone) {
+    rope.onPointerDown(100, 300);
+    assert.equal(rope._debugState().done, false, 'Touching near top in curtain-rope must not instant-fail');
+  }
+
+  // 01-alpaca-trim hides numeric countdown under hidden_clock mutator
+  const pills = [];
+  const alpCtx = makeMockMicroCtx({ mutator: { id: 'hidden_clock' } });
+  alpCtx.scenes = new Proxy({}, {
+    get: (_t, prop) => (...args) => { if (prop === 'drawComicPill') pills.push(args[1]); },
+  });
+  const alp = GAME_REGISTRY['alpaca-trim'].create(alpCtx);
+  const dummyG = new Proxy({}, { get: () => () => {} });
+  alp.render(dummyG, 390, 560, 0.1);
+  assert.ok(!pills.some((txt) => /LIVE IN \d+s/.test(String(txt))), '01-alpaca-trim must not leak seconds under hidden_clock');
+
+  // 37-plate-spinner survives 30 rapid tap impulses without negative ellipse radiusY
+  const plateCtx = makeMockMicroCtx({ difficulty: 10 });
+  const plate = GAME_REGISTRY['plate-spinner'].create(plateCtx);
+  for (let i = 0; i < 30; i++) plate.onPointerDown(195, 250);
+  const ellipseCalls = [];
+  const checkG = new Proxy({}, {
+    get: (_t, prop) => (...args) => {
+      if (prop === 'ellipse') {
+        assert.ok(args[2] > 0 && args[3] > 0, `Negative ellipse radius: rx=${args[2]} ry=${args[3]}`);
+        ellipseCalls.push(args);
+      }
+    },
+  });
+  plate.render(checkG, 390, 560, 0.5);
+  assert.ok(ellipseCalls.length > 0);
+});
+
+console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

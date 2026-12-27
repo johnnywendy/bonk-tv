@@ -12,8 +12,8 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       goal: DS.stepLvl(l, [2, 2, 3, 3, 3, 3, 4, 4, 4, 4]),
-      spawnInterval: DS.lerpLvl(l, 0.92, 0.40),
-      flightSec: DS.lerpLvl(l, 1.24, 0.66),
+      spawnInterval: DS.lerpLvl(l, 0.92, 0.35),
+      flightSec: DS.lerpLvl(l, 1.24, 0.62),
       catchPadRef: DS.lerpLvl(l, 78, 54),
       twist: DS.hasTwist(l),
     };
@@ -41,17 +41,30 @@ export const toastCatch = {
     const keys = { left: false, right: false };
     const plateSpring = ctx.spring(1, 320, 13);
 
+    function getCatchPad(w, h) {
+      return pCfg.catchPadRef * Math.max(0.72, DS.viewportScale(w, h).s);
+    }
+
+    function getCatchY(h) {
+      const plateY = h * 0.77 - 52;
+      return Math.max(h * 0.35, plateY - 10 - caught * 14);
+    }
+
+    let spawnIdx = 0;
     function launchToast(w, h) {
       toasterRecoil = 1;
       ctx.sound.boing();
-      const landingX = w * (0.28 + rng() * 0.58);
+      // Alternate left/right zones so zero-input standing still can never clear the stage!
+      const goLeft = (spawnIdx++ % 2 === 0);
+      const frac = goLeft ? (0.28 + rng() * 0.17) : (0.76 + rng() * 0.11);
+      const landingX = w * frac;
       const flightSec = pCfg.flightSec;
       const sx = w * 0.13;
       const sy = h * 0.72;
       const gAcc = h * 2.15;
       const vx = (landingX - sx) / flightSec;
       const vy = -0.5 * gAcc * flightSec - h * 0.06;
-      toasts.push({ x: sx, y: sy, vx, vy, landingX, gAcc, rot: 0, vrot: 6 + rng() * 5, active: true });
+      toasts.push({ x: sx, y: sy, vx, vy, landingX, gAcc, rot: 0, vrot: 6 + rng() * 5, active: true, trail: [] });
       ctx.juice.burst(sx, sy - 20, {
         count: 8,
         shape: 'star',
@@ -89,10 +102,12 @@ export const toastCatch = {
           spawnTimer = pCfg.spawnInterval;
         }
 
-        const catchY = h * 0.7;
-        const catchPad = pCfg.catchPadRef * Math.max(0.72, DS.viewportScale(w, h).s);
+        const catchY = getCatchY(h);
+        const catchPad = getCatchPad(w, h);
         for (let i = toasts.length - 1; i >= 0; i--) {
           const ts = toasts[i];
+          ts.trail.push({ x: ts.x, y: ts.y });
+          if (ts.trail.length > 10) ts.trail.shift();
           ts.vy += (ts.gAcc || h * 2.15) * dt;
           ts.x += ts.vx * dt;
           ts.y += ts.vy * dt;
@@ -119,6 +134,7 @@ export const toastCatch = {
               ctx.sound.airhorn();
               ctx.juice.mangaFlash(3, ctx.palette.yellow);
               ctx.complete(true, 130);
+              break;
             }
           } else if (ts.y > h + 60) {
             toasts.splice(i, 1);
@@ -160,8 +176,41 @@ export const toastCatch = {
         ctx.scenes.drawCelText(g, '🔥', 0, -4, 24, ctx.palette.yellow);
         g.restore();
 
-        // Flying spinning buttered toast slices!
+        // Bright white/cyan comic flight trails + spinning buttered toast slices!
         for (const ts of toasts) {
+          if (ts.trail.length > 1) {
+            g.save();
+            g.lineCap = 'round';
+            g.lineJoin = 'round';
+            // Glowing cyan outer arc
+            for (let k = 1; k < ts.trail.length; k++) {
+              const frac = k / ts.trail.length;
+              g.strokeStyle = `rgba(29, 233, 233, ${(frac * 0.65).toFixed(2)})`;
+              g.lineWidth = 4 + frac * 16;
+              g.beginPath();
+              g.moveTo(ts.trail[k - 1].x, ts.trail[k - 1].y);
+              g.lineTo(ts.trail[k].x, ts.trail[k].y);
+              g.stroke();
+            }
+            // Crisp bright white core streak
+            for (let k = 1; k < ts.trail.length; k++) {
+              const frac = k / ts.trail.length;
+              g.strokeStyle = `rgba(255, 255, 255, ${(frac * 0.92).toFixed(2)})`;
+              g.lineWidth = 2 + frac * 7;
+              g.beginPath();
+              g.moveTo(ts.trail[k - 1].x, ts.trail[k - 1].y);
+              g.lineTo(ts.trail[k].x, ts.trail[k].y);
+              g.stroke();
+            }
+            g.restore();
+          }
+          // Subtle crisp halo so golden toast pops off warm sunset sky
+          g.save();
+          g.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          g.beginPath();
+          g.arc(ts.x, ts.y, 34, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
           ctx.drawProp(g, 'toast', ts.x, ts.y, 76, 76, ts.rot);
         }
 
@@ -174,15 +223,21 @@ export const toastCatch = {
           armWave: t * 10,
         });
 
-        // Glossy ceramic catch plate held above Banzai + stacked caught toast!
+        // Glossy ceramic catch plate scaled to exact catchPad width + stacked caught toast!
         const plateY = py - 52;
+        const plateRx = getCatchPad(w, h);
         g.save();
         g.fillStyle = ctx.palette.cream;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4.5;
         g.beginPath();
-        g.ellipse(px, plateY, 58, 14, 0, 0, Math.PI * 2);
+        g.ellipse(px, plateY, plateRx, 15, 0, 0, Math.PI * 2);
         g.fill();
+        g.stroke();
+        g.strokeStyle = ctx.palette.cyan;
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.ellipse(px, plateY, plateRx * 0.78, 9, 0, 0, Math.PI * 2);
         g.stroke();
         g.restore();
 

@@ -28,16 +28,16 @@ export const chameleonHide = {
     const pCfg = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
     const swatches = [
-      { id: 'cyan', name: 'CYAN', hex: '#1DE9E9' },
-      { id: 'magenta', name: 'PINK', hex: '#FF2E88' },
-      { id: 'yellow', name: 'GOLD', hex: '#FFE033' },
-      { id: 'mint', name: 'MINT', hex: '#2EE89E' },
+      { id: 'cyan', name: 'CYAN', hex: '#1DE9E9', shape: '★' },
+      { id: 'magenta', name: 'PINK', hex: '#FF2E88', shape: '●' },
+      { id: 'yellow', name: 'GOLD', hex: '#FFE033', shape: '▲' },
+      { id: 'orange', name: 'ORANGE', hex: '#FF7A00', shape: '◆' },
     ];
     let bucketOrder = [0, 1, 2, 3];
     const goal = pCfg.goal;
     let round = 0;
     let targetIdx = ctx.seed % 4;
-    let camoColor = '#2BD97C';
+    let camoColor = '#FFF6E5';
     let done = false;
     let won = false;
     const camoSpring = ctx.spring(1, 320, 13);
@@ -96,7 +96,7 @@ export const chameleonHide = {
     function getBucketRects(w, h) {
       const pad = 12;
       const bw = (w - pad * 5) / 4;
-      const bh = 74;
+      const bh = 78;
       const by = h - bh - 12;
       return bucketOrder.map((swIdx, slot) => ({
         sw: swatches[swIdx],
@@ -121,7 +121,7 @@ export const chameleonHide = {
       },
       onKeyDown(code) {
         const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
-        if (code in map) pickBucket(map[code]);
+        if (code in map) pickBucket(bucketOrder[map[code]]);
       },
       update(dt) {
         camoSpring.step(dt);
@@ -129,14 +129,14 @@ export const chameleonHide = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawVarietyStudio(g, w, h, t);
+        ctx.scenes.drawVarietyStudio(g, w, h, t, { quiet: true });
 
         const target = swatches[targetIdx];
 
         // Giant colored studio spotlight cone illuminating center stage!
         g.save();
         g.fillStyle = target.hex;
-        g.globalAlpha = 0.42;
+        g.globalAlpha = 0.44;
         g.beginPath();
         g.moveTo(w * 0.42, 0);
         g.lineTo(w * 0.58, 0);
@@ -144,19 +144,23 @@ export const chameleonHide = {
         g.lineTo(w * 0.16, h * 0.8);
         g.closePath();
         g.fill();
-        g.globalAlpha = 0.85;
+        g.globalAlpha = 0.9;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4;
         g.beginPath();
-        g.ellipse(w * 0.5, h * 0.64, Math.min(150, w * 0.36), 34, 0, 0, Math.PI * 2);
+        g.ellipse(w * 0.5, h * 0.65, Math.min(150, w * 0.36), 34, 0, 0, Math.PI * 2);
         g.fill();
         g.stroke();
         g.restore();
 
-        // Top target color pill!
+        // Colorblind-friendly target shape badges stamped onto the spotlight beam & floor!
+        ctx.scenes.drawCelText(g, target.shape, w * 0.5, h * 0.21, 30, ctx.palette.cream);
+        ctx.scenes.drawCelText(g, target.shape, w * 0.5, h * 0.66, 26, ctx.palette.ink);
+
+        // Top target color + shape pill!
         ctx.scenes.drawComicPill(
           g,
-          won ? '100% STEALTH!!' : done ? 'BLOWN COVER!!' : `MATCH: ${target.name}! (${round}/${goal})`,
+          won ? '100% STEALTH!!' : done ? 'BLOWN COVER!!' : `MATCH: ${target.shape} ${target.name} (${round}/${goal})`,
           w * 0.5,
           30,
           target.hex,
@@ -164,10 +168,10 @@ export const chameleonHide = {
           15
         );
 
-        // Chameleon Camo inside a glowing color aura!
+        // Chameleon Camo inside a glowing color aura (starts neutral cream before first match!)
         const cs = camoSpring.v;
         const cx = w * 0.5;
-        const cy = h * 0.49;
+        const cy = h * 0.48;
         g.save();
         g.fillStyle = camoColor;
         g.strokeStyle = ctx.palette.ink;
@@ -182,11 +186,11 @@ export const chameleonHide = {
           sx: 1 + (cs - 1) * 0.12,
           sy: 1 - (cs - 1) * 0.1,
           bob: Math.sin(t * 7) * 4,
-          speech: won ? 'LITERALLY WALLPAPER.' : `NEED ${target.name}!!`,
+          speech: won ? 'LITERALLY WALLPAPER.' : `NEED ${target.shape} ${target.name}!!`,
           speechSide: 'right',
         });
 
-        // 4 Illustrated Splattering Paint Buckets at bottom!
+        // 4 Illustrated Splattering Paint Buckets at bottom with colorblind shapes!
         for (const b of getBucketRects(w, h)) {
           g.save();
           // Hard shadow
@@ -207,7 +211,9 @@ export const chameleonHide = {
           g.globalAlpha = 0.35;
           g.fillRect(b.x + 8, b.y + 8, b.w - 16, 10);
           g.globalAlpha = 1;
-          ctx.scenes.drawCelText(g, b.sw.name, b.x + b.w / 2, b.y + b.h / 2 + 4, w < 440 ? 14 : 18, ctx.palette.ink);
+          // Prominent colorblind shape + crisp label
+          ctx.scenes.drawCelText(g, b.sw.shape, b.x + b.w / 2, b.y + b.h * 0.36, w < 440 ? 22 : 26, ctx.palette.cream);
+          ctx.scenes.drawCelText(g, b.sw.name, b.x + b.w / 2, b.y + b.h * 0.74, w < 440 ? 12 : 15, ctx.palette.ink);
           g.restore();
         }
       },

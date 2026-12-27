@@ -91,12 +91,19 @@ export const frogChoir = {
       _debugState: () => ({ frogs, nextNum, count, done, won }),
       onPointerDown(x, y) {
         if (done) return;
+        let best = null;
+        let bestD = 78;
         for (const f of frogs) {
-          if (Math.hypot(x - f.cx, y - f.cy) < 74) {
-            hitFrog(f, ctx.w, ctx.h);
-            return;
+          if (f.sung) continue;
+          const dBody = Math.hypot(x - f.cx, y - f.cy);
+          const dBadge = Math.hypot(x - f.cx, y - (f.badgeY ?? f.cy));
+          const d = Math.min(dBody, dBadge);
+          if (d < bestD) {
+            bestD = d;
+            best = f;
           }
         }
+        if (best) hitFrog(best, ctx.w, ctx.h);
       },
       onKeyDown(code) {
         const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6 };
@@ -129,15 +136,17 @@ export const frogChoir = {
 
         const compact = w < 560 || count >= 5;
         const positions = [];
+        let rows = 1;
         if (compact) {
           const cols = count >= 5 ? 3 : 2;
-          const rows = Math.ceil(count / cols);
+          rows = Math.ceil(count / cols);
+          const ySlots = rows === 1 ? [0.60] : rows === 2 ? [0.44, 0.75] : [0.34, 0.58, 0.80];
           for (let i = 0; i < count; i++) {
             const col = i % cols;
             const row = Math.floor(i / cols);
             const rowCount = row === rows - 1 ? count - row * cols : cols;
             const xFrac = (col + 1) / (rowCount + 1);
-            const yFrac = rows === 1 ? 0.6 : row === 0 ? 0.44 : 0.75;
+            const yFrac = ySlots[Math.min(row, ySlots.length - 1)];
             positions.push([w * (0.1 + xFrac * 0.8), h * yFrac]);
           }
         } else {
@@ -148,7 +157,13 @@ export const frogChoir = {
           }
         }
 
-        const frogSize = count >= 5 ? (w < 460 ? 86 : 108) : compact ? 104 : Math.min(136, w * 0.18);
+        const frogSize = rows >= 3
+          ? (w < 460 ? 74 : 92)
+          : count >= 5
+          ? (w < 460 ? 86 : 108)
+          : compact
+          ? 104
+          : Math.min(136, w * 0.18);
 
         for (let i = 0; i < frogs.length; i++) {
           const f = frogs[i];
@@ -187,18 +202,6 @@ export const frogChoir = {
           g.stroke();
           g.restore();
 
-          // Puffed pink vocal sac when waiting to sing!
-          if (isNext) {
-            const puffR = 16 + Math.sin(t * 14) * 5;
-            g.fillStyle = '#FF75A0';
-            g.strokeStyle = ctx.palette.ink;
-            g.lineWidth = 3.5;
-            g.beginPath();
-            g.arc(fx, fy + 16 + bob, puffR, 0, Math.PI * 2);
-            g.fill();
-            g.stroke();
-          }
-
           // Illustrated Inspector Croak Frog Puppet!
           const expr = f.wrongFlash > 0 ? 'shocked' : f.sung ? 'hyped' : isNext ? 'happy' : 'idle';
           ctx.drawPuppet(g, 'frog', expr, fx, fy + bob, frogSize, {
@@ -207,23 +210,44 @@ export const frogChoir = {
             armWave: f.sung ? t * 14 : isNext ? t * 8 : 0,
           });
 
+          // Puffed pink vocal sac drawn AFTER puppet so it sits clearly on Croak's throat!
+          if (isNext) {
+            const puffR = frogSize * 0.145 + Math.sin(t * 14) * (frogSize * 0.045);
+            const sacY = fy + frogSize * 0.17 + bob;
+            g.save();
+            g.fillStyle = '#FF75A0';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.2;
+            g.beginPath();
+            g.ellipse(fx, sacY, puffR * 1.15, puffR * 0.88, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            g.beginPath();
+            g.ellipse(fx - puffR * 0.32, sacY - puffR * 0.22, puffR * 0.34, puffR * 0.18, -0.3, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+          }
+
           // Crisp numbered sequence badge floating above frog!
           const badgeY = fy - frogSize * 0.56 + bob;
+          f.badgeY = badgeY;
+          const hideNum = pCfg.hideFutureNums && !ctx.isPreRoll && !done && !f.sung && f.seqNum > nextNum;
           g.save();
           g.fillStyle = f.sung ? ctx.palette.mint : isNext ? ctx.palette.yellow : '#2E2052';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4;
-          const br = isNext ? 22 + Math.sin(t * 12) * 3 : 18;
+          const br = isNext ? 21 + Math.sin(t * 12) * 2.5 : 17;
           g.beginPath();
           g.arc(fx, badgeY, br, 0, Math.PI * 2);
           g.fill();
           g.stroke();
           ctx.scenes.drawCelText(
             g,
-            f.sung ? '♪' : String(f.seqNum),
+            f.sung ? '♪' : hideNum ? '?' : String(f.seqNum),
             fx,
             badgeY + 1,
-            isNext ? 22 : 18,
+            isNext ? 21 : 17,
             f.sung || isNext ? ctx.palette.ink : ctx.palette.cream
           );
           g.restore();

@@ -19,7 +19,7 @@ const scalingSpec = {
   },
   estimateMinClearTimeSec(lvl) {
     const p = this.params(lvl);
-    return 0.45 + (p.knocks - 1) * p.beatSpacing;
+    return 0.90 + (p.knocks - 1) * p.beatSpacing;
   },
 };
 
@@ -28,16 +28,25 @@ export const dressingRoomKnock = {
   scalingSpec,
   create(ctx) {
     const p = scalingSpec.params(ctx.difficulty);
-    const beatTimes = Array.from({ length: p.knocks }, (_, i) => 0.52 + i * p.beatSpacing);
+    const firstBeat = 0.90;
+    const beatTimes = Array.from({ length: p.knocks }, (_, i) => firstBeat + i * p.beatSpacing);
     const beatStates = beatTimes.map(() => 'pending'); // pending | hit | miss
+    const pulseTimes = [
+      Math.max(0.18, firstBeat - p.beatSpacing),
+      ...beatTimes,
+    ];
+    let nextPulseIdx = 0;
     let hits = 0;
+    let strikes = 0;
+    let lockoutT = 0;
     let elapsed = 0;
     let done = false;
     let won = false;
+    let peekAmt = 0;
     const doorSpring = ctx.spring(1, 340, 11);
 
     function knock() {
-      if (done) return;
+      if (done || lockoutT > 0) return;
       doorSpring.impulse(10);
       // Find closest pending beat within window
       let bestIdx = -1;
@@ -67,19 +76,41 @@ export const dressingRoomKnock = {
           ctx.complete(true, 145);
         }
       } else {
+        strikes++;
+        lockoutT = 0.24;
         ctx.sound.bonk();
-        ctx.juice.popWord('OFF BEAT!', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 24);
+        ctx.juice.punch(8, 5, 0.06, 10);
+        if (strikes >= 2) {
+          done = true;
+          won = false;
+          ctx.sound.fail();
+          ctx.juice.mangaFlash(2, ctx.palette.magenta);
+          ctx.juice.popWord('STUNG HAND!! 🤕', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 32);
+          ctx.complete(false, 0);
+        } else {
+          ctx.juice.popWord('OFF BEAT! (1/2)', ctx.w * 0.5, ctx.h * 0.48, ctx.palette.magenta, 25);
+        }
       }
     }
 
     return {
-      _debugState: () => ({ elapsed, beatTimes, beatStates, windowSec: p.windowSec, hits, knocks: p.knocks, done, won }),
+      _debugState: () => ({ elapsed, beatTimes, beatStates, windowSec: p.windowSec, hits, strikes, lockoutT, knocks: p.knocks, done, won }),
       onPointerDown() { knock(); },
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') knock(); },
       update(dt) {
         doorSpring.step(dt);
+        if (lockoutT > 0) lockoutT = Math.max(0, lockoutT - dt);
+        const targetPeek = won ? 1 : Math.min(0.75, (hits / p.knocks) * 0.72);
+        peekAmt += (targetPeek - peekAmt) * Math.min(1, dt * 10);
         if (done) return;
         elapsed += dt;
+
+        // Woodblock tempo pulse tick so player feels the beat!
+        while (nextPulseIdx < pulseTimes.length && elapsed >= pulseTimes[nextPulseIdx]) {
+          ctx.sound.tick(nextPulseIdx === 0);
+          nextPulseIdx++;
+        }
+
         for (let i = 0; i < beatTimes.length; i++) {
           if (beatStates[i] === 'pending' && elapsed > beatTimes[i] + p.windowSec) {
             beatStates[i] = 'miss';
@@ -99,60 +130,185 @@ export const dressingRoomKnock = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'MOCHI IS ON STAGE!!' : done ? 'MISSED CUE!!' : `KNOCK ON BEAT: ${hits} / ${p.knocks}`,
+          won ? 'MOCHI IS ON STAGE!!' : done ? 'MISSED CUE!!' : lockoutT > 0 ? '🤕 HAND STUNG!! WAIT!' : `KNOCK ON BEAT: ${hits} / ${p.knocks}`,
           w * 0.5,
           28,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
-          done && !won ? ctx.palette.cream : ctx.palette.ink,
+          won ? ctx.palette.mint : done || lockoutT > 0 ? ctx.palette.magenta : ctx.palette.yellow,
+          (done && !won) || lockoutT > 0 ? ctx.palette.cream : ctx.palette.ink,
           14
         );
 
-        // Star Dressing Room Door center stage!
+        // Cel-shaded Studio Dressing-Room Star Door center stage!
         const ds = doorSpring.v;
-        const dw = Math.min(200, w * 0.44);
-        const dh = Math.min(240, h * 0.54);
+        const dw = Math.min(204, w * 0.46);
+        const dh = Math.min(238, h * 0.52);
         const dx = w * 0.5;
         const dy = h * 0.47;
         g.save();
         g.translate(dx, dy);
         g.scale(1 + (ds - 1) * 0.1, 1 - (ds - 1) * 0.08);
-        g.fillStyle = won ? '#1B142E' : '#7C4DFF';
-        g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 5;
+
+        // Outer wooden casing frame + drop shadow
+        g.fillStyle = ctx.palette.ink;
         g.beginPath();
-        g.roundRect(-dw / 2, -dh / 2, dw, dh, 14);
+        g.roundRect(-dw / 2 - 8, -dh / 2 - 8, dw + 22, dh + 20, 16);
+        g.fill();
+
+        g.fillStyle = '#3B1F4A';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.roundRect(-dw / 2 - 10, -dh / 2 - 10, dw + 20, dh + 16, 14);
         g.fill();
         g.stroke();
 
+        // Warm lit interior behind door (revealed as door swings ajar!)
+        const roomGrad = g.createLinearGradient(0, -dh / 2, 0, dh / 2);
+        roomGrad.addColorStop(0, '#FFF1B8');
+        roomGrad.addColorStop(1, '#F59E0B');
+        g.fillStyle = won ? '#22183B' : roomGrad;
+        g.beginPath();
+        g.roundRect(-dw / 2, -dh / 2, dw, dh, 10);
+        g.fill();
+
+        // Mochi peeking out from the doorway as knocks land!
         if (won) {
-          ctx.drawPuppet(g, 'capybara', 'hyped', 0, 10, 128, { armWave: t * 14, speech: 'I’M AWAKE!!' });
-        } else {
-          // Gold Dressing Room Star Plaque
-          ctx.scenes.drawCelText(g, '★', 0, -dh * 0.2, 54, ctx.palette.yellow);
-          ctx.scenes.drawCelText(g, 'MOCHI', 0, 26, 20, ctx.palette.cream);
-          ctx.scenes.drawCelText(g, 'Zzz...', 44, -dh * 0.34 + Math.sin(t * 5) * 6, 18, ctx.palette.cyan);
+          ctx.drawPuppet(g, 'capybara', 'hyped', 0, 14, Math.min(132, dw * 0.68), {
+            armWave: t * 14,
+            speech: 'I’M AWAKE!!',
+            sticker: true,
+          });
+        } else if (hits > 0) {
+          g.save();
+          g.beginPath();
+          g.roundRect(-dw / 2, -dh / 2, dw, dh, 10);
+          g.clip();
+          const peekX = dw * 0.34 - peekAmt * (dw * 0.26);
+          ctx.drawPuppet(g, 'capybara', hits >= p.knocks - 1 ? 'shocked' : 'idle', peekX, 16, Math.min(116, dw * 0.58), {
+            rot: -0.14,
+            sticker: true,
+          });
+          g.restore();
+        }
+
+        // Swinging Studio Star Door Panel (hinged on left, cracks open with hits!)
+        if (!won) {
+          const swingScale = Math.max(0.28, 1 - peekAmt * 0.58);
+          g.save();
+          g.translate(-dw / 2, 0);
+          g.scale(swingScale, 1);
+
+          // Main lacquered studio plum-teal door body
+          const doorGrad = g.createLinearGradient(0, -dh / 2, dw, dh / 2);
+          doorGrad.addColorStop(0, '#8B5CF6');
+          doorGrad.addColorStop(0.55, '#6D28D9');
+          doorGrad.addColorStop(1, '#4C1D95');
+          g.fillStyle = doorGrad;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4.5;
+          g.beginPath();
+          g.roundRect(0, -dh / 2, dw, dh, 10);
+          g.fill();
+          g.stroke();
+
+          // Glossy cel highlight strip
+          g.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          g.beginPath();
+          g.roundRect(10, -dh / 2 + 10, 18, dh - 20, 6);
+          g.fill();
+
+          // Recessed molded door panels (top & bottom)
+          g.strokeStyle = '#2E1065';
+          g.lineWidth = 3.5;
+          g.fillStyle = 'rgba(20, 10, 42, 0.22)';
+          g.beginPath();
+          g.roundRect(18, -dh / 2 + 16, dw - 36, dh * 0.44, 8);
+          g.fill();
+          g.stroke();
+          g.beginPath();
+          g.roundRect(18, dh * 0.08, dw - 36, dh * 0.34, 8);
+          g.fill();
+          g.stroke();
+
+          // Brass hinges on left edge
+          g.fillStyle = ctx.palette.yellow;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          for (const hy of [-dh * 0.3, dh * 0.3]) {
+            g.fillRect(-3, hy - 12, 10, 24);
+            g.strokeRect(-3, hy - 12, 10, 24);
+          }
+
+          // Brass doorknob on right edge
+          g.fillStyle = ctx.palette.yellow;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.arc(dw - 22, 12, 10, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#FFF7C2';
+          g.beginPath();
+          g.arc(dw - 25, 9, 3, 0, Math.PI * 2);
+          g.fill();
+
+          // Gold Dressing Room Star Plaque + Nameplate
+          ctx.scenes.drawCelText(g, '★', dw * 0.5, -dh * 0.2, 52, ctx.palette.yellow);
+          g.fillStyle = '#1E1433';
+          g.strokeStyle = ctx.palette.yellow;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.roundRect(dw * 0.2, dh * 0.16, dw * 0.6, 30, 8);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, 'MOCHI', dw * 0.5, dh * 0.16 + 16, 17, ctx.palette.cream);
+
+          g.restore();
+
+          if (hits === 0) {
+            ctx.scenes.drawCelText(g, 'Zzz...', dw * 0.32, -dh * 0.38 + Math.sin(t * 5) * 6, 18, ctx.palette.cyan);
+          }
         }
         g.restore();
+
+        // Off-beat Strike Indicators (2-strike limit)
+        if (!done) {
+          for (let s = 0; s < 2; s++) {
+            const sx = w * 0.5 + (s === 0 ? -24 : 24);
+            const sy = h * 0.74;
+            g.save();
+            g.fillStyle = s < strikes ? ctx.palette.magenta : 'rgba(18, 12, 30, 0.7)';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(sx, sy, 11, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            if (s < strikes) ctx.scenes.drawCelText(g, '✕', sx, sy + 1, 13, ctx.palette.cream);
+            g.restore();
+          }
+        }
 
         // Scrolling Rhythm Beat Bar at bottom!
         const barW = Math.min(340, w - 40);
         const barX = (w - barW) / 2;
-        const barY = h * 0.84;
+        const barY = h * 0.85;
         const strikeX = barX + barW * 0.25;
         g.save();
         g.fillStyle = ctx.palette.plum950;
-        g.strokeStyle = ctx.palette.ink;
+        g.strokeStyle = lockoutT > 0 ? ctx.palette.magenta : ctx.palette.ink;
         g.lineWidth = 4;
         g.beginPath();
         g.roundRect(barX, barY - 22, barW, 44, 14);
         g.fill();
         g.stroke();
 
-        // Strike zone circle
-        g.strokeStyle = ctx.palette.mint;
+        // Strike zone circle with tempo pulse
+        const pulseR = 18 + Math.abs(Math.sin((elapsed / p.beatSpacing) * Math.PI)) * 3;
+        g.strokeStyle = lockoutT > 0 ? ctx.palette.magenta : ctx.palette.mint;
         g.lineWidth = 5;
         g.beginPath();
-        g.arc(strikeX, barY, 18, 0, Math.PI * 2);
+        g.arc(strikeX, barY, pulseR, 0, Math.PI * 2);
         g.stroke();
 
         const pxPerSec = (barW * 0.7) / 1.4;

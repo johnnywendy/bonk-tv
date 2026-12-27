@@ -12,7 +12,7 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       len: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
-      shuffleKeys: l >= 8,
+      shuffleKeys: l >= 7,
       twist: DS.hasTwist(l),
     };
   },
@@ -22,10 +22,10 @@ const scalingSpec = {
 };
 
 const GLYPHS = [
-  { sym: '🛸', name: 'ZORG', col: '#1DE9E9' },
-  { sym: '🪐', name: 'BLIP', col: '#FFE033' },
-  { sym: '⚡', name: 'ZAP', col: '#FF2E88' },
-  { sym: '🌟', name: 'BONK', col: '#2EE89E' },
+  { sym: '🛸', name: 'ZORG', col: '#1DE9E9', darkText: true },
+  { sym: '🪐', name: 'BLIP', col: '#FFE033', darkText: true },
+  { sym: '⚡', name: 'ZAP', col: '#FF2E88', darkText: false },
+  { sym: '🌟', name: 'BONK', col: '#2EE89E', darkText: true },
 ];
 
 export const alienTranslator = {
@@ -39,9 +39,12 @@ export const alienTranslator = {
     let idx = 0;
     let done = false;
     let won = false;
+    let shuffleT = 0;
+    let pendingShuffle = false;
+    const btnSprings = GLYPHS.map(() => ctx.spring(1, 360, 12));
 
     function getBtnRects(w, h) {
-      const pad = 12;
+      const pad = w < 420 ? 8 : 12;
       const bw = (w - pad * 5) / 4;
       const bh = 78;
       const by = h - bh - 12;
@@ -55,14 +58,24 @@ export const alienTranslator = {
       }));
     }
 
+    function performShuffle() {
+      const prev = keyOrder.join(',');
+      for (let tries = 0; tries < 5; tries++) {
+        keyOrder.sort(() => rng() - 0.5);
+        if (keyOrder.join(',') !== prev) break;
+      }
+      for (const sp of btnSprings) sp.impulse(8);
+      ctx.sound.pop(1.35);
+    }
+
     function press(gIdx) {
-      if (done) return;
+      if (done || shuffleT > 0) return;
+      if (btnSprings[gIdx]) btnSprings[gIdx].impulse(11);
       if (gIdx === seq[idx]) {
         idx++;
         ctx.sound.combo(idx * 2);
-        ctx.juice.popWord(GLYPHS[gIdx].name + '!!', ctx.w * 0.5, ctx.h * 0.45, GLYPHS[gIdx].col, 28);
+        ctx.juice.popWord(GLYPHS[gIdx].name + '!!', ctx.w * 0.5, ctx.h * 0.46, GLYPHS[gIdx].col, 28);
         ctx.progress((idx / p.len) * 100);
-        if (p.shuffleKeys && idx < p.len) keyOrder.sort(() => rng() - 0.5);
         if (idx >= p.len) {
           done = true;
           won = true;
@@ -70,6 +83,11 @@ export const alienTranslator = {
           ctx.juice.mangaFlash(3, ctx.palette.mint);
           ctx.juice.popWord('PEACE TREATY!! 🛸', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 34);
           ctx.complete(true, 145);
+        } else if (p.shuffleKeys) {
+          // Telegraph key shuffle with a visible shimmer before swapping!
+          shuffleT = p.twist >= 2 ? 0.22 : 0.26;
+          pendingShuffle = true;
+          ctx.juice.popWord('🔀 SHUFFLE!', ctx.w * 0.5, ctx.h - 110, ctx.palette.cyan, 24);
         }
       } else {
         done = true;
@@ -82,9 +100,9 @@ export const alienTranslator = {
     }
 
     return {
-      _debugState: () => ({ seq, idx, rects: getBtnRects(ctx.w, ctx.h), done, won }),
+      _debugState: () => ({ seq, idx, shuffleT, rects: getBtnRects(ctx.w, ctx.h), done, won }),
       onPointerDown(x, y) {
-        if (done) return;
+        if (done || shuffleT > 0) return;
         for (const r of getBtnRects(ctx.w, ctx.h)) {
           if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
             press(r.gIdx);
@@ -93,10 +111,20 @@ export const alienTranslator = {
         }
       },
       onKeyDown(code) {
+        if (done || shuffleT > 0) return;
         const map = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
         if (code in map) press(keyOrder[map[code]]);
       },
-      update() {},
+      update(dt) {
+        for (const sp of btnSprings) sp.step(dt);
+        if (shuffleT > 0) {
+          shuffleT = Math.max(0, shuffleT - dt);
+          if (pendingShuffle && shuffleT <= 0.08) {
+            pendingShuffle = false;
+            performShuffle();
+          }
+        }
+      },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
@@ -104,59 +132,116 @@ export const alienTranslator = {
 
         ctx.scenes.drawComicPill(
           g,
-          won ? 'GALACTIC DIPLOMAT!!' : done ? 'MISTRANSLATED!!' : `TRANSLATE SYMBOL ${idx + 1} / ${p.len}`,
+          won ? 'GALACTIC DIPLOMAT!!' : done ? 'MISTRANSLATED!!' : shuffleT > 0 ? '🔀 KEYS SHUFFLING!' : `TRANSLATE SYMBOL ${idx + 1} / ${p.len}`,
           w * 0.5,
           28,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
+          won ? ctx.palette.mint : done ? ctx.palette.magenta : shuffleT > 0 ? ctx.palette.cyan : ctx.palette.yellow,
           done && !won ? ctx.palette.cream : ctx.palette.ink,
           14
         );
 
-        ctx.drawPuppet(g, 'alpaca', won ? 'happy' : done ? 'shocked' : 'panic', w * 0.2, h * 0.52, 118, { armWave: t * 8 });
-        ctx.drawProp(g, 'mutantBlob', w * 0.78, h * 0.52, 116, 108, Math.sin(t * 7) * 0.1);
+        const pupSize = Math.min(118, w * 0.27);
+        const alienSize = Math.min(116, w * 0.27);
+        ctx.drawPuppet(g, 'alpaca', won ? 'happy' : done ? 'shocked' : 'panic', w * 0.22, h * 0.54, pupSize, {
+          sticker: true,
+          armWave: t * 8,
+        });
+        ctx.drawProp(g, 'mutantBlob', w * 0.78, h * 0.54, alienSize, alienSize * 0.93, Math.sin(t * 7) * 0.1);
 
-        // Glowing Alien Speech Bubble showing sequence!
-        const sw = Math.min(340, w * 0.54);
+        // Wide Alien Speech Bubble (w - 28 on narrow phones) with comic speech tail!
+        const sw = Math.min(440, w - 28);
+        const sh = 70;
         const sx = w * 0.5 - sw / 2;
-        const sy = h * 0.16;
+        const sy = h * 0.15;
+        const tailBaseX = sx + sw * 0.72;
+        const tailTipX = Math.min(w - 30, w * 0.76);
+        const tailTipY = h * 0.41;
+
         g.save();
+        // Comic speech bubble drop shadow
+        g.fillStyle = ctx.palette.ink;
+        g.beginPath();
+        g.roundRect(sx + 5, sy + 5, sw, sh, 16);
+        g.fill();
+
+        // Main speech bubble + pointer tail toward the alien
         g.fillStyle = '#12101A';
         g.strokeStyle = ctx.palette.cyan;
         g.lineWidth = 4.5;
         g.beginPath();
-        g.roundRect(sx, sy, sw, 68, 16);
+        g.moveTo(tailBaseX - 10, sy + sh - 2);
+        g.lineTo(tailTipX, tailTipY);
+        g.lineTo(tailBaseX + 18, sy + sh - 2);
+        g.closePath();
         g.fill();
         g.stroke();
+
+        g.beginPath();
+        g.roundRect(sx, sy, sw, sh, 16);
+        g.fill();
+        g.stroke();
+
+        // Cover seam where tail joins bubble
+        g.fillStyle = '#12101A';
+        g.fillRect(tailBaseX - 8, sy + sh - 6, 24, 9);
+
         const stepW = sw / seq.length;
+        const badgeR = Math.min(23, stepW * 0.41);
         for (let i = 0; i < seq.length; i++) {
           const cx = sx + stepW * (i + 0.5);
-          const cy = sy + 34;
+          const cy = sy + sh * 0.5;
           const gl = GLYPHS[seq[i]];
           if (i === idx && !done) {
+            const pulse = badgeR + Math.sin(t * 16) * 2.5;
             g.fillStyle = gl.col;
+            g.strokeStyle = ctx.palette.cream;
+            g.lineWidth = 2.5;
             g.beginPath();
-            g.arc(cx, cy, 24, 0, Math.PI * 2);
+            g.arc(cx, cy, pulse, 0, Math.PI * 2);
             g.fill();
+            g.stroke();
           }
-          ctx.scenes.drawCelText(g, i < idx ? '✔' : gl.sym, cx, cy + 2, i === idx ? 26 : 20, i < idx ? ctx.palette.mint : ctx.palette.cream);
+          const symSize = i === idx ? Math.min(24, stepW * 0.44) : Math.min(19, stepW * 0.36);
+          ctx.scenes.drawCelText(g, i < idx ? '✔' : gl.sym, cx, cy + 1, symSize, i < idx ? ctx.palette.mint : ctx.palette.cream);
         }
         g.restore();
 
+        // 4 Symbol Translation Switches with press springs + shuffle shimmer!
         for (const r of getBtnRects(w, h)) {
+          const sp = btnSprings[r.gIdx].v;
+          const cx = r.x + r.w / 2;
+          const cy = r.y + r.h / 2;
+          const textCol = r.glyph.darkText ? ctx.palette.ink : ctx.palette.cream;
           g.save();
+          g.translate(cx, cy);
+          g.scale(1 + (sp - 1) * 0.14, 1 - (sp - 1) * 0.12);
+          if (shuffleT > 0) {
+            g.rotate(Math.sin(t * 50 + r.gIdx) * 0.08);
+          }
+
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
-          g.roundRect(r.x + 4, r.y + 4, r.w, r.h, 14);
+          g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w, r.h, 14);
           g.fill();
+
           g.fillStyle = r.glyph.col;
-          g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4;
+          g.strokeStyle = shuffleT > 0 ? ctx.palette.cream : ctx.palette.ink;
+          g.lineWidth = shuffleT > 0 ? 5 : 4;
           g.beginPath();
-          g.roundRect(r.x, r.y, r.w, r.h, 14);
+          g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, r.glyph.sym, r.x + r.w / 2, r.y + r.h * 0.42, 28, ctx.palette.ink);
-          ctx.scenes.drawCelText(g, r.glyph.name, r.x + r.w / 2, r.y + r.h - 15, 12, ctx.palette.ink);
+
+          if (shuffleT > 0) {
+            // Shimmer highlight sweep during telegraphed shuffle
+            g.fillStyle = 'rgba(255, 255, 255, 0.38)';
+            g.beginPath();
+            g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w - 8, r.h - 8, 10);
+            g.fill();
+          }
+
+          ctx.scenes.drawCelText(g, r.glyph.sym, 0, -r.h * 0.08, 27, textCol);
+          ctx.scenes.drawCelText(g, r.glyph.name, 0, r.h * 0.31, 12, textCol);
           g.restore();
         }
       },

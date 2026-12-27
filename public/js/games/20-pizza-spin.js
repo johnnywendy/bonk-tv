@@ -14,8 +14,8 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       goal: DS.stepLvl(l, [2, 2, 3, 3, 3, 4, 4, 4, 5, 5]),
-      arcHalfSec: DS.lerpLvl(l, 0.72, 0.34), // half-arc duration (peak to catch ring)
-      windowSec: DS.lerpLvl(l, 0.34, 0.13), // generous 340ms at LVL 1 -> razor 130ms at LVL 10
+      arcHalfSec: DS.lerpLvl(l, 0.72, 0.31), // half-arc duration (peak to catch ring)
+      windowSec: DS.lerpLvl(l, 0.34, 0.14), // generous 340ms at LVL 1 -> crisp 140ms at LVL 10
       variableArc: l >= 8,
       twist: DS.hasTwist(l),
     };
@@ -41,6 +41,7 @@ export const pizzaSpin = {
     let pizzaVFrac = 0;
     let pizzaRot = 0;
     let isQuickArc = false;
+    let whiffCooldown = 0;
     let done = false;
     let won = false;
     const takoSpring = ctx.spring(1, 320, 12);
@@ -55,7 +56,7 @@ export const pizzaSpin = {
     }
 
     function tryToss() {
-      if (done) return;
+      if (done || whiffCooldown > 0) return;
       const phys = currentPhysics();
       const distFrac = Math.abs(pizzaFrac - zoneFrac);
 
@@ -94,6 +95,7 @@ export const pizzaSpin = {
           ctx.complete(true, 140);
         }
       } else {
+        whiffCooldown = 0.26;
         takoSpring.impulse(-4);
         ctx.sound.bonk();
         ctx.juice.popWord(pizzaFrac < zoneFrac ? 'TOO EARLY!' : 'WHIFF!', ctx.w * 0.5, ctx.h * zoneFrac - 30, ctx.palette.magenta, 26);
@@ -108,7 +110,8 @@ export const pizzaSpin = {
           zoneFrac,
           windowFrac: phys.windowFrac,
           pizzaVFrac,
-          inZone: !done && Math.abs(pizzaFrac - zoneFrac) <= phys.windowFrac && pizzaVFrac >= -0.15,
+          whiffCooldown,
+          inZone: !done && whiffCooldown <= 0 && Math.abs(pizzaFrac - zoneFrac) <= phys.windowFrac && pizzaVFrac >= -0.15,
           tosses,
           goal: p.goal,
           done,
@@ -119,6 +122,7 @@ export const pizzaSpin = {
       onKeyDown(code) { if (code === 'Space' || code === 'Enter') tryToss(); },
       update(dt) {
         takoSpring.step(dt);
+        if (whiffCooldown > 0) whiffCooldown = Math.max(0, whiffCooldown - dt);
         if (done) return;
         const phys = currentPhysics();
         pizzaVFrac += phys.gravFrac * dt;
@@ -142,12 +146,13 @@ export const pizzaSpin = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawSushiKitchen(g, w, h, t);
+        ctx.scenes.drawPizzeria(g, w, h, t);
 
         const phys = currentPhysics();
         const zoneY = h * zoneFrac;
         const pizzaY = h * pizzaFrac;
-        const inZone = !done && Math.abs(pizzaFrac - zoneFrac) <= phys.windowFrac && pizzaVFrac >= -0.15;
+        const locked = whiffCooldown > 0;
+        const inZone = !done && !locked && Math.abs(pizzaFrac - zoneFrac) <= phys.windowFrac && pizzaVFrac >= -0.15;
 
         ctx.scenes.drawComicPill(
           g,
@@ -162,7 +167,7 @@ export const pizzaSpin = {
         // Glowing golden catch ring (height reflects real catch zone!)
         const ringH = Math.max(22, Math.min(48, h * phys.windowFrac * 0.55));
         g.save();
-        g.strokeStyle = inZone ? ctx.palette.mint : isQuickArc ? ctx.palette.magenta : ctx.palette.yellow;
+        g.strokeStyle = locked ? 'rgba(255, 46, 136, 0.65)' : inZone ? ctx.palette.mint : isQuickArc ? ctx.palette.magenta : ctx.palette.yellow;
         g.lineWidth = inZone ? 7 : 4;
         g.setLineDash([10, 8]);
         g.beginPath();
@@ -175,7 +180,7 @@ export const pizzaSpin = {
         g.restore();
 
         const ts = takoSpring.v;
-        ctx.drawPuppet(g, 'octopus', won ? 'hyped' : done ? 'shocked' : inZone ? 'happy' : 'panic', w * 0.5, h * 0.78, Math.min(148, w * 0.32), {
+        ctx.drawPuppet(g, 'octopus', won ? 'hyped' : done || locked ? 'shocked' : inZone ? 'happy' : 'panic', w * 0.5, h * 0.76, Math.min(144, w * 0.31), {
           sx: 1 + (ts - 1) * 0.14,
           sy: 1 - (ts - 1) * 0.12,
           armWave: t * 14,
@@ -186,7 +191,15 @@ export const pizzaSpin = {
         ctx.drawProp(g, 'pizza', w * 0.5, pizzaY, pSize * stretch, (pSize * 0.72) / stretch + 10, pizzaRot);
 
         if (!done) {
-          ctx.scenes.drawCelText(g, 'TAP WHEN PIZZA ENTERS GOLD RING!', w * 0.5, h * 0.94, 15, ctx.palette.cream);
+          ctx.scenes.drawComicPill(
+            g,
+            locked ? 'WAIT...' : 'TAP IN GOLD RING!',
+            w * 0.5,
+            h - 24,
+            locked ? ctx.palette.magenta : ctx.palette.yellow,
+            locked ? ctx.palette.cream : ctx.palette.ink,
+            13
+          );
         }
       },
       onTimeout() {

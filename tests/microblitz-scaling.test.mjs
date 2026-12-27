@@ -48,7 +48,7 @@ function createMockCanvas2D(w, h) {
 const noopSound = new Proxy({}, { get: () => () => {} });
 
 function createSimEnv(meta, lvl, { w = 760, h = 480, seed = 42 } = {}) {
-  const durationSec = DS.computeDurationSec(meta.baseDurationMs, lvl, meta.isBoss);
+  const durationSec = DS.computeDurationSec(meta.baseDurationMs, lvl, meta.isBoss, meta.control);
   const juice = new JuiceEngine();
   let completed = false;
   let passed = false;
@@ -534,7 +534,7 @@ console.log('🎬 BONK TV!! v4 — MICRO-BLITZ 60 × 10-LEVEL AUTOMATED TEST SUI
 assert.strictEqual(MICROGAMES.length, 60, `Expected 60 Micro-Blitz stages, got ${MICROGAMES.length}`);
 assert.strictEqual(STANDARD_GAMES.length, 52, `Expected 52 standard stages, got ${STANDARD_GAMES.length}`);
 assert.strictEqual(BOSS_GAMES.length, 8, `Expected 8 boss stages, got ${BOSS_GAMES.length}`);
-assert.strictEqual(ALL_PARTY_GAMES.length, 35, `Expected 35 party games, got ${ALL_PARTY_GAMES.length}`);
+assert.strictEqual(ALL_PARTY_GAMES.length, 20, `Expected 20 curated party games, got ${ALL_PARTY_GAMES.length}`);
 assert.strictEqual(CONFIG.CAST_IDS.length, 16, `Expected 16 cast IDs, got ${CONFIG.CAST_IDS.length}`);
 assert.strictEqual(CAST_ROSTER.length, 16, `Expected 16 CAST_ROSTER entries, got ${CAST_ROSTER.length}`);
 assert.strictEqual(CONFIG.SPEED_TIERS.length, 10, `Expected 10 SPEED_TIERS, got ${CONFIG.SPEED_TIERS.length}`);
@@ -552,7 +552,7 @@ for (const c of CAST_ROSTER) {
     assert(svg.startsWith('<svg') && svg.includes('</svg>'), `Invalid SVG for ${c.id}:${e}`);
   }
 }
-console.log('✅ Parity Check: 60 Micro-Blitz (52 + 8 Bosses) + 35 Party = 95 Total Games | 16 Cast × 6 Expressions | 10 Levels');
+console.log('✅ Parity Check: 60 Micro-Blitz (52 + 8 Bosses) + 20 Curated Party = 80 Total Games | 16 Cast × 6 Expressions | 10 Levels');
 
 // 2. All 600 Runs (60 games × 10 levels): scalingSpec + runtime safety
 let total600 = 0;
@@ -569,7 +569,7 @@ for (const meta of MICROGAMES) {
     const p = mod.scalingSpec.params(lvl);
     assert(p && typeof p === 'object', `Invalid params on ${meta.id} LVL ${lvl}`);
     const est = mod.scalingSpec.estimateMinClearTimeSec(lvl);
-    const dur = DS.computeDurationSec(meta.baseDurationMs, lvl, meta.isBoss);
+    const dur = DS.computeDurationSec(meta.baseDurationMs, lvl, meta.isBoss, meta.control);
     if (!Number.isFinite(est) || est > dur * 1.05) {
       failures.push(`[ESTIMATE] ${meta.id} LVL ${lvl}: est=${est.toFixed(2)}s > dur=${dur.toFixed(2)}s`);
     }
@@ -627,10 +627,56 @@ for (const id of viewportGames) {
 }
 console.log('✅ Responsive Viewport Parity Executed (375×520 mobile & 1280×720 desktop across LVL 1, 5, 10)');
 
+// 5. Overtime Overclock (LVL 10+ OC+1..+6), Wait-Gated Protection & Broadcast Mutators Audit
+const sushiMeta = MICROGAMES.find((m) => m.id === 'sushi-memory');
+const alpacaMeta = MICROGAMES.find((m) => m.id === 'alpaca-trim');
+assert(DS.isWaitGatedControl(sushiMeta.control), 'sushi-memory must be protected as wait-gated');
+assert(!DS.isWaitGatedControl(alpacaMeta.control), 'alpaca-trim should scale as fast action stage');
+const sushiLvl10 = DS.computeDurationSec(sushiMeta.baseDurationMs, 10, false, sushiMeta.control);
+const alpacaLvl10 = DS.computeDurationSec(alpacaMeta.baseDurationMs, 10, false, alpacaMeta.control);
+assert(sushiLvl10 >= 3.2, `sushi-memory LVL 10 duration too short: ${sushiLvl10}`);
+assert(alpacaLvl10 >= 2.4 && alpacaLvl10 <= 2.6, `alpaca-trim LVL 10 expected ~2.5s, got ${alpacaLvl10}`);
+const memOc3 = DS.computeSimSpeed(3, { control: 'memory', mutatorId: 'turbo' });
+const actOc3 = DS.computeSimSpeed(3, { control: 'scrub', mutatorId: 'turbo' });
+assert(memOc3 > 1.2 && memOc3 <= 1.36, `memory OC+3+turbo speed out of safe bounds: ${memOc3}`);
+assert(actOc3 > memOc3 && actOc3 <= 1.56, `action OC+3+turbo should scale faster than wait-gated: ${actOc3}`);
+assert(Object.keys(CONFIG.BROADCAST_MUTATORS || {}).length === 7, 'Expected 7 Broadcast Mutators');
+
+// Simulate 28 rounds of Endless Classic via real GameEngine to verify Overclock + Mutators activate cleanly!
+const GameEngine = require('../server/gameEngine.js');
+const broadcasted = [];
+const fakeRm = {
+  clearTimers: (r) => { (r.timers || []).forEach((t) => clearTimeout(t)); r.timers = []; },
+  broadcast: (_r, msg) => broadcasted.push(msg),
+  serializeRoom: (r) => ({ mode: r.mode, teamLives: r.teamLives, players: r.players }),
+};
+const ge = new GameEngine(fakeRm);
+const simRoom = {
+  code: 'TEST', mode: 'endless', ramp: 'classic', botDifficulty: 'normal', timers: [],
+  players: [{ id: 'p1', name: 'Tester', castId: 'alpaca', isBot: false }],
+};
+ge.startMatch(simRoom);
+const seenOverclocks = new Set();
+const seenMutators = new Set();
+for (let r = 1; r <= 28; r++) {
+  const cur = simRoom.currentRound;
+  seenOverclocks.add(cur.overclock);
+  if (cur.mutator) seenMutators.add(cur.mutator.id);
+  if (cur.game.control === 'memory') {
+    assert(cur.gameDurationMs >= 3200, `Endless memory gameDurationMs cut too short: ${cur.gameDurationMs}`);
+  }
+  fakeRm.clearTimers(simRoom);
+  if (r < 28) ge.nextRound(simRoom);
+}
+fakeRm.clearTimers(simRoom);
+assert(seenOverclocks.has(0) && seenOverclocks.has(1) && seenOverclocks.has(4), `Expected Endless Overclock climb, saw ${[...seenOverclocks]}`);
+assert(seenMutators.size >= 3, `Expected varied Broadcast Mutators in Overtime, saw ${[...seenMutators]}`);
+console.log(`✅ Overclock & Broadcast Mutators Audit Executed (OC levels: ${[...seenOverclocks].join(',')} | Mutators seen: ${seenMutators.size})`);
+
 if (failures.length > 0) {
   console.error(`\n❌ ${failures.length} FAILURE(S):`);
   for (const f of failures) console.error('  - ' + f);
   process.exit(1);
 }
 
-console.log('\n🏆 ALL 60 MICRO-BLITZ STAGES × 10 LEVELS PASSED 100% GREEN!!');
+console.log('\n🏆 ALL 60 MICRO-BLITZ STAGES × 10 LEVELS + OVERCLOCK & MUTATORS PASSED 100% GREEN!!');

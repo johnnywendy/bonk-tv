@@ -152,6 +152,7 @@ class RoomManager {
       phase: 'lobby',
       mode: 'vs',
       ramp: 'classic', // chill | classic | chaos
+      botDifficulty: 'normal', // chill | normal | spicy
       partyPreset: 'quick', // quick | grand | marathon | full | custom
       customGameIds: [],
       roundLimit: CONFIG.DEFAULT_ROUNDS,
@@ -199,6 +200,24 @@ class RoomManager {
     return this.rooms.get(String(code).toUpperCase().trim()) || null;
   }
 
+  getMaxPlayers(room) {
+    return room?.mode === 'bonkparty' ? CONFIG.PARTY_MAX_PLAYERS : CONFIG.MAX_PLAYERS;
+  }
+
+  enforceModePlayerCap(room) {
+    const cap = this.getMaxPlayers(room);
+    let trimmedBots = 0;
+    while (room.players.length > cap) {
+      const botIdx = [...room.players].reverse().findIndex((p) => p.isBot);
+      if (botIdx === -1) break;
+      const actualIdx = room.players.length - 1 - botIdx;
+      room.players.splice(actualIdx, 1);
+      trimmedBots++;
+    }
+    const excessHumans = Math.max(0, room.players.length - cap);
+    return { cap, trimmedBots, excessHumans };
+  }
+
   joinRoom(code, { name, castId, isTvHost = false, ws }) {
     const room = this.getRoom(code);
     if (!room) return { error: `Channel "${code}" not found! Check the 4-letter code.` };
@@ -210,8 +229,13 @@ class RoomManager {
       return { room, player: null, tvId, notice: null };
     }
 
-    if (room.players.length >= CONFIG.MAX_PLAYERS) {
-      return { error: 'Studio is full (8/8 players)! Watch in TV Host Mode instead.' };
+    const cap = this.getMaxPlayers(room);
+    if (room.players.length >= cap) {
+      return {
+        error: room.mode === 'bonkparty'
+          ? `SUPER BONK PARTY!! is full (${cap}/${cap} players max)! Watch in TV Host Mode instead.`
+          : `Studio is full (${cap}/${cap} players)! Watch in TV Host Mode instead.`,
+      };
     }
     if (room.phase !== 'lobby') {
       return { error: 'Show is already LIVE! Wait for the next broadcast or open TV View.' };
@@ -234,7 +258,7 @@ class RoomManager {
     if (!p) return { ok: false, error: 'Player not found.' };
 
     let castLocked = null;
-    if (castId !== undefined && castId !== p.castId) {
+    if (castId != null && castId !== p.castId) {
       const assign = this.resolveCastAssignment(room, castId, {
         forPlayerId: p.id,
         isBot: p.isBot,
@@ -262,7 +286,8 @@ class RoomManager {
   }
 
   addBot(room) {
-    if (room.players.length >= CONFIG.MAX_PLAYERS) return null;
+    const cap = this.getMaxPlayers(room);
+    if (room.players.length >= cap) return null;
     const freeCast = this.findFreeCastId(room);
     const idx = CONFIG.CAST_IDS.indexOf(freeCast);
     const bot = this._makePlayer(room, {
@@ -275,9 +300,11 @@ class RoomManager {
     return bot;
   }
 
-  fillBots(room, targetCount = CONFIG.MAX_PLAYERS) {
+  fillBots(room, targetCount = null) {
+    const cap = this.getMaxPlayers(room);
+    const limit = targetCount == null ? cap : Math.min(cap, targetCount);
     const added = [];
-    while (room.players.length < Math.min(CONFIG.MAX_PLAYERS, targetCount)) {
+    while (room.players.length < limit) {
       const b = this.addBot(room);
       if (!b) break;
       added.push(b);
@@ -373,7 +400,9 @@ class RoomManager {
       code: room.code,
       phase: room.phase,
       mode: room.mode,
+      maxPlayers: this.getMaxPlayers(room),
       ramp: room.ramp,
+      botDifficulty: room.botDifficulty || 'normal',
       partyPreset: room.partyPreset,
       customGameIds: room.customGameIds || [],
       roundLimit: room.roundLimit,
@@ -417,7 +446,7 @@ class RoomManager {
       modeIcon: modeCfg.icon,
       modeBadge: modeCfg.badge,
       playerCount: room.players.length,
-      maxPlayers: CONFIG.MAX_PLAYERS,
+      maxPlayers: this.getMaxPlayers(room),
       hasTvScreen: room.tvClients.size > 0,
       takenCastIds: room.players.filter((p) => !p.isBot).map((p) => p.castId),
       botCastIds: room.players.filter((p) => p.isBot).map((p) => p.castId),

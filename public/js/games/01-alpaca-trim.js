@@ -32,26 +32,49 @@ export const alpacaTrim = {
     const h0 = ctx.h;
     const puffCount = pCfg.puffCount;
     const puffs = [];
-    const headCx = 0.5;
-    const headCy = 0.34;
-    const spreadX = Math.min(0.24, 128 / Math.max(320, w0));
-    const spreadY = Math.min(0.18, 92 / Math.max(320, h0));
+    function getHeadLayout(w, h) {
+      const puppetSize = Math.min(w * 0.56, h * 0.58, 250);
+      const puppetY = h * 0.62;
+      const headX = w * 0.5;
+      const headY = puppetY - puppetSize * 0.27;
+      const spreadX = puppetSize * 0.44;
+      const spreadY = puppetSize * 0.28;
+      return { puppetSize, puppetY, headX, headY, spreadX, spreadY };
+    }
 
+    const layout0 = getHeadLayout(w0, h0);
     for (let i = 0; i < puffCount; i++) {
       const ang = (i / puffCount) * Math.PI * 2 + (i % 2) * 0.25;
-      const dist = 0.25 + (i % 3) * 0.36;
+      const dist = 0.22 + (i % 3) * 0.35;
+      const ox = Math.cos(ang) * dist;
+      const oy = Math.sin(ang) * dist;
       puffs.push({
-        nx: headCx + Math.cos(ang) * spreadX * dist,
-        ny: headCy + Math.sin(ang) * spreadY * dist,
-        r: 28 + (i % 4) * 5,
+        ox,
+        oy,
+        driftX: 0,
+        nx: (layout0.headX + ox * layout0.spreadX) / Math.max(1, w0),
+        ny: (layout0.headY + oy * layout0.spreadY) / Math.max(1, h0),
+        r: 25 + (i % 4) * 4,
         shaved: false,
         wobble: rng() * 6.28,
       });
     }
 
+    function syncPuffCoords(w, h) {
+      const { headX, headY, spreadX, spreadY } = getHeadLayout(w, h);
+      for (const p of puffs) {
+        p.nx = (headX + (p.ox + p.driftX) * spreadX) / Math.max(1, w);
+        p.ny = (headY + p.oy * spreadY) / Math.max(1, h);
+      }
+    }
+
     let shavedCount = 0;
+    let elapsed = 0;
     let clipperX = w0 * 0.72;
     let clipperY = h0 * 0.52;
+    let fingerX = clipperX;
+    let fingerY = clipperY;
+    let touchOffsetActive = false;
     let buzzing = false;
     let done = false;
     const bounce = ctx.spring(1, 320, 14);
@@ -59,9 +82,9 @@ export const alpacaTrim = {
 
     function trimAt(x, y, w, h) {
       if (done) return;
+      syncPuffCoords(w, h);
       clipperX = x;
       clipperY = y;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const hitPad = pCfg.brushExtra * DS.viewportScale(w, h).s;
       for (const p of puffs) {
         if (p.shaved) continue;
@@ -78,8 +101,8 @@ export const alpacaTrim = {
             speed: 240,
             size: 13,
           });
-          if (now - lastSnipAt > 75) {
-            lastSnipAt = now;
+          if (elapsed - lastSnipAt > 0.075) {
+            lastSnipAt = elapsed;
             ctx.sound.snip();
             const word = ctx.words.snip[shavedCount % ctx.words.snip.length];
             ctx.juice.popWord(word, px, py - 14, ctx.palette.yellow, 24);
@@ -100,43 +123,65 @@ export const alpacaTrim = {
 
     return {
       _debugState: () => ({ puffs, shavedCount, puffCount, done }),
-      onPointerDown(x, y) {
+      onPointerDown(x, y, e) {
+        const yOff = ctx.touchYOffset ? ctx.touchYOffset(e, 40) : 0;
+        fingerX = x;
+        fingerY = y;
+        touchOffsetActive = yOff < 0;
         buzzing = true;
-        trimAt(x, y, ctx.w, ctx.h);
+        trimAt(x, y + yOff, ctx.w, ctx.h);
       },
-      onPointerMove(x, y, _dx, _dy, down) {
+      onPointerMove(x, y, _dx, _dy, down, e) {
+        const yOff = ctx.touchYOffset ? ctx.touchYOffset(e, 40) : 0;
+        fingerX = x;
+        fingerY = y;
+        touchOffsetActive = down && yOff < 0;
         clipperX = x;
-        clipperY = y;
+        clipperY = y + yOff;
         buzzing = down;
-        if (down) trimAt(x, y, ctx.w, ctx.h);
+        if (down) trimAt(x, y + yOff, ctx.w, ctx.h);
       },
       onPointerUp() {
         buzzing = false;
+        touchOffsetActive = false;
       },
       onKeyDown(code) {
         if (code === 'Space' || code === 'Enter') {
+          syncPuffCoords(ctx.w, ctx.h);
           const next = puffs.find((p) => !p.shaved);
           if (next) trimAt(next.nx * ctx.w, next.ny * ctx.h, ctx.w, ctx.h);
         }
       },
-      update(dt, t) {
+      update(dt, t, w, h) {
+        elapsed += dt;
         bounce.step(dt);
         if (pCfg.movingPuffs && !done) {
           for (const p of puffs) {
-            if (!p.shaved) p.nx += Math.sin(t * 6 + p.wobble) * 0.04 * dt;
+            if (!p.shaved) p.driftX += Math.sin(t * 6 + p.wobble) * 0.16 * dt;
           }
         }
+        syncPuffCoords(w || ctx.w, h || ctx.h);
       },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
+        syncPuffCoords(w, h);
         ctx.scenes.drawNewsroom(g, w, h, t);
 
-        // Flashing REC ● LIVE tally top-left
+        // Flashing REC ● LIVE tally top-left with dynamic remaining time (obscured under hidden_clock!)
         const recBlink = Math.sin(t * 9) > 0;
+        const hideClock = ctx.mutator?.id === 'hidden_clock';
+        const remainSec = Math.max(1, Math.ceil(Math.max(0, (ctx.durationSec || 5) - elapsed)));
+        const liveLabel = done
+          ? '● ON AIR!!'
+          : ctx.isPreRoll
+          ? '○ STAND BY'
+          : recBlink
+          ? (hideClock ? '● LIVE IN ???' : `● LIVE IN ${remainSec}s!`)
+          : '○ SHAVE FAST!';
         ctx.scenes.drawComicPill(
           g,
-          done ? '● ON AIR!!' : recBlink ? '● LIVE IN 3s!' : '○ STAND BY',
+          liveLabel,
           w < 460 ? 96 : 114,
           30,
           done ? ctx.palette.mint : ctx.palette.magenta,
@@ -159,35 +204,37 @@ export const alpacaTrim = {
 
         // Giant Alfonso the Alpaca starring center stage!
         const b = bounce.v;
-        const puppetSize = Math.min(w * 0.56, h * 0.58, 250);
+        const { puppetSize, puppetY, headY } = getHeadLayout(w, h);
         const expr = done ? 'smug' : left <= 4 ? 'shocked' : 'panic';
         const shakeX = done ? 0 : Math.sin(t * 36) * (buzzing ? 4 : 1.5);
-        ctx.drawPuppet(g, 'alpaca', expr, w * 0.5 + shakeX, h * 0.62, puppetSize, {
+        ctx.drawPuppet(g, 'alpaca', expr, w * 0.5 + shakeX, puppetY, puppetSize, {
           sx: 1 + (b - 1) * 0.14,
           sy: 1 - (b - 1) * 0.12,
           armWave: done ? t * 6 : t * 18,
         });
 
-        // Sculpted cel-shaded wool afro clouds covering Alfonso's head!
+        // Sculpted cel-shaded wool afro clouds anchored to Alfonso's head!
+        const rScale = Math.min(1.08, puppetSize / 215);
         for (const p of puffs) {
           if (p.shaved) continue;
           const px = p.nx * w + Math.sin(t * 5 + p.wobble) * 3;
           const py = p.ny * h + Math.cos(t * 4.2 + p.wobble) * 2.5;
+          const pr = p.r * rScale;
           g.save();
           g.translate(px, py);
           g.fillStyle = '#FFFDF7';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.2;
           g.beginPath();
-          g.arc(-p.r * 0.34, 4, p.r * 0.68, 0, Math.PI * 2);
-          g.arc(p.r * 0.34, 4, p.r * 0.66, 0, Math.PI * 2);
-          g.arc(0, -p.r * 0.25, p.r * 0.76, 0, Math.PI * 2);
+          g.arc(-pr * 0.34, 4, pr * 0.68, 0, Math.PI * 2);
+          g.arc(pr * 0.34, 4, pr * 0.66, 0, Math.PI * 2);
+          g.arc(0, -pr * 0.25, pr * 0.76, 0, Math.PI * 2);
           g.fill();
           g.stroke();
           // Soft wool cel highlight
           g.fillStyle = '#EDE0CE';
           g.beginPath();
-          g.arc(p.r * 0.16, p.r * 0.14, p.r * 0.38, 0, Math.PI * 2);
+          g.arc(pr * 0.16, pr * 0.14, pr * 0.38, 0, Math.PI * 2);
           g.fill();
           g.restore();
         }
@@ -199,10 +246,31 @@ export const alpacaTrim = {
         // Sparkle crown when completely shaved!
         if (done) {
           for (let i = 0; i < 4; i++) {
-            const sx = w * 0.5 + Math.cos(t * 4 + i * 1.57) * 76;
-            const sy = h * 0.34 + Math.sin(t * 4 + i * 1.57) * 26;
+            const sx = w * 0.5 + Math.cos(t * 4 + i * 1.57) * (puppetSize * 0.34);
+            const sy = headY + Math.sin(t * 4 + i * 1.57) * 22;
             ctx.scenes.drawCelText(g, '✦', sx, sy, 28, ctx.palette.yellow);
           }
+        }
+
+        // Subtle thumb handle & tether when touch offset lifts clippers above finger
+        if (touchOffsetActive && buzzing) {
+          g.save();
+          g.strokeStyle = 'rgba(255, 246, 229, 0.65)';
+          g.lineWidth = 3;
+          g.setLineDash([5, 5]);
+          g.beginPath();
+          g.moveTo(fingerX, fingerY);
+          g.lineTo(clipperX, clipperY + 18);
+          g.stroke();
+          g.setLineDash([]);
+          g.fillStyle = 'rgba(255, 224, 51, 0.22)';
+          g.strokeStyle = 'rgba(255, 246, 229, 0.72)';
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(fingerX, fingerY, 14, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.restore();
         }
 
         // Buzzing illustrated chrome barber clippers!

@@ -182,20 +182,30 @@ export const burritoDefuse = {
         g.fill();
         g.stroke();
 
-        const disp = `0:0${Math.max(0, Math.ceil(clock))}`;
+        // Sync LED strictly with stopWindow: NEVER display 0:01 before inZone!
+        const syncedSec = inZone
+          ? 1
+          : clock <= 0.02
+          ? 0
+          : Math.max(2, Math.ceil(1 + (clock - stopWindow)));
+        const disp = `0:0${syncedSec}`;
+        const ledGlitch = pCfg.flickerLed && !done && !inZone && Math.sin(t * 42) > 0.52;
+        g.save();
+        if (ledGlitch) g.globalAlpha = 0.22;
         ctx.scenes.drawCelText(
           g,
-          done && won ? 'OK!' : disp,
+          done && won ? 'OK!' : ledGlitch ? '8:88' : disp,
           px + pw / 2,
           winY + 28,
           Math.min(30, pw * 0.34),
-          inZone ? ctx.palette.mint : clock <= 0 ? ctx.palette.magenta : ctx.palette.yellow
+          inZone ? ctx.palette.mint : clock <= 0.02 ? ctx.palette.magenta : ctx.palette.yellow
         );
+        g.restore();
 
         // Giant Red STOP button on panel
         const bs = btnSpring.v;
-        const byBtn = winY + 68;
-        const bhBtn = winH - 72;
+        const bhBtn = Math.max(32, winH - 72);
+        const byBtn = Math.min(winY + 68, winY + winH - bhBtn - 4);
         g.save();
         g.translate(px + pw / 2, byBtn + bhBtn / 2);
         g.scale(1 + (bs - 1) * 0.08, 1 + (bs - 1) * 0.08);
@@ -218,9 +228,70 @@ export const burritoDefuse = {
 
         g.restore();
 
+        // Always-visible bright green sweet-spot timer bar (never hidden even when LED flickers!)
+        const barW = mw;
+        const barH = 26;
+        const barX = mx;
+        const barY = Math.min(h - barH - 12, my + mh + 18);
+        const zoneFrac = Math.min(0.65, Math.max(0.08, stopWindow / Math.max(0.1, startSec)));
+        const elapsedFrac = Math.max(0, Math.min(1, 1 - Math.max(0, clock) / Math.max(0.1, startSec)));
+        const zoneStartX = barX + barW * (1 - zoneFrac);
+        const zoneW = barW * zoneFrac;
+
+        g.save();
+        // Hard comic shadow
+        g.fillStyle = ctx.palette.ink;
+        g.beginPath();
+        g.roundRect(barX + 4, barY + 4, barW, barH, 11);
+        g.fill();
+        // Dark bar track
+        g.fillStyle = '#1D152E';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(barX, barY, barW, barH, 11);
+        g.fill();
+        // Elapsed amber heat fill
+        if (elapsedFrac > 0) {
+          g.fillStyle = inZone ? 'rgba(46, 232, 158, 0.35)' : 'rgba(255, 140, 36, 0.55)';
+          g.beginPath();
+          g.roundRect(barX + 2, barY + 2, Math.max(6, (barW - 4) * elapsedFrac), barH - 4, 9);
+          g.fill();
+        }
+        // Bright green 0:01 sweet-spot target segment
+        g.fillStyle = inZone ? '#2EE89E' : 'rgba(46, 232, 158, 0.78)';
+        g.beginPath();
+        g.roundRect(zoneStartX, barY + 2, Math.max(16, zoneW - 2), barH - 4, 8);
+        g.fill();
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(zoneStartX, barY);
+        g.lineTo(zoneStartX, barY + barH);
+        g.stroke();
+        // Outer bar stroke
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(barX, barY, barW, barH, 11);
+        g.stroke();
+        // Sweet-spot label
+        if (zoneW >= 46) {
+          ctx.scenes.drawCelText(g, '0:01', zoneStartX + zoneW * 0.5, barY + barH * 0.5 + 1, 13, ctx.palette.ink);
+        }
+        // Crisp sliding countdown needle
+        const needleX = barX + 4 + (barW - 8) * elapsedFrac;
+        g.fillStyle = inZone ? ctx.palette.yellow : ctx.palette.cream;
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.roundRect(needleX - 5, barY - 6, 10, barH + 12, 5);
+        g.fill();
+        g.stroke();
+        g.restore();
+
         ctx.scenes.drawComicPill(
           g,
-          inZone ? '⚡ HIT STOP NOW!! (0:01) ⚡' : done ? (won ? 'CRISPY PERFECTION!' : 'KITCHEN DISASTER!') : 'WAIT FOR 0:01... THEN TAP!',
+          inZone ? '⚡ HIT STOP NOW!! (0:01) ⚡' : done ? (won ? 'CRISPY PERFECTION!' : 'KITCHEN DISASTER!') : 'WAIT FOR GREEN 0:01 ZONE!',
           w * 0.5,
           30,
           inZone ? ctx.palette.mint : ctx.palette.yellow,

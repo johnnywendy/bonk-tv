@@ -163,15 +163,15 @@ export const bearSneak = {
         );
 
         const bearX = w * 0.5;
-        const bearY = h * 0.36;
-        const bearSize = Math.min(185, w * 0.42, h * 0.42);
+        const bearY = h * 0.34;
+        const bearSize = Math.min(182, w * 0.42, h * 0.40);
         const bearExpr = busted
           ? 'shocked'
           : bearState === 'awake'
           ? 'shocked'
           : bearState === 'warn'
           ? 'smug'
-          : 'happy';
+          : 'idle';
 
         if (bearState === 'awake') {
           g.save();
@@ -186,22 +186,82 @@ export const bearSneak = {
           g.restore();
         }
 
+        const bearBob = bearState === 'sleep' ? Math.sin(t * 2.5) * 4 : 0;
+        const bearRot = bearState === 'warn' ? Math.sin(t * 36) * 0.08 : fakeTwitchTimer > 0 ? Math.sin(t * 50) * 0.05 : 0;
         ctx.drawPuppet(g, 'bear', bearExpr, bearX, bearY, bearSize, {
-          bob: bearState === 'sleep' ? Math.sin(t * 2.5) * 4 : 0,
-          rot: bearState === 'warn' ? Math.sin(t * 36) * 0.08 : fakeTwitchTimer > 0 ? Math.sin(t * 50) * 0.05 : 0,
+          bob: bearBob,
+          rot: bearRot,
           armWave: bearState === 'awake' ? t * 18 : 0,
         });
 
+        // Unmistakable closed sleeping eyelids + puffing snore bubble + floating Zzz when asleep!
         if (bearState === 'sleep') {
-          const zBob = Math.sin(t * 4) * 6;
-          ctx.scenes.drawCelText(
-            g,
-            fakeTwitchTimer > 0 ? 'hmm..?' : 'Zzz...',
-            bearX + bearSize * 0.44,
-            bearY - bearSize * 0.26 + zBob,
-            24,
-            fakeTwitchTimer > 0 ? ctx.palette.yellow : ctx.palette.cyan
-          );
+          const sc = bearSize / 200;
+          g.save();
+          g.translate(bearX, bearY + bearBob);
+          g.rotate(bearRot);
+          const eyeY = -14 * sc;
+          const eyeSpan = 26 * sc;
+          const lidR = 14.5 * sc;
+          // Opaque bear-fur eyelids covering open eyes inside her gold glasses
+          for (const ex of [-eyeSpan, eyeSpan]) {
+            g.fillStyle = '#9C6644';
+            g.beginPath();
+            g.arc(ex, eyeY, lidR, 0, Math.PI * 2);
+            g.fill();
+            // Thick downward-curved sleeping lid & lashes
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = Math.max(3, 4.6 * sc);
+            g.lineCap = 'round';
+            g.beginPath();
+            g.arc(ex, eyeY - 2 * sc, lidR * 0.78, 0.22, Math.PI - 0.22);
+            g.stroke();
+            // Re-draw gold glasses rim crisp on top
+            g.strokeStyle = ctx.palette.yellow;
+            g.lineWidth = Math.max(2.5, 3.8 * sc);
+            g.beginPath();
+            g.arc(ex, eyeY, 17 * sc, 0, Math.PI * 2);
+            g.stroke();
+          }
+          // Expanding & shrinking translucent cartoon snore bubble at her nose/mouth!
+          const bubbleR = (10 + Math.sin(t * 2.6) * 5.5) * sc;
+          const bbx = 16 * sc;
+          const bby = 15 * sc;
+          g.fillStyle = 'rgba(186, 244, 255, 0.62)';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = Math.max(2.2, 3 * sc);
+          g.beginPath();
+          g.arc(bbx, bby, Math.max(5, bubbleR), 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          g.beginPath();
+          g.arc(bbx - bubbleR * 0.3, bby - bubbleR * 0.3, Math.max(2, bubbleR * 0.28), 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+
+          // Floating multi-size Zzz letters drifting upward
+          if (fakeTwitchTimer > 0) {
+            ctx.scenes.drawCelText(
+              g,
+              'hmm..?',
+              bearX + bearSize * 0.44,
+              bearY - bearSize * 0.26 + Math.sin(t * 16) * 3,
+              22,
+              ctx.palette.yellow
+            );
+          } else {
+            const zChars = ['z', 'z', 'Z'];
+            for (let i = 0; i < 3; i++) {
+              const phase = (t * 0.75 + i * 0.33) % 1;
+              const zx = bearX + bearSize * 0.34 + phase * 36 + Math.sin(t * 3 + i) * 5;
+              const zy = bearY - bearSize * 0.12 - phase * 48;
+              g.save();
+              g.globalAlpha = Math.sin(phase * Math.PI);
+              ctx.scenes.drawCelText(g, zChars[i], zx, zy, 16 + i * 5, ctx.palette.cyan);
+              g.restore();
+            }
+          }
         } else if (bearState === 'warn') {
           ctx.scenes.drawCelText(g, '❗', bearX + bearSize * 0.42, bearY - bearSize * 0.26, 36, ctx.palette.yellow);
         } else {
@@ -209,7 +269,7 @@ export const bearSneak = {
         }
 
         const jarX = w * 0.72;
-        const jarY = h * 0.72;
+        const jarY = h * 0.67;
         g.save();
         g.fillStyle = 'rgba(255, 255, 255, 0.55)';
         g.strokeStyle = ctx.palette.ink;
@@ -224,29 +284,72 @@ export const bearSneak = {
         g.restore();
 
         const sneakX = w * 0.22 + (progress / 100) * (jarX - w * 0.22 - 74);
-        const sneakY = h * 0.74;
+        const sneakY = h * 0.69;
         const ts = thiefSpring.v;
-        ctx.drawPuppet(g, ctx.myCastId, busted ? 'panic' : holding ? 'hyped' : 'idle', sneakX, sneakY, Math.min(118, w * 0.26), {
+        ctx.drawPuppet(g, ctx.myCastId, busted ? 'panic' : holding ? 'hyped' : 'idle', sneakX, sneakY, Math.min(114, w * 0.25), {
           sx: 1 + (ts - 1) * 0.12,
           sy: 1 - (ts - 1) * 0.1,
           bob: holding ? -Math.abs(Math.sin(t * 18)) * 10 : 0,
           rot: holding ? 0.12 : 0,
         });
 
+        // Cookie progress meter
         const bw = Math.min(300, w - 40);
         const bx = (w - bw) / 2;
-        const by = h - 30;
+        const by = h - 78;
         g.fillStyle = ctx.palette.plum950;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 3.5;
         g.beginPath();
-        g.roundRect(bx, by, bw, 18, 9);
+        g.roundRect(bx, by, bw, 16, 8);
         g.fill();
         g.stroke();
         g.fillStyle = ctx.palette.mint;
         g.beginPath();
-        g.roundRect(bx + 3, by + 3, (bw - 6) * (progress / 100), 12, 6);
+        g.roundRect(bx + 3, by + 3, Math.max(0, (bw - 6) * (progress / 100)), 10, 5);
         g.fill();
+
+        // Tactile bottom "✋ HOLD" pad indicator
+        if (!done) {
+          const padW = Math.min(260, w - 44);
+          const padH = 44;
+          const padX = (w - padW) / 2;
+          const padY = h - padH - 10;
+          const pressOff = holding ? 3 : 0;
+          const dangerHold = bearState === 'awake' || bearState === 'warn';
+          g.save();
+          // Hard comic button shadow
+          g.fillStyle = ctx.palette.ink;
+          g.beginPath();
+          g.roundRect(padX + 4, padY + 4, padW, padH, 14);
+          g.fill();
+          // Pad body
+          g.fillStyle = dangerHold
+            ? (holding ? ctx.palette.magenta : '#3A2148')
+            : holding
+            ? ctx.palette.mint
+            : ctx.palette.yellow;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4;
+          g.beginPath();
+          g.roundRect(padX + pressOff, padY + pressOff, padW, padH, 14);
+          g.fill();
+          g.stroke();
+          const padLabel = dangerHold
+            ? (bearState === 'awake' ? '✋ LET GO!! FREEZE!' : '⚠️ HANDS OFF SOON!')
+            : holding
+            ? '✋ HOLDING — SNEAKING!!'
+            : '✋ HOLD TO SNEAK';
+          ctx.scenes.drawCelText(
+            g,
+            padLabel,
+            padX + padW / 2 + pressOff,
+            padY + padH / 2 + 1 + pressOff,
+            w < 420 ? 15 : 17,
+            dangerHold ? ctx.palette.cream : ctx.palette.ink
+          );
+          g.restore();
+        }
       },
       onTimeout() {
         if (!done) {

@@ -30,7 +30,11 @@ export const propCatchBackstage = {
     const p = scalingSpec.params(ctx.difficulty);
     const rng = DS.createRng(ctx.seed);
     let pose = 'walk'; // walk | jump | duck
-    let poseTimer = 0;
+    let duckTimer = 0;
+    let jumpY = 0; // 0 = ground, negative = airborne (in normalized height units 0..-0.28)
+    let jumpVy = 0;
+    let duckBlend = 0;
+    let swipeStartY = null;
     let cleared = 0;
     let spawned = 0;
     let spawnT = 0.14;
@@ -38,42 +42,90 @@ export const propCatchBackstage = {
     let won = false;
     let crashed = false;
     const hazards = [];
+    const HERO_X_FRAC = 0.26;
+    const JUMP_GRAV = 3.8;
+    const JUMP_VEL = -1.04;
 
     function setPose(next) {
       if (done) return;
-      pose = next;
-      poseTimer = 0.48;
-      ctx.sound.pop(next === 'jump' ? 1.35 : 0.82);
+      if (next === 'jump') {
+        pose = 'jump';
+        duckTimer = 0;
+        jumpVy = JUMP_VEL;
+        if (jumpY > -0.02) jumpY = -0.02;
+        ctx.sound.jump();
+      } else if (next === 'duck') {
+        pose = 'duck';
+        duckTimer = 0.48;
+        // Fast-drop cleanly if ducking mid-air
+        jumpY = 0;
+        jumpVy = 0;
+        ctx.sound.pop(0.82);
+      }
     }
 
     return {
-      _debugState: () => ({ hazards, pose, heroX: ctx.w * 0.26, cleared, goal: p.goal, done, won }),
-      onPointerDown(_x, y) { setPose(y < ctx.h * 0.52 ? 'jump' : 'duck'); },
+      _debugState: () => ({ hazards, pose, heroX: ctx.w * HERO_X_FRAC, heroXFrac: HERO_X_FRAC, jumpY, cleared, goal: p.goal, done, won }),
+      onPointerDown(_x, y) {
+        swipeStartY = y;
+        setPose(y < ctx.h * 0.52 ? 'jump' : 'duck');
+      },
+      onPointerMove(_x, y, _dx, _dy, down) {
+        if (!down || done || swipeStartY === null) return;
+        const dy = y - swipeStartY;
+        if (Math.abs(dy) >= 16) {
+          setPose(dy < 0 ? 'jump' : 'duck');
+          swipeStartY = y;
+        }
+      },
+      onPointerUp() { swipeStartY = null; },
       onKeyDown(code) {
         if (code === 'ArrowUp' || code === 'KeyW' || code === 'Space') setPose('jump');
         else if (code === 'ArrowDown' || code === 'KeyS') setPose('duck');
       },
       update(dt, _t, w) {
-        if (poseTimer > 0) {
-          poseTimer -= dt;
-          if (poseTimer <= 0) pose = 'walk';
+        // Parabolic jump arc physics
+        if (pose === 'jump' || jumpY < 0) {
+          jumpVy += JUMP_GRAV * dt;
+          jumpY += jumpVy * dt;
+          if (jumpY >= 0) {
+            jumpY = 0;
+            jumpVy = 0;
+            if (pose === 'jump') pose = 'walk';
+          }
         }
+        if (duckTimer > 0) {
+          duckTimer -= dt;
+          if (duckTimer <= 0 && pose === 'duck') pose = 'walk';
+        }
+        const targetDuck = pose === 'duck' ? 1 : 0;
+        duckBlend += (targetDuck - duckBlend) * Math.min(1, dt * 18);
+
         if (done) return;
         spawnT -= dt;
         if (spawnT <= 0 && spawned < p.goal) {
           spawned++;
           const kind = rng() > 0.5 ? 'boom' : 'crate'; // boom = duck, crate = jump
-          hazards.push({ x: w + 50, kind, passed: false });
+          hazards.push({ xFrac: 1.08, x: w * 1.08, kind, passed: false });
           spawnT = p.spawnInterval;
         }
 
-        const heroX = w * 0.26;
-        const spd = w * p.speedFrac;
+        const heroX = w * HERO_X_FRAC;
         for (let i = hazards.length - 1; i >= 0; i--) {
           const hz = hazards[i];
-          hz.x -= spd * dt;
-          if (!hz.passed && Math.abs(hz.x - heroX) < 34) {
-            const safe = (hz.kind === 'boom' && pose === 'duck') || (hz.kind === 'crate' && pose === 'jump');
+          const prevXFrac = hz.xFrac;
+          hz.xFrac -= p.speedFrac * dt;
+          hz.x = hz.xFrac * w;
+
+          // Normalized xFrac collision check (eliminates desktop tunneling)
+          const hitHalf = 0.052;
+          const overlaps =
+            Math.abs(hz.xFrac - HERO_X_FRAC) < hitHalf ||
+            (prevXFrac >= HERO_X_FRAC - hitHalf && hz.xFrac <= HERO_X_FRAC + hitHalf);
+          if (!hz.passed && overlaps) {
+            const safe =
+              (hz.kind === 'boom' && pose === 'duck') ||
+              (hz.kind === 'crate' && (pose === 'jump' || jumpY < -0.04));
             if (!safe) {
               done = true;
               crashed = true;
@@ -84,7 +136,7 @@ export const propCatchBackstage = {
               return;
             }
           }
-          if (!hz.passed && hz.x < heroX - 36) {
+          if (!hz.passed && hz.xFrac < HERO_X_FRAC - hitHalf) {
             hz.passed = true;
             cleared++;
             ctx.sound.combo(cleared * 2);
@@ -98,7 +150,7 @@ export const propCatchBackstage = {
               ctx.complete(true, 145);
             }
           }
-          if (hz.x < -80) hazards.splice(i, 1);
+          if (hz.xFrac < -0.14) hazards.splice(i, 1);
         }
       },
       render(g, w, h, t) {
@@ -117,32 +169,85 @@ export const propCatchBackstage = {
         );
 
         const floorY = h * 0.78;
-        const heroX = w * 0.26;
-        const heroY = pose === 'jump' ? floorY - 120 : pose === 'duck' ? floorY - 26 : floorY - 62;
+        const heroX = w * HERO_X_FRAC;
+        const jumpPx = jumpY * h * 1.15; // smooth parabolic vertical arc
+        const heroY = floorY - 62 + jumpPx + duckBlend * 34;
+
+        // Crisp ground contact shadow under Mikan
+        const shadowScale = Math.max(0.45, 1 + jumpY * 2.2);
+        g.save();
+        g.fillStyle = 'rgba(12, 6, 24, 0.42)';
+        g.beginPath();
+        g.ellipse(heroX, floorY + 2, 42 * shadowScale, 10 * shadowScale, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+
+        const airStretch = jumpY < -0.02 ? Math.min(0.14, Math.abs(jumpVy) * 0.1) : 0;
         ctx.drawPuppet(g, 'calico', crashed ? 'shocked' : won ? 'hyped' : 'panic', heroX, heroY, Math.min(112, w * 0.25), {
-          sy: pose === 'duck' ? 0.62 : 1,
-          sx: pose === 'duck' ? 1.25 : 1,
+          sy: (1 - duckBlend * 0.36) * (1 + airStretch),
+          sx: (1 + duckBlend * 0.24) * (1 - airStretch * 0.6),
+          rot: duckBlend * 0.16 + jumpVy * 0.08,
+          sticker: true,
         });
+
         if (!crashed) {
-          // Wobbling prop stack carried on Mikan's head!
-          const tilt = Math.sin(t * 10) * 0.14;
-          ctx.drawProp(g, 'topHat', heroX + Math.sin(t * 9) * 5, heroY - 56, 52, 46, tilt);
-          ctx.drawProp(g, 'rubberChicken', heroX + Math.sin(t * 9 + 1) * 7, heroY - 94, 42, 54, -tilt);
+          // Wobbling prop stack carried on Mikan's head — tilts sharply forward under boom-mics!
+          const wobble = Math.sin(t * 10) * 0.12;
+          const duckTilt = duckBlend * 0.72;
+          const hatX = heroX + Math.sin(t * 9) * 4 + duckBlend * 18;
+          const hatY = heroY - 54 + duckBlend * 22;
+          const chickX = heroX + Math.sin(t * 9 + 1) * 6 + duckBlend * 42;
+          const chickY = heroY - 90 + duckBlend * 44;
+
+          g.save();
+          g.shadowColor = 'rgba(10, 6, 22, 0.55)';
+          g.shadowBlur = 0;
+          g.shadowOffsetX = 4;
+          g.shadowOffsetY = 5;
+          ctx.drawProp(g, 'topHat', hatX, hatY, 52, 46, wobble + duckTilt);
+          ctx.drawProp(g, 'rubberChicken', chickX, chickY, 42, 54, -wobble + duckTilt * 1.15);
+          g.restore();
         }
 
         for (const hz of hazards) {
+          const hx = hz.xFrac * w;
           if (hz.kind === 'boom') {
-            ctx.drawProp(g, 'boomMic', hz.x, floorY - 104, 126, 62, Math.sin(t * 8) * 0.08);
-            ctx.scenes.drawCelText(g, '▼ DUCK', hz.x, floorY - 144, 13, ctx.palette.yellow);
+            // Overhead boom pole + crisp shadowed boom mic
+            g.save();
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 7;
+            g.beginPath();
+            g.moveTo(hx + 24, 0);
+            g.lineTo(hx + 8, floorY - 116);
+            g.stroke();
+            g.strokeStyle = '#94A3B8';
+            g.lineWidth = 3;
+            g.stroke();
+            g.shadowColor = 'rgba(10, 6, 22, 0.55)';
+            g.shadowOffsetX = 5;
+            g.shadowOffsetY = 6;
+            ctx.drawProp(g, 'boomMic', hx, floorY - 104, 126, 62, Math.sin(t * 8) * 0.08);
+            g.restore();
+            ctx.scenes.drawCelText(g, '▼ DUCK', hx, floorY - 144, 13, ctx.palette.yellow);
           } else {
-            ctx.drawProp(g, 'clapperboard', hz.x, floorY - 28, 72, 66, -t * 6);
-            ctx.scenes.drawCelText(g, '▲ JUMP', hz.x, floorY - 72, 13, ctx.palette.cyan);
+            // Ground floor shadow + spinning crate/clapperboard
+            g.save();
+            g.fillStyle = 'rgba(12, 6, 24, 0.45)';
+            g.beginPath();
+            g.ellipse(hx, floorY + 3, 34, 8, 0, 0, Math.PI * 2);
+            g.fill();
+            g.shadowColor = 'rgba(10, 6, 22, 0.55)';
+            g.shadowOffsetX = 4;
+            g.shadowOffsetY = 5;
+            ctx.drawProp(g, 'clapperboard', hx, floorY - 28, 72, 66, -t * 6);
+            g.restore();
+            ctx.scenes.drawCelText(g, '▲ JUMP', hx, floorY - 72, 13, ctx.palette.cyan);
           }
         }
 
         if (!done) {
-          ctx.scenes.drawComicPill(g, '▲ TOP: JUMP', w - 90, h * 0.26, pose === 'jump' ? ctx.palette.mint : ctx.palette.cyan, ctx.palette.ink, 12, 0.02);
-          ctx.scenes.drawComicPill(g, '▼ LOW: DUCK', w - 90, h * 0.87, pose === 'duck' ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 12, -0.02);
+          ctx.scenes.drawComicPill(g, '▲ TOP / SWIPE UP', w - 90, h * 0.26, pose === 'jump' ? ctx.palette.mint : ctx.palette.cyan, ctx.palette.ink, 11, 0.02);
+          ctx.scenes.drawComicPill(g, '▼ LOW / SWIPE DN', w - 90, h * 0.87, pose === 'duck' ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 11, -0.02);
         }
       },
       onTimeout() {

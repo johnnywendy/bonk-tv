@@ -1,12 +1,12 @@
 {
   "name": "bonk-tv",
   "version": "4.0.0",
-  "description": "BONK TV!! v4 — MICRO-BLITZ 60: The Muppet-Chaos Variety Expansion & 10-Level Mastery Overhaul (95 illustrated games, 16 cast stars)",
+  "description": "BONK TV!! v4 — MICRO-BLITZ 60, SUPER BONK PARTY & LATE NIGHT BONK (80 illustrated games, 16 cast stars)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "check": "node scripts/check-all.mjs",
-    "test": "node tests/microblitz-scaling.test.mjs"
+    "test": "node tests/microblitz-scaling.test.mjs && node tests/party-games-overhaul.test.mjs && node tests/bugfix-regressions.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

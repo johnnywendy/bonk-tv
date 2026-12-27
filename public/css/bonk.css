@@ -57,22 +57,22 @@ body.in-stage #studio-bg {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px 8px 8px;
+  gap: 10px;
+  padding: 10px 18px 10px 10px;
   background: var(--cream);
   color: var(--ink);
-  border: 4px solid var(--ink);
+  border: 4.5px solid var(--ink);
   border-radius: 999px;
-  box-shadow: 5px 5px 0 var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
   font-family: 'Bungee', 'Space Grotesk', sans-serif;
-  font-size: 16px;
+  font-size: 22px;
   white-space: nowrap;
-  animation: stickerFly 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: stickerFly 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .flying-sticker .st-ava {
-  width: 44px;
-  height: 44px;
+  width: 60px;
+  height: 60px;
   flex: none;
 }
 
@@ -1594,12 +1594,15 @@ input[type="text"] {
   left: 0;
   right: 0;
   bottom: 8px;
-  padding: 0 12px;
+  padding: 0 10px;
   z-index: 16;
   pointer-events: none;
   display: flex;
   justify-content: center;
   align-items: flex-end;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .party-controls-layer > * { pointer-events: auto; }
 
@@ -1608,43 +1611,65 @@ input[type="text"] {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
-}
-.bp-stick-zone {
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  background: rgba(22, 16, 38, 0.78);
-  border: 4px solid var(--cyan);
-  box-shadow: 4px 4px 0 var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  touch-action: none;
-}
-.bp-stick-knob {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--yellow);
-  border: 3.5px solid var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
+  gap: 8px;
   pointer-events: none;
 }
-.bp-act-btn { min-width: 138px; min-height: 68px; font-size: 16px; }
-.bp-giant-btn { min-width: min(340px, 92%); min-height: 66px; font-size: 18px; }
+.bp-pad-row > * { pointer-events: auto; }
+.bp-pad-row.bp-pad-center { justify-content: center; }
+.bp-pad-row.bp-pad-right { justify-content: flex-end; }
+.bp-touch-hint {
+  background: rgba(18, 16, 26, 0.84);
+  color: var(--cream);
+  border: 2.5px solid var(--cyan);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 700;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  box-shadow: 3px 3px 0 var(--ink);
+  pointer-events: none;
+}
+.bp-act-btn {
+  min-width: 124px;
+  min-height: 52px;
+  font-size: 15px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.bp-power-row {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+.bp-power-btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 13px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.bp-giant-btn { min-width: min(340px, 92%); min-height: 60px; font-size: 17px; }
 .bp-giant-btn.holding { background: var(--mint) !important; transform: scale(0.96); }
 .bp-btn-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  max-width: 680px;
+  width: 100%;
+  max-width: 560px;
 }
-.bp-grid-btn { min-width: 112px; min-height: 54px; font-size: 14px; }
+.bp-btn-grid.bp-grid-2x2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 440px;
+}
+.bp-grid-btn {
+  min-width: 100px;
+  min-height: 54px;
+  font-size: 15px;
+  transition: transform 0.07s ease;
+}
+.bp-grid-btn.pressed { transform: scale(0.92); }
 .bp-status-pill, .bp-key-hint {
   background: rgba(18, 16, 26, 0.88);
   color: var(--yellow);
@@ -1653,6 +1678,7 @@ input[type="text"] {
   padding: 6px 14px;
   font-family: 'Bungee', sans-serif;
   font-size: 12px;
+  pointer-events: none;
 }
 
 /* =========================================================================
@@ -1881,11 +1907,182 @@ input[type="text"] {
 .ba-plus { font-size: 28px; }
 .ba-buzzer { width: 100%; min-height: 68px; font-size: 20px; }
 
+/* =========================================================================
+   BONK TV!! v4.1 — CLEAN ABOVE-THE-FOLD GREEN ROOM & BIG STICKERS OVERHAUL
+   ========================================================================= */
+#screen-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+#screen-lobby.screen:not(.active) { display: none; }
+
+.lobby-command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.lobby-cmd-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.qr-box.qr-mini {
+  width: 52px;
+  height: 52px;
+  padding: 3px;
+  border-width: 3px;
+}
+.lobby-cmd-code { display: flex; flex-direction: column; }
+.lobby-code-line { display: flex; align-items: center; gap: 8px; }
+.lobby-command-bar .giant-code {
+  font-size: 30px;
+  letter-spacing: 4px;
+  text-shadow: 3px 3px 0 var(--ink);
+}
+.lobby-cmd-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lobby-command-bar .host-actions {
+  position: static;
+  margin-top: 0;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lobby-command-bar .btn-launch {
+  padding: 9px 18px;
+  font-size: 15px;
+}
+.lobby-command-bar .guest-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.lobby-grid {
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 10px;
+}
+.lobby-left, .lobby-right {
+  padding: 10px 12px;
+  gap: 7px;
+}
+
+/* Right-sized Green Room seats (4-seat Party or 8-seat Blitz) */
+.waiting-stage-grid {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+.seat-card {
+  min-height: 38px;
+  padding: 4px 7px;
+  gap: 6px;
+  border-radius: 10px;
+  border-width: 2.5px;
+}
+.seat-card .rc-ava { width: 32px; height: 32px; flex: none; }
+.seat-card .rc-name { font-size: 12px; }
+.seat-card .rc-role { font-size: 10px; }
+
+/* Compact mode cards & side-by-side settings */
+.mode-flagship-grid { gap: 6px; }
+.mode-card.flagship { padding: 7px 9px; }
+.mode-card { padding: 6px 8px; }
+.mode-card strong { font-size: 12px; }
+.mode-card span { font-size: 10.5px; }
+.mode-detail-box { padding: 6px 9px; font-size: 11.5px; }
+.lobby-settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.lobby-setting-col { display: flex; flex-direction: column; gap: 4px; }
+.lobby-setting-col .ramp-grid { gap: 5px; }
+.lobby-setting-col .ramp-btn { padding: 5px 7px; font-size: 11px; }
+
+/* Right-sized 16-Cast Picker portraits (all 16 fit cleanly!) */
+.cast-grid {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.cast-card {
+  padding: 15px 4px 4px;
+  border-radius: 11px;
+  border-width: 2.5px;
+}
+.cast-card .cc-ava { width: 42px; height: 42px; }
+.cast-card strong { font-size: 10.5px; margin-top: 2px; }
+.cast-card span { font-size: 9.5px; }
+.cast-own-badge { font-size: 8.5px; padding: 1px 5px; }
+.cast-banter-toast { padding: 4px 8px; font-size: 11px; }
+
+/* BIG CHUNKY EXPRESSIVE STICKERS! */
+.sticker-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-width: 3px;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 0.08s ease;
+}
+.sticker-btn:hover { transform: translateY(-2px) scale(1.03); }
+.lobby-sticker-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: rgba(18, 16, 26, 0.55);
+  border: 2.5px solid var(--yellow);
+  border-radius: 12px;
+  padding: 7px 9px;
+}
+.lobby-sticker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+  padding: 0;
+}
+.sticker-btn.sticker-lg {
+  padding: 8px 13px;
+  font-size: 14px;
+  background: var(--yellow);
+  color: var(--ink);
+  flex: 1 1 auto;
+  text-align: center;
+}
+.sticker-btn.sticker-lg:nth-child(2) { background: var(--mint); }
+.sticker-btn.sticker-lg:nth-child(3) { background: var(--tangerine); color: var(--cream); }
+.sticker-btn.sticker-lg:nth-child(4) { background: var(--magenta); color: var(--cream); }
+.sticker-btn.sticker-lg:nth-child(5) { background: var(--cyan); }
+
 @media (max-width: 780px) {
-  .waiting-stage-grid { grid-template-columns: 1fr; }
+  #screen-lobby { overflow-y: auto; }
+  .lobby-command-bar { padding: 8px 10px; gap: 8px; }
+  .lobby-cmd-right { width: 100%; }
+  .lobby-command-bar .host-actions { width: 100%; display: grid; grid-template-columns: auto auto 1fr; }
+  .lobby-grid { grid-template-columns: 1fr; overflow: visible; }
+  .lobby-left, .lobby-right { overflow: visible; }
+  .lobby-settings-row { grid-template-columns: 1fr; }
+  .waiting-stage-grid { grid-template-columns: repeat(2, 1fr); }
   .mode-flagship-grid { grid-template-columns: 1fr; }
+  .cast-grid { grid-template-columns: repeat(4, 1fr); }
   .arcade-tabs { grid-template-columns: 1fr; }
   .pitch-editor { grid-template-columns: 1fr; }
-  .bp-stick-zone { width: 92px; height: 92px; }
+  .sticker-btn { padding: 7px 11px; font-size: 12.5px; }
   .bp-act-btn { min-width: 116px; min-height: 58px; font-size: 14px; }
 }
+

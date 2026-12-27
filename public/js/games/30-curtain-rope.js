@@ -33,6 +33,7 @@ export const curtainRope = {
     const p = scalingSpec.params(ctx.difficulty);
     let height = 0.08; // 0 = closed on floor, 1 = hoisted into rafters (fail if >= 0.99)
     let dragging = false;
+    let dragMode = 'rope'; // 'rope' (drag down) | 'curtain' (drag up)
     let lastY = 0;
     let holdTimer = 0;
     let done = false;
@@ -54,20 +55,22 @@ export const curtainRope = {
     }
 
     return {
-      _debugState: () => ({ height, zoneMin: p.zoneMin, zoneMax: p.zoneMax, holdTimer, holdSec: p.holdSec, done, won }),
-      onPointerDown(_x, y) {
+      _debugState: () => ({ height, dragging, dragMode, zoneMin: p.zoneMin, zoneMax: p.zoneMax, holdTimer, holdSec: p.holdSec, done, won }),
+      onPointerDown(x, y) {
         dragging = true;
+        dragMode = x >= ctx.w * 0.72 ? 'rope' : 'curtain';
         lastY = y;
-        pullDelta(0.05);
+        if (height < p.zoneMax - 0.04) pullDelta(0.04);
         ctx.sound.pop(0.95);
       },
-      onPointerMove(_x, y, _dx, dy, down) {
+      onPointerMove(_x, y, _dx, _dy, down) {
         if (!down || done) return;
         const moveDy = y - lastY;
         lastY = y;
-        // Dragging rope DOWN raises the curtain UP!
         if (moveDy !== 0) {
-          pullDelta((moveDy / Math.max(240, ctx.h * 0.65)) * 1.15);
+          // Pulling rope DOWN OR dragging curtain UP both smoothly raise the curtain!
+          const signedDy = dragMode === 'curtain' ? -moveDy : moveDy;
+          pullDelta((signedDy / Math.max(240, ctx.h * 0.65)) * 1.15);
         }
       },
       onPointerUp() { dragging = false; },
@@ -82,7 +85,9 @@ export const curtainRope = {
       update(dt, t) {
         if (done) return;
         const pulse = p.counterweightPulse ? 1 + 0.45 * Math.sin(t * 7.5) : 1;
-        height = Math.max(0.04, height - p.slipRate * pulse * dt);
+        // Damp slipRate while player actively holds/drags so "HOLD IT STEADY" is honest!
+        const holdDamp = dragging ? (p.counterweightPulse ? 0.22 : 0.14) : 1.0;
+        height = Math.max(0.04, height - p.slipRate * pulse * holdDamp * dt);
 
         const inZone = height >= p.zoneMin && height <= p.zoneMax;
         if (inZone) {
@@ -107,48 +112,121 @@ export const curtainRope = {
         ctx.scenes.drawTheaterBalcony(g, w, h, t);
 
         const inZone = !done && height >= p.zoneMin && height <= p.zoneMax;
-        ctx.scenes.drawComicPill(
-          g,
-          hoistedFail ? 'DIVA IN THE RAFTERS!!' : won ? 'CURTAIN LOCKED!!' : inZone ? '⭐ HOLD IT STEADY!! ⭐' : 'DRAG ROPE DOWN TO RAISE CURTAIN!',
-          w * 0.5,
-          28,
-          hoistedFail ? ctx.palette.magenta : inZone || won ? ctx.palette.mint : ctx.palette.yellow,
-          hoistedFail ? ctx.palette.cream : ctx.palette.ink,
-          13
-        );
+        const stageX = w * 0.08;
+        const stageW = w * 0.68;
+        const stageCX = stageX + stageW * 0.5;
+        const curtainBottom = h * (0.84 - height * 0.72);
 
-        // Koko performing behind the velvet curtain!
-        const kokoY = hoistedFail ? h * 0.22 : h * 0.68;
-        ctx.drawPuppet(g, 'cockatoo', hoistedFail ? 'shocked' : won ? 'hyped' : 'happy', w * 0.42, kokoY, Math.min(140, w * 0.3), {
-          armWave: t * 10,
+        // Bright Golden Spotlighted Stage revealed behind the rising curtain!
+        g.save();
+        g.beginPath();
+        g.rect(stageX, 0, stageW, h * 0.88);
+        g.clip();
+
+        // Warm lit theater stage backdrop
+        const bgGrad = g.createLinearGradient(stageCX, 0, stageCX, h * 0.88);
+        bgGrad.addColorStop(0, '#3D1E5E');
+        bgGrad.addColorStop(0.68, '#6B2F7A');
+        bgGrad.addColorStop(1, '#4C2152');
+        g.fillStyle = bgGrad;
+        g.fillRect(stageX, 0, stageW, h * 0.88);
+
+        // Polished golden stage floorboards
+        const floorTop = h * 0.74;
+        const floorGrad = g.createLinearGradient(stageCX, floorTop, stageCX, h * 0.88);
+        floorGrad.addColorStop(0, '#D48A3B');
+        floorGrad.addColorStop(1, '#8C4E1B');
+        g.fillStyle = floorGrad;
+        g.fillRect(stageX, floorTop, stageW, h * 0.14);
+        g.strokeStyle = '#63330E';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(stageX, floorTop);
+        g.lineTo(stageX + stageW, floorTop);
+        g.stroke();
+
+        // Radiant Golden Spotlight Cone shining down onto Koko!
+        const spotAlpha = 0.25 + Math.min(0.45, height * 0.55);
+        const spotGrad = g.createLinearGradient(stageCX, h * 0.05, stageCX, h * 0.84);
+        spotGrad.addColorStop(0, `rgba(255, 240, 140, ${spotAlpha + 0.15})`);
+        spotGrad.addColorStop(0.7, `rgba(255, 224, 51, ${spotAlpha})`);
+        spotGrad.addColorStop(1, 'rgba(255, 224, 51, 0.08)');
+        g.fillStyle = spotGrad;
+        g.beginPath();
+        g.moveTo(stageCX - 26, 0);
+        g.lineTo(stageCX + 26, 0);
+        g.lineTo(stageCX + stageW * 0.38, h * 0.84);
+        g.lineTo(stageCX - stageW * 0.38, h * 0.84);
+        g.closePath();
+        g.fill();
+
+        // Bright golden spotlight floor pool
+        g.fillStyle = `rgba(255, 240, 130, ${0.32 + Math.min(0.42, height * 0.48)})`;
+        g.beginPath();
+        g.ellipse(stageCX, h * 0.80, stageW * 0.34, 18, 0, 0, Math.PI * 2);
+        g.fill();
+
+        // Warm glowing footlight bulbs along stage edge
+        for (let b = 0; b < 5; b++) {
+          const bx = stageX + stageW * (0.12 + b * 0.19);
+          g.fillStyle = '#FFF3A8';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(bx, h * 0.86, 6, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+
+        // Diva Koko sparkling in the golden spotlight behind the rising curtain!
+        const kokoY = hoistedFail ? h * 0.22 : h * 0.67;
+        ctx.drawPuppet(g, 'cockatoo', hoistedFail ? 'shocked' : won || inZone ? 'hyped' : 'happy', stageCX, kokoY, Math.min(142, w * 0.3), {
+          armWave: t * 12,
           rot: hoistedFail ? 0.5 : 0,
+          sticker: true,
         });
+        g.restore();
 
         // Stage Curtain bottom edge rises with `height`!
-        const curtainBottom = h * (0.82 - height * 0.72);
+        const cH = Math.max(26, curtainBottom);
         g.save();
         g.fillStyle = '#B81642';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 5;
-        g.fillRect(w * 0.08, 0, w * 0.68, Math.max(24, curtainBottom));
-        g.strokeRect(w * 0.08, 0, w * 0.68, Math.max(24, curtainBottom));
+        g.fillRect(stageX, 0, stageW, cH);
+        // Subtle vertical velvet pleats
+        g.strokeStyle = 'rgba(72, 6, 26, 0.45)';
+        g.lineWidth = 4;
+        for (let pIdx = 1; pIdx < 6; pIdx++) {
+          const px = stageX + (stageW / 6) * pIdx;
+          g.beginPath();
+          g.moveTo(px, 0);
+          g.lineTo(px, cH - 12);
+          g.stroke();
+        }
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 5;
+        g.strokeRect(stageX, 0, stageW, cH);
         // Golden fringe along bottom of curtain
         g.fillStyle = ctx.palette.yellow;
-        g.fillRect(w * 0.08, Math.max(24, curtainBottom) - 12, w * 0.68, 12);
+        g.fillRect(stageX, cH - 12, stageW, 12);
+        if (!done && height < p.zoneMin) {
+          ctx.scenes.drawCelText(g, '▲ DRAG UP', stageCX, Math.max(58, cH - 28), 13, ctx.palette.yellow);
+        }
         g.restore();
 
         // Target ON-AIR height zone band on stage!
-        const zTop = h * (0.82 - p.zoneMax * 0.72);
-        const zBot = h * (0.82 - p.zoneMin * 0.72);
+        const zTop = h * (0.84 - p.zoneMax * 0.72);
+        const zBot = h * (0.84 - p.zoneMin * 0.72);
         g.save();
         g.fillStyle = inZone ? 'rgba(46, 232, 158, 0.26)' : 'rgba(255, 224, 51, 0.2)';
         g.strokeStyle = inZone ? ctx.palette.mint : ctx.palette.yellow;
         g.lineWidth = 4;
         g.setLineDash([8, 6]);
-        g.fillRect(w * 0.08, zTop, w * 0.68, zBot - zTop);
-        g.strokeRect(w * 0.08, zTop, w * 0.68, zBot - zTop);
+        g.fillRect(stageX, zTop, stageW, zBot - zTop);
+        g.strokeRect(stageX, zTop, stageW, zBot - zTop);
         g.setLineDash([]);
-        ctx.scenes.drawCelText(g, 'ON-AIR ZONE', w * 0.42, (zTop + zBot) / 2, 15, inZone ? ctx.palette.mint : ctx.palette.yellow);
+        ctx.scenes.drawCelText(g, 'ON-AIR ZONE', stageCX, (zTop + zBot) / 2, 15, inZone ? ctx.palette.mint : ctx.palette.yellow);
         g.restore();
 
         // Right-side Backstage Rope & Brass Pulley Handle!
@@ -191,6 +269,23 @@ export const curtainRope = {
           g.roundRect(w * 0.5 - bw / 2 + 3, h - 29, (bw - 6) * (holdTimer / p.holdSec), 12, 6);
           g.fill();
         }
+
+        // Draw top instruction comic pill LAST so the velvet curtain NEVER hides it!
+        ctx.scenes.drawComicPill(
+          g,
+          hoistedFail
+            ? 'DIVA IN THE RAFTERS!!'
+            : won
+            ? 'CURTAIN LOCKED!!'
+            : inZone
+            ? '⭐ HOLD IT STEADY!! ⭐'
+            : 'PULL ROPE ▼ OR LIFT CURTAIN ▲!',
+          w * 0.5,
+          28,
+          hoistedFail ? ctx.palette.magenta : inZone || won ? ctx.palette.mint : ctx.palette.yellow,
+          hoistedFail ? ctx.palette.cream : ctx.palette.ink,
+          13
+        );
       },
       onTimeout() {
         if (!done) {

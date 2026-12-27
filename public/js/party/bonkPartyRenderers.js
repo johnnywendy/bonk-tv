@@ -1,127 +1,147 @@
 import { PALETTE } from '../art/palette.js';
 import { SCENES } from '../art/sceneBackdrops.js';
 import { drawCastPuppet } from '../art/castIllustrator.js';
-import { drawProp } from '../art/propSprites.js';
 
 const INK = PALETTE.ink;
 
 /**
- * Maps each of the 25 SUPER BONK PARTY!! games to zero-typing tactile touch/keyboard controls.
+ * Aspect-ratio-safe centered square playfield used by BOTH PartyHost touch mapping
+ * AND Canvas rendering so portrait phones & widescreen desktops share 1:1 hitboxes!
+ */
+export function getStageBox(w, h, cfg) {
+  const topPad = 48;
+  const botPad = cfg?.gridBtns ? 136 : cfg?.actionBtn || cfg?.powerBtns ? 72 : 44;
+  const usableH = Math.max(180, h - topPad - botPad);
+  const size = Math.min(w * 0.94, usableH * 0.96);
+  const left = (w - size) * 0.5;
+  const top = topPad + (usableH - size) * 0.5;
+  return { left, top, size, cx: left + size * 0.5, cy: top + size * 0.5 };
+}
+
+/**
+ * Maps all 10 curated pure-PvP SUPER BONK PARTY!! games to phone-native, zero-joystick touch controls!
  */
 export function getBonkPartyControlConfig(gameId, snap, myPlayerId) {
   switch (gameId) {
-    case 'bumper-studio':
-      return { stick: true, actionBtn: { id: 'dash', label: '💥 BONK DASH', color: 'tangerine' } };
-    case 'shell-shocked-studio':
-      return { stick: true, tapAim: true, actionBtn: { id: 'fire', label: '🎯 FIRE FOAM', color: 'cyan' } };
-    case 'hex-drop-panic':
-      return { stick: true, actionBtn: { id: 'shove', label: '💥 SHOVE!', color: 'yellow' } };
-    case 'safe-zone-stampede':
-    case 'pushy-pigeons':
-    case 'scoop-island':
-    case 'paths-of-peril-tv':
-    case 'spotlight-tag-lava':
-      return { stick: true };
-    case 'trace-star':
-      return { stick: true, tapMove: true };
-    case 'snowball-ramen':
-      return { stick: true, tapAim: true, actionBtn: { id: 'throw', label: '☄️ HURL BALL', color: 'cyan' } };
     case 'slaparazzi-live':
-      return { stick: true, actionBtn: { id: 'shove', label: '🥊 SHOVE!', color: 'magenta' } };
-    case 'paint-studio-splat':
-      return { stick: true, actionBtn: { id: 'splash', label: '🎨 MEGA SPLAT', color: 'mint' } };
-    case 'eatsa-ramen-feast':
-      return { stick: true, actionBtn: { id: 'chomp', label: '🍕 CHOMP!!', color: 'yellow' } };
-    case 'platform-drop-run':
-      return { stick: true, actionBtn: { id: 'jump', label: '⬆️ JUMP!', color: 'cyan' } };
-    case 'hot-rope-laser':
-      return { bigTapBtn: { id: 'jump', label: '⬆️ JUMP LASER!!', color: 'magenta' } };
-    case 'domination-mallet':
-      return { bigTapBtn: { id: 'whack', label: '🔨 WHACK SWEET SPOT!!', color: 'yellow' } };
-    case 'sneak-n-snore-olga':
-      return { holdBtn: { label: '✋ HOLD TO SNEAK • LET GO TO HIDE!', color: 'mint' } };
-    case 'mikan-says':
+      if (snap?.subPhase === 'freeze') return { statusNote: `📸 SNAPSHOT #${snap.shotNum || 1} — FREEZE FRAME!!` };
+      if (snap?.subPhase === 'gallery') return { statusNote: '📰 BONK WEEKLY FRONT PAGE EDITION!!' };
       return {
-        gridBtns: (snap?.cues || []).map((c) => ({ id: String(c.id), label: `${c.icon} ${c.label}`, bg: c.color })),
+        coordSpace: 'square',
+        tapTarget: true,
+        swipeShove: true,
+        hintText: '👆 TAP TO ZIP • TAP OR SWIPE RIVALS TO SLAP!',
+        actionBtn: { id: 'slap', label: '👋 SLAP!!', color: 'magenta' },
       };
-    case 'piranha-rhythm-jam':
+    case 'bumper-studio':
       return {
-        gridBtns: (snap?.pads || []).map((p) => ({ id: String(p.id), label: `${p.icon} ${p.label}`, bg: p.color })),
+        coordSpace: 'square',
+        slingshot: true,
+        slingshotTapHop: true,
+        hintText: '🏹 PULL BACK ANYWHERE & RELEASE TO LAUNCH!',
       };
-    case 'look-away-camera':
+    case 'hex-drop-panic':
       return {
-        gridBtns: [
-          { id: 'up', label: '⬆️ UP', bg: '#1DE9E9' },
-          { id: 'down', label: '⬇️ DOWN', bg: '#FF2E88' },
-          { id: 'left', label: '⬅️ LEFT', bg: '#FFE033' },
-          { id: 'right', label: '➡️ RIGHT', bg: '#2EE89E' },
-        ],
+        coordSpace: 'square',
+        tapTarget: true,
+        swipeShove: true,
+        waitSwipeBeforeTap: true,
+        hintText: '👆 TAP ANY HEX TO LEAP • SWIPE TO SHOVE RIVALS!',
       };
-    case 'beanstalk-bounce':
+    case 'shell-shocked-studio':
       return {
-        gridBtns: [
-          { id: '0', label: '⬅️ LEFT', bg: '#1DE9E9' },
-          { id: '1', label: '⬆️ CENTER', bg: '#FFE033' },
-          { id: '2', label: '➡️ RIGHT', bg: '#2EE89E' },
-        ],
+        coordSpace: 'square',
+        slingshot: true,
+        ricochetPreview: true,
+        slingshotTapHop: true,
+        hintText: '🎯 PULL TO AIM LASER & FIRE • TAP GRASS TO HOP!',
       };
-    case 'conveyor-heist':
+    case 'snowball-ramen':
       return {
-        gridBtns: [
-          { id: 'up', label: '⬆️ TOP LANE', bg: '#1DE9E9' },
-          { id: 'down', label: '⬇️ BOT LANE', bg: '#FFE033' },
-          { id: 'yoink', label: '🧲 YOINK LEADER!', bg: '#FF2E88' },
-        ],
-        tapMove: true,
+        coordSpace: 'square',
+        slingshot: true,
+        slingshotCharge: true,
+        slingshotTapHop: true,
+        hintText: '⛄ HOLD & PULL BACK TO GROW & BOWL • TAP TO HOP!',
       };
     case 'bomb-roulette': {
-      const isMyTurn = snap?.turnPlayerId === myPlayerId;
-      const me = (snap?.players || []).find((p) => p.id === myPlayerId);
-      const live = (snap?.cables || []).filter((c) => !c.pulled);
-      if (!isMyTurn) return { statusNote: '👀 Watch who yanks the pepper cable…' };
-      const btns = live.map((c) => ({ id: String(c.id), label: `🔌 CABLE #${c.id + 1}`, bg: c.color }));
-      if (me?.hasReverse) btns.push({ id: 'reverse', label: '🔁 REVERSE', bg: '#FFF6E5' });
-      if (me?.hasSkip) btns.push({ id: 'skip', label: '⏭️ SKIP', bg: '#FFE033' });
-      return { gridBtns: btns };
-    }
-    case 'crowd-counter-hotel': {
-      if (snap?.subPhase !== 'guess') return { statusNote: '👀 COUNT CLOSELY! ZERO BLINKING!' };
-      const me = (snap?.players || []).find((p) => p.id === myPlayerId);
-      if (me?.locked) return { statusNote: `✅ LOCKED IN: ${me.myGuess}` };
+      const hasBomb = snap?.holderId === myPlayerId;
       return {
-        gridBtns: [
-          { id: 'minus', label: '➖ LESS', bg: '#FF2E88' },
-          { id: 'plus', label: '➕ MORE', bg: '#2EE89E' },
-          { id: 'lock', label: `✅ LOCK (${me?.myGuess ?? 8})`, bg: '#FFE033' },
-        ],
+        coordSpace: 'square',
+        tapTarget: true,
+        swipeShove: true,
+        hintText: hasBomb
+          ? '💣 YOU HAVE THE BOMB!! TAP OR SWIPE A RIVAL TO PASS IT!!'
+          : '🏃 TAP TO DODGE & STAY AWAY FROM THE HOT BOMB!!',
       };
     }
-    case 'face-warp-live':
-      return { faceDrag: true, statusNote: '👆 Drag the 6 glowing pins on Alfonso’s face to match the target!' };
+    case 'spotlight-tag-lava':
+      return {
+        coordSpace: 'square',
+        slingshot: true,
+        slingshotTapHop: true,
+        hintText: '👑 PULL BACK TO SLINGSHOT-TACKLE & STEAL THE CROWN!',
+      };
+    case 'paths-of-peril-tv': {
+      if (snap?.subPhase === 'reveal') {
+        return { coordSpace: 'square', statusNote: '💥 CHEST REVEAL — SOLO WINS, TIES BONK FOR $0!!' };
+      }
+      const me = (snap?.players || []).find((p) => p.id === myPlayerId);
+      return {
+        coordSpace: 'square',
+        tapTarget: true,
+        hintText: me && me.pick >= 0
+          ? '✅ SECRET PICK LOCKED! (TAP ANOTHER CHEST TO SWITCH!)'
+          : '💰 TAP 1 CHEST SECRETLY — AVOID PICKING THE SAME ONE!',
+      };
+    }
+    case 'look-away-camera':
+      return {
+        swipeDir: { up: 'up', down: 'down', left: 'left', right: 'right' },
+        gridLayout: '2x2',
+        gridBtns: [
+          { id: 'up', label: '⬆️ UP', bg: '#1DE9E9' },
+          { id: 'right', label: '➡️ RIGHT', bg: '#2EE89E' },
+          { id: 'left', label: '⬅️ LEFT', bg: '#FFE033' },
+          { id: 'down', label: '⬇️ DOWN', bg: '#FF2E88' },
+        ],
+      };
+    case 'sneak-n-snore-olga': {
+      const me = (snap?.players || []).find((p) => p.id === myPlayerId);
+      return {
+        holdAnywhere: true,
+        tapRivalOnHold: true,
+        hintText: '✋ HOLD TO SNEAK • LIFT TO HIDE • TAP RIVAL TO SQUEAK!',
+        actionBtn: me?.chickenReady ? { id: 'chicken', label: '🐔 SQUEAK!', color: 'yellow' } : null,
+      };
+    }
     default:
-      return { stick: true };
+      return { coordSpace: 'square', tapTarget: true };
   }
 }
 
-function drawBackdrop(g, w, h, t, backdrop) {
-  switch (backdrop) {
-    case 'newsroom': SCENES.drawNewsroom(g, w, h, t); break;
-    case 'sushi': SCENES.drawSushiKitchen(g, w, h, t); break;
-    case 'onsen': SCENES.drawOnsen(g, w, h, t); break;
-    case 'rooftop': SCENES.drawNeonRooftop(g, w, h, t); break;
-    case 'popstage': SCENES.drawPopStage(g, w, h, t); break;
-    case 'redcarpet': SCENES.drawRedCarpet(g, w, h, t); break;
-    case 'kitchen': SCENES.drawCozyKitchen(g, w, h, t); break;
-    case 'parlor': SCENES.drawIceCreamParlor(g, w, h, t); break;
-    default: SCENES.drawVarietyStudio(g, w, h, t, { fever: false }); break;
+function drawDizzyStars(g, x, y, size, t) {
+  g.save();
+  for (let i = 0; i < 3; i++) {
+    const a = t * 8 + (i * Math.PI * 2) / 3;
+    const sx = x + Math.cos(a) * size * 0.42;
+    const sy = y - size * 0.56 + Math.sin(a) * size * 0.14;
+    g.fillStyle = i % 2 === 0 ? PALETTE.yellow : PALETTE.cyan;
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(sx, sy, 5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
   }
+  g.restore();
 }
 
-function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColor = null, subLabel = '', rot = 0 } = {}) {
+function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColor = null, subLabel = '', rot = 0, dizzy = false } = {}) {
   if (ringColor) {
     g.save();
     g.strokeStyle = ringColor;
-    g.lineWidth = 4;
+    g.lineWidth = 4.5;
     g.beginPath();
     g.arc(x, y, size * 0.52, 0, Math.PI * 2);
     g.stroke();
@@ -131,399 +151,782 @@ function drawNamedPuppet(g, p, x, y, size, t, { expr = 'idle', bob = 0, ringColo
     sticker: true,
     bob,
     rot,
-    label: p.name.slice(0, 10),
+    label: (p.name || '').slice(0, 9),
   });
+  if (dizzy) drawDizzyStars(g, x, y, size, t);
   if (subLabel) {
-    SCENES.drawCelText(g, subLabel, x, y - size * 0.56, 13, PALETTE.yellow);
+    SCENES.drawCelText(g, subLabel, x, y - size * 0.58, Math.max(11, Math.min(14, size * 0.24)), PALETTE.yellow);
   }
 }
 
+function drawHexPath(g, cx, cy, r) {
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 6;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) g.moveTo(px, py);
+    else g.lineTo(px, py);
+  }
+  g.closePath();
+}
+
+function drawSkyWithClouds(g, w, h, t, topCol = '#38BDF8', botCol = '#BAE6FD') {
+  g.save();
+  const sky = g.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, topCol);
+  sky.addColorStop(1, botCol);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.78)';
+  for (let i = 0; i < 6; i++) {
+    const cx = ((i * 190 + t * (14 + (i % 3) * 6)) % (w + 160)) - 80;
+    const cy = 44 + (i % 4) * (h * 0.22);
+    g.beginPath();
+    g.arc(cx, cy, 28, 0, Math.PI * 2);
+    g.arc(cx + 24, cy - 8, 22, 0, Math.PI * 2);
+    g.arc(cx - 22, cy - 4, 20, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+
 /**
- * Renders any of the 25 SUPER BONK PARTY!! games cleanly on Canvas 2D.
+ * Renders ALL 10 curated pure-PvP SUPER BONK PARTY!! games with bright, sunlit Nintendo toy-world visuals!
  */
-export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, faceDragState) {
-  drawBackdrop(g, w, h, t, meta?.backdrop || 'studio');
+export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, localState = {}) {
   if (!snap) return;
 
-  const minDim = Math.min(w, h);
   const kind = snap.kind;
+  const cfg = getBonkPartyControlConfig(kind, snap, myPlayerId);
+  const box = getStageBox(w, h, cfg);
+  const sx = (nx) => box.left + nx * box.size;
+  const sy = (ny) => box.top + ny * box.size;
+  const S = box.size;
 
-  if (kind === 'bumper-studio') {
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const r = snap.radius * minDim;
-    // Turntable platter
+  // ===========================================================================
+  // 1. SLAPARAZZI LIVE!! (Warm Red-Carpet Daytime Premiere + Polaroids + Front Page!)
+  // ===========================================================================
+  if (kind === 'slaparazzi-live') {
+    // Rich warm premiere red-carpet backdrop!
     g.save();
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#9E1B4F');
+    bg.addColorStop(0.5, '#C8235D');
+    bg.addColorStop(1, '#7A123B');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    // Warm golden paparazzi flash bokeh lights!
+    for (let i = 0; i < 12; i++) {
+      const bx = ((i * 107) % w);
+      const by = ((i * 79) % h);
+      const pulse = 0.14 + 0.14 * Math.sin(t * 5 + i);
+      g.fillStyle = `rgba(255,235,140,${pulse.toFixed(2)})`;
+      g.beginPath();
+      g.arc(bx, by, 18 + (i % 3) * 10, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+
+    if (snap.subPhase === 'gallery') {
+      SCENES.drawComicPill(g, '📰 BONK WEEKLY — FRONT PAGE EDITION!!', w * 0.5, 22, PALETTE.yellow, INK, 13);
+      const album = snap.album || [];
+      album.forEach((ph, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const pw = Math.min(w * 0.44, 240);
+        const phH = Math.min(h * 0.38, 175);
+        const px = w * (0.27 + col * 0.46) - pw * 0.5;
+        const py = h * (0.31 + row * 0.41) - phH * 0.5;
+        g.save();
+        g.fillStyle = '#FFFDF6';
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
+        g.fillRect(px, py, pw, phH);
+        g.strokeRect(px, py, pw, phH);
+        g.fillStyle = '#FFE4A3';
+        g.fillRect(px + 8, py + 8, pw - 16, phH - 34);
+        for (const s of ph.subjects || []) {
+          if (!s.visibleInPhoto) continue;
+          const ux = px + pw * 0.5 + s.relX * (pw * 0.36);
+          const uy = py + (phH - 26) * 0.5 + s.relY * ((phH - 36) * 0.36);
+          drawCastPuppet(g, s.castId, s.stunned ? 'shocked' : 'hyped', ux, uy, Math.min(44, pw * 0.24), { sticker: true });
+        }
+        SCENES.drawCelText(g, `SHOT #${ph.shotNum}`, px + pw * 0.5, py + phH - 10, 11, INK);
+        g.restore();
+      });
+      return;
+    }
+
+    if (snap.subPhase === 'freeze' && snap.frozenPhoto) {
+      const ph = snap.frozenPhoto;
+      const pw = Math.min(w * 0.86, 420);
+      const phH = Math.min(h * 0.72, 340);
+      const px = (w - pw) * 0.5;
+      const py = (h - phH) * 0.5 - 6;
+      g.save();
+      g.fillStyle = '#FFFDF6';
+      g.strokeStyle = INK;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.roundRect(px, py, pw, phH, 14);
+      g.fill();
+      g.stroke();
+      const grad = g.createLinearGradient(0, py + 14, 0, py + phH - 50);
+      grad.addColorStop(0, '#FFE4A3');
+      grad.addColorStop(1, '#FF85A1');
+      g.fillStyle = grad;
+      g.fillRect(px + 14, py + 14, pw - 28, phH - 64);
+      for (const s of ph.subjects || []) {
+        if (!s.visibleInPhoto) continue;
+        const ux = px + pw * 0.5 + s.relX * (pw * 0.36);
+        const uy = py + (phH - 50) * 0.5 + s.relY * ((phH - 76) * 0.36);
+        drawCastPuppet(g, s.castId, s.stunned ? 'shocked' : 'hyped', ux, uy, Math.min(72, pw * 0.22), {
+          sticker: true,
+          label: s.name.slice(0, 8),
+        });
+        SCENES.drawComicPill(g, s.pts > 0 ? `+${s.pts}` : 'OUT', ux, uy - 34, s.pts >= 200 ? PALETTE.yellow : PALETTE.cyan, INK, 11);
+      }
+      SCENES.drawCelText(g, ph.headline || 'BONK WEEKLY!!', w * 0.5, py + phH - 24, 15, INK);
+      g.restore();
+      return;
+    }
+
+    // Plush Red Carpet Stage with Gold Velvet Borders!
+    g.save();
+    g.fillStyle = '#E63950';
+    g.strokeStyle = PALETTE.yellow;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.roundRect(box.left, box.top, S, S, 18);
+    g.fill();
+    g.stroke();
+    // Gold carpet trim
+    g.strokeStyle = 'rgba(255,224,51,0.55)';
+    g.lineWidth = 4;
+    g.strokeRect(box.left + 12, box.top + 12, S - 24, S - 24);
+
+    // Golden Camera Viewfinder Frame
+    const fx = sx(snap.camX - snap.camW * 0.5);
+    const fy = sy(snap.camY - snap.camH * 0.5);
+    const fw = snap.camW * S;
+    const fh = snap.camH * S;
+    const cd = snap.countdown || 3;
+    const urgent = cd <= 1.5;
+    g.fillStyle = urgent ? 'rgba(255,244,180,0.46)' : 'rgba(255,244,180,0.34)';
+    g.fillRect(fx, fy, fw, fh);
+    g.strokeStyle = urgent ? PALETTE.yellow : '#FFFFFF';
+    g.lineWidth = urgent ? 6 : 5;
+    g.strokeRect(fx, fy, fw, fh);
+
+    // Closing 3-2-1 Golden Camera Shutter Aperture Ring on final 1.5s!
+    if (urgent) {
+      const closeFrac = Math.max(0.18, cd / 1.5);
+      const apR = Math.min(fw, fh) * 0.48 * closeFrac;
+      g.strokeStyle = PALETTE.yellow;
+      g.lineWidth = 4.5;
+      g.setLineDash([12, 6]);
+      g.beginPath();
+      g.arc(fx + fw * 0.5, fy + fh * 0.5, apR, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      SCENES.drawCelText(g, `📸 ${Math.ceil(cd)}!`, fx + fw * 0.5, fy + fh * 0.5, Math.min(28, S * 0.08), PALETTE.yellow);
+    }
+    SCENES.drawCelText(g, '📸 PHOTO ZONE', fx + fw * 0.5, fy + 16, 12, PALETTE.yellow);
+    g.restore();
+
+    for (const p of snap.players || []) {
+      const px = sx(p.x);
+      const py = sy(p.y);
+      // Comic slap-arc smack lines & radial burst on every slap!
+      if (p.slapFlash) {
+        g.save();
+        g.translate(px, py);
+        g.strokeStyle = PALETTE.yellow;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(0, 0, S * 0.11, -0.9 + Math.sin(t * 20) * 0.2, 0.9);
+        g.stroke();
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 3;
+        for (let k = 0; k < 5; k++) {
+          const a = -0.8 + k * 0.4;
+          g.beginPath();
+          g.moveTo(Math.cos(a) * S * 0.08, Math.sin(a) * S * 0.08);
+          g.lineTo(Math.cos(a) * S * 0.145, Math.sin(a) * S * 0.145);
+          g.stroke();
+        }
+        g.restore();
+      }
+      drawNamedPuppet(g, p, px, py, Math.min(54, S * 0.135), t, {
+        expr: p.stun ? 'shocked' : p.slapFlash ? 'angry' : 'happy',
+        dizzy: p.stun,
+        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        subLabel: p.slapFlash ? '👋 SLAP!' : `${p.score}`,
+      });
+    }
+    SCENES.drawComicPill(g, `📸 SHOT ${snap.shotNum}/${snap.totalShots} • SNAP IN ${Math.ceil(snap.countdown || 1)}…`, w * 0.5, 22, PALETTE.yellow, INK, 13);
+    return;
+  }
+
+  // ===========================================================================
+  // 2. BUMPER ISLAND!! (Sunlit Sky-Island over Clouds & Sparkling Ocean!)
+  // ===========================================================================
+  if (kind === 'bumper-studio') {
+    const cx = box.cx;
+    const cy = box.cy;
+    const r = (snap.radius || 0.4) * S;
+    const rd = snap.roundNum || 1;
+
+    drawSkyWithClouds(g, w, h, t, rd === 3 ? '#F97316' : rd === 2 ? '#38BDF8' : '#0EA5E9', rd === 3 ? '#FDE68A' : '#E0F2FE');
+
+    // Falling players tumbling into the sunny clouds BEHIND the island!
+    for (const p of snap.players || []) {
+      if (p.alive || (p.fallT || 0) >= 1.15) continue;
+      const ft = p.fallT || 0;
+      const sc = Math.max(0.2, 1 - ft * 0.72);
+      const px = sx(p.x);
+      const py = sy(p.y) + ft * 64;
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - ft * 0.85);
+      g.translate(px, py);
+      g.scale(sc, sc);
+      g.rotate(p.fallSpin || 0);
+      drawCastPuppet(g, p.castId, 'shocked', 0, 0, S * 0.13, { sticker: true });
+      g.restore();
+      if (ft < 0.65) SCENES.drawCelText(g, 'WAAAH!!', px, py - 20, 12, PALETTE.magenta);
+    }
+
+    // 3D Floating Sunny Island Platter thickness!
+    g.save();
+    g.fillStyle = rd === 2 ? '#0284C7' : rd === 3 ? '#991B1B' : '#B45309';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(cx, cy + 14, r, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    // Spinning bright sunny island top with BESPOKE floor art per arena!
     g.translate(cx, cy);
     g.rotate(snap.spinAngle || 0);
-    g.fillStyle = '#2A1D4B';
-    g.strokeStyle = PALETTE.yellow;
-    g.lineWidth = 7;
+    g.fillStyle = snap.bgTint || '#F4C983';
+    g.strokeStyle = snap.rimColor || '#FF9F1C';
+    g.lineWidth = 8;
     g.beginPath();
     g.arc(0, 0, r, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-    // Vinyl grooves + neon wedges
-    for (let i = 0; i < 8; i++) {
-      const a0 = (i / 8) * Math.PI * 2;
-      g.fillStyle = i % 2 === 0 ? 'rgba(29,233,233,0.16)' : 'rgba(255,46,136,0.12)';
+
+    // Clip to circular arena for bespoke floor art
+    g.save();
+    g.beginPath();
+    g.arc(0, 0, Math.max(8, r - 4), 0, Math.PI * 2);
+    g.clip();
+    if (rd === 1) {
+      // Round 1: Sunny Wooden Boardwalk planks & rivets!
+      g.strokeStyle = 'rgba(146, 64, 14, 0.34)';
+      g.lineWidth = 3;
+      for (let py = -r; py <= r; py += 26) {
+        g.beginPath(); g.moveTo(-r, py); g.lineTo(r, py); g.stroke();
+        g.fillStyle = 'rgba(120, 53, 15, 0.45)';
+        for (let px = -r + 22; px < r; px += 52) {
+          g.beginPath(); g.arc(px, py + 13, 2.5, 0, Math.PI * 2); g.fill();
+        }
+      }
+    } else if (rd === 2) {
+      // Round 2: Sparkling Glacier Ice sheen & frost crystals!
+      g.fillStyle = 'rgba(255,255,255,0.45)';
       g.beginPath();
-      g.moveTo(0, 0);
-      g.arc(0, 0, r - 6, a0, a0 + Math.PI / 4);
+      g.moveTo(-r, -r * 0.4); g.lineTo(r * 0.4, -r); g.lineTo(r, -r * 0.4); g.lineTo(-r * 0.4, r);
       g.closePath();
       g.fill();
+      g.strokeStyle = 'rgba(14, 165, 233, 0.35)';
+      g.lineWidth = 3;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); g.stroke();
+      }
+    } else {
+      // Round 3: Glowing Volcano Star Ring lava fissures!
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * Math.PI * 2;
+        g.fillStyle = i % 2 === 0 ? 'rgba(239,68,68,0.22)' : 'rgba(255,224,51,0.22)';
+        g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r - 4, a0, a0 + Math.PI / 6); g.closePath(); g.fill();
+      }
+      g.strokeStyle = `rgba(255, 46, 136, ${(0.55 + 0.3 * Math.sin(t * 10)).toFixed(2)})`;
+      g.lineWidth = 4;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * r * 0.25, Math.sin(a) * r * 0.25);
+        g.lineTo(Math.cos(a + 0.16) * r * 0.62, Math.sin(a + 0.16) * r * 0.62);
+        g.lineTo(Math.cos(a - 0.08) * r * 0.94, Math.sin(a - 0.08) * r * 0.94);
+        g.stroke();
+      }
     }
-    g.fillStyle = PALETTE.tangerine;
-    g.strokeStyle = INK;
-    g.lineWidth = 4;
-    g.beginPath();
-    g.arc(0, 0, r * 0.22, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
     g.restore();
 
-    // Ramen puddles
-    for (const pd of snap.puddles || []) {
-      const px = cx + (pd.x - 0.5) * minDim;
-      const py = cy + (pd.y - 0.5) * minDim;
-      g.fillStyle = 'rgba(255, 224, 51, 0.52)';
+    g.strokeStyle = 'rgba(255,255,255,0.65)';
+    g.lineWidth = 3.5;
+    g.setLineDash([8, 8]);
+    g.beginPath();
+    g.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
+
+    if (snap.centerBumper?.active) {
+      const br = S * 0.068 + (snap.centerBumper.pulse || 0) * 10;
+      g.save();
+      g.fillStyle = snap.centerBumper.pulse > 0.2 ? '#FFFFFF' : PALETTE.yellow;
       g.strokeStyle = INK;
-      g.lineWidth = 3;
+      g.lineWidth = 4;
       g.beginPath();
-      g.ellipse(px, py, pd.r * minDim, pd.r * minDim * 0.72, 0, 0, Math.PI * 2);
+      g.arc(cx, cy, br, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+      SCENES.drawCelText(g, '⭐', cx, cy + 2, 20, INK);
+      g.restore();
     }
 
-    // Rolling studio camera hazard
-    if (snap.camHazard) {
-      const hx = cx + (snap.camHazard.x - 0.5) * minDim;
-      const hy = cy + (snap.camHazard.y - 0.5) * minDim;
-      drawProp(g, 'tvGremlin', hx, hy, 54, 54, t * 4);
+    for (const imp of snap.impacts || []) {
+      const prog = Math.max(0, 1 - imp.t / 0.34);
+      g.save();
+      g.strokeStyle = imp.color || '#FFFFFF';
+      g.lineWidth = 6 * (1 - prog);
+      g.beginPath();
+      g.arc(sx(imp.x), sy(imp.y), 12 + prog * 46, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
     }
 
     for (const p of snap.players || []) {
       if (!p.alive) continue;
-      const px = cx + (p.x - 0.5) * minDim;
-      const py = cy + (p.y - 0.5) * minDim;
-      drawNamedPuppet(g, p, px, py, Math.min(66, minDim * 0.14), t, {
-        expr: p.dashFlash ? 'hyped' : 'happy',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : p.dashFlash ? PALETTE.cyan : null,
-        subLabel: p.kos > 0 ? `🥊${p.kos}` : '',
+      const px = sx(p.x);
+      const py = sy(p.y);
+      const ballR = Math.min(32, S * 0.072);
+      const sq = p.squash || 0;
+
+      // High-power launch comet trail!
+      const spd = Math.hypot(p.vx || 0, p.vy || 0);
+      if (p.dashFlash || spd > 0.45) {
+        const nx = spd > 0.01 ? (p.vx || 0) / spd : 0;
+        const ny = spd > 0.01 ? (p.vy || 0) / spd : 0;
+        g.save();
+        for (let k = 1; k <= 3; k++) {
+          g.globalAlpha = 0.42 - k * 0.11;
+          g.fillStyle = p.dashFlash ? PALETTE.yellow : (p.ballColor || PALETTE.cyan);
+          g.beginPath();
+          g.arc(px - nx * k * 14, py + 8 - ny * k * 14, ballR * (1 - k * 0.22), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+      }
+
+      // Subtle launch-ready cooldown ring around YOUR bumper ball!
+      if (p.id === myPlayerId) {
+        const cdFrac = p.launchCdFrac || 0;
+        g.save();
+        g.strokeStyle = cdFrac <= 0.02 ? PALETTE.mint : 'rgba(255,255,255,0.65)';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(px, py + 8, ballR + 8, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * (1 - cdFrac));
+        g.stroke();
+        g.restore();
+      }
+
+      g.save();
+      g.translate(px, py + 8);
+      g.scale(1 + sq * 0.32, 1 - sq * 0.22);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath();
+      g.ellipse(0, ballR * 0.65, ballR * 0.95, ballR * 0.4, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = p.ballColor || PALETTE.tangerine;
+      g.strokeStyle = p.id === myPlayerId ? PALETTE.yellow : INK;
+      g.lineWidth = p.id === myPlayerId ? 5 : 4;
+      g.beginPath();
+      g.arc(0, 0, ballR, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.42)';
+      g.beginPath();
+      g.ellipse(0, 0, ballR * 0.44, ballR * 0.9, 0.35, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      const wob = p.edgeWarn ? Math.sin(t * 28) * 0.25 : p.stun ? Math.sin(t * 24) * 0.3 : 0;
+      drawNamedPuppet(g, p, px, py - 10, Math.min(52, S * 0.125), t, {
+        expr: p.stun ? 'shocked' : p.edgeWarn ? 'panic' : p.dashFlash ? 'hyped' : 'happy',
+        rot: wob,
+        dizzy: p.stun,
+        ringColor: p.dashFlash ? PALETTE.cyan : null,
+        subLabel: p.edgeWarn ? '⚠️ EDGE!' : p.roundWins > 0 ? '👑'.repeat(p.roundWins) : '',
       });
+    }
+
+    SCENES.drawComicPill(g, `RD ${snap.roundNum || 1}/${snap.totalRounds || 3} • ${snap.themeName || 'ISLAND'}`, w * 0.5, 22, PALETTE.yellow, INK, 12.5);
+    if (snap.subPhase === 'round_over') {
+      g.save();
+      g.fillStyle = 'rgba(255,255,255,0.88)';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.fillRect(0, h * 0.40, w, h * 0.18);
+      g.strokeRect(-4, h * 0.40, w + 8, h * 0.18);
+      SCENES.drawCelText(g, snap.roundWinnerName || 'ROUND CLEAR!!', w * 0.5, h * 0.49, Math.min(23, w * 0.055), PALETTE.tangerine);
+      g.restore();
     }
     return;
   }
 
-  if (kind === 'shell-shocked-studio') {
-    // Warehouse floor grid
+  // ===========================================================================
+  // 3. HEX-STOMP ISLAND!! (Sparkling Turquoise Tropical Lagoon + Alfonso Raft + 7 Pillars!)
+  // ===========================================================================
+  if (kind === 'hex-drop-panic') {
+    const safe = snap.hexes?.[snap.safeHex];
+    const hexR = S * 0.132;
+    const sinkP = snap.sinkProgress || 0;
+
+    // Sparkling sunlit turquoise lagoon!
     g.save();
-    g.fillStyle = 'rgba(22, 16, 38, 0.72)';
-    g.fillRect(w * 0.04, h * 0.06, w * 0.92, h * 0.88);
-    g.strokeStyle = PALETTE.cyan;
-    g.lineWidth = 5;
-    g.strokeRect(w * 0.04, h * 0.06, w * 0.92, h * 0.88);
+    const water = g.createLinearGradient(0, 0, 0, h);
+    water.addColorStop(0, '#06B6D4');
+    water.addColorStop(0.5, '#22D3EE');
+    water.addColorStop(1, '#0284C7');
+    g.fillStyle = water;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.lineWidth = 3;
+    for (let i = 0; i < 12; i++) {
+      const rx = ((i * 113 + t * 18) % (w + 60)) - 30;
+      const ry = (i * 73) % h;
+      g.beginPath();
+      g.ellipse(rx, ry, 28 + (i % 3) * 10, 9, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+
+    // Alfonso physically on a sunny wooden lagoon raft waving the colored flag!
+    if (safe) {
+      const raftX = Math.max(66, box.left + S * 0.14);
+      const raftY = Math.max(66, box.top + S * 0.08 + Math.sin(t * 3.8) * 3);
+      g.save();
+      // Wooden logs raft
+      g.fillStyle = '#B45309';
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.roundRect(raftX - 38, raftY + 8, 76, 18, 8);
+      g.fill();
+      g.stroke();
+      // Flagpole + waving colored pennant!
+      const wave = Math.sin(t * (snap.isFakeout ? 22 : 9)) * 0.16;
+      g.save();
+      g.translate(raftX + 18, raftY + 8);
+      g.rotate(wave);
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -40); g.stroke();
+      g.fillStyle = safe.color;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(0, -42, 42, 26, 5);
+      g.fill();
+      g.stroke();
+      SCENES.drawCelText(g, safe.emoji, 21, -28, 16, INK);
+      g.restore();
+      drawCastPuppet(g, 'alpaca', snap.isFakeout ? 'smug' : 'hyped', raftX - 6, raftY - 6, 44, {
+        sticker: true,
+        rot: snap.isFakeout ? Math.sin(t * 16) * 0.14 : 0,
+      });
+      g.restore();
+    }
+
+    for (const hx of snap.hexes || []) {
+      const isSafe = hx.id === snap.safeHex;
+      const isShaking = snap.subPhase === 'shake' && !isSafe;
+      const isDropping = (snap.subPhase === 'drop' || snap.subPhase === 'rise') && !isSafe;
+      const dropY = isDropping ? sinkP * S * 0.24 : 0;
+      const shakeX = isShaking ? Math.sin(t * 58 + hx.id) * 5 : 0;
+      const px = sx(hx.x) + shakeX;
+      const py = sy(hx.y) + dropY;
+      const alpha = isDropping ? Math.max(0.18, 1 - sinkP * 0.8) : 1;
+
+      // White foaming water splash ring when pillars plunge!
+      if (isDropping && sinkP > 0.12 && sinkP < 0.92) {
+        g.save();
+        g.strokeStyle = `rgba(255,255,255,${(1 - sinkP * 0.7).toFixed(2)})`;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.ellipse(sx(hx.x), sy(hx.y) + 12, hexR * (0.9 + sinkP * 0.55), hexR * (0.55 + sinkP * 0.25), 0, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
+
+      g.save();
+      g.globalAlpha = alpha;
+      // 3D sunlit stone/pillar wall
+      g.fillStyle = '#0F4C5C';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      drawHexPath(g, px, py + 15, hexR);
+      g.fill();
+      g.stroke();
+
+      g.fillStyle = hx.color;
+      g.strokeStyle = isSafe ? '#FFFFFF' : isShaking ? PALETTE.magenta : INK;
+      g.lineWidth = isSafe ? 6 : 4;
+      drawHexPath(g, px, py, hexR);
+      g.fill();
+      g.stroke();
+
+      // Jagged warning crack lines on shaking doomed pillars!
+      if (isShaking) {
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(px - hexR * 0.55, py - hexR * 0.2);
+        g.lineTo(px - hexR * 0.12, py + hexR * 0.08);
+        g.lineTo(px + hexR * 0.22, py - hexR * 0.22);
+        g.lineTo(px + hexR * 0.52, py + hexR * 0.25);
+        g.stroke();
+      }
+
+      SCENES.drawCelText(g, hx.emoji, px, py + 4, Math.min(26, S * 0.068), INK);
+      g.restore();
+    }
+
+    for (const rp of snap.ripples || []) {
+      const prog = 1 - rp.t / 0.34;
+      g.save();
+      g.strokeStyle = '#FFFFFF';
+      g.lineWidth = 5 * (1 - prog);
+      g.beginPath();
+      g.arc(sx(rp.x), sy(rp.y), 14 + prog * 48, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
+    for (const p of snap.players || []) {
+      const px = sx(p.x);
+      const py = sy(p.y);
+      const lift = (p.hopZ || 0) * S;
+      if (!p.alive) {
+        const ft = p.fallT || 0;
+        if (ft < 1.15) {
+          g.save();
+          // White water splash ring on plunge!
+          g.strokeStyle = `rgba(255,255,255,${Math.max(0, 1 - ft).toFixed(2)})`;
+          g.lineWidth = 4.5;
+          g.beginPath();
+          g.ellipse(px, py + 12, 16 + ft * 44, 8 + ft * 18, 0, 0, Math.PI * 2);
+          g.stroke();
+          g.globalAlpha = Math.max(0, 1 - ft * 0.85);
+          drawCastPuppet(g, p.castId, 'shocked', px, py + ft * 60, S * 0.11, { sticker: true, rot: ft * 6 });
+          g.restore();
+        }
+        continue;
+      }
+      g.save();
+      g.fillStyle = 'rgba(0,0,0,0.24)';
+      g.beginPath();
+      g.ellipse(px, py + 14, 18, 8, 0, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      drawNamedPuppet(g, p, px, py - lift, Math.min(52, S * 0.13), t, {
+        expr: p.stun ? 'shocked' : p.hopZ > 0.04 ? 'hyped' : 'happy',
+        dizzy: p.stun,
+        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+      });
+    }
+
+    if (safe) {
+      SCENES.drawComicPill(
+        g,
+        snap.subPhase === 'shake'
+          ? `⚠️ LOCKED: ${safe.emoji} ${safe.name}!!`
+          : snap.subPhase === 'drop'
+            ? `💦 ${safe.emoji} ${safe.name} STAYS DRY!!`
+            : `🚩 STOMP ON: ${safe.emoji} ${safe.name}!!`,
+        w * 0.5,
+        22,
+        safe.color,
+        INK,
+        13.5
+      );
+    }
+    return;
+  }
+
+  // ===========================================================================
+  // 4. BANK-SHOT TANKS!! (Sunlit Backyard Toybox Lawn + Toy Tank Treads & Crates!)
+  // ===========================================================================
+  if (kind === 'shell-shocked-studio') {
+    // Sunny spring-green backyard!
+    g.save();
+    g.fillStyle = '#4ADE80';
+    g.fillRect(0, 0, w, h);
+    // Checkered picnic lawn inside the square arena!
+    const tiles = 8;
+    const cell = S / tiles;
+    for (let r = 0; r < tiles; r++) {
+      for (let c = 0; c < tiles; c++) {
+        g.fillStyle = (r + c) % 2 === 0 ? '#86EFAC' : '#6EE7B7';
+        g.fillRect(box.left + c * cell, box.top + r * cell, cell + 0.5, cell + 0.5);
+      }
+    }
+    g.strokeStyle = '#B45309';
+    g.lineWidth = 7;
+    g.strokeRect(box.left, box.top, S, S);
     g.restore();
 
     for (const cr of snap.crates || []) {
       g.save();
-      g.fillStyle = '#D97B29';
+      g.fillStyle = '#F59E0B';
       g.strokeStyle = INK;
       g.lineWidth = 4;
       g.beginPath();
-      g.roundRect(cr.x * w, cr.y * h, cr.w * w, cr.h * h, 10);
+      g.roundRect(sx(cr.x), sy(cr.y), cr.w * S, cr.h * S, 10);
       g.fill();
       g.stroke();
-      g.strokeStyle = '#9E4D14';
+      g.fillStyle = '#FDE68A';
+      g.fillRect(sx(cr.x) + 6, sy(cr.y) + 6, cr.w * S - 12, cr.h * S - 12);
+      g.strokeStyle = '#B45309';
+      g.lineWidth = 3;
       g.beginPath();
-      g.moveTo(cr.x * w + 6, cr.y * h + 6);
-      g.lineTo((cr.x + cr.w) * w - 6, (cr.y + cr.h) * h - 6);
+      g.moveTo(sx(cr.x) + 8, sy(cr.y) + 8);
+      g.lineTo(sx(cr.x + cr.w) - 8, sy(cr.y + cr.h) - 8);
       g.stroke();
       g.restore();
     }
 
     for (const s of snap.shells || []) {
       g.save();
-      g.fillStyle = PALETTE.yellow;
+      g.fillStyle = s.bank ? PALETTE.magenta : PALETTE.yellow;
       g.strokeStyle = INK;
       g.lineWidth = 3.5;
       g.beginPath();
-      g.arc(s.x * w, s.y * h, 11, 0, Math.PI * 2);
+      g.arc(sx(s.x), sy(s.y), s.bank ? 12.5 : 10, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+      if (s.bank) {
+        g.strokeStyle = '#FFFFFF';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(sx(s.x), sy(s.y), 16, 0, Math.PI * 2);
+        g.stroke();
+      }
       g.restore();
     }
 
     for (const p of snap.players || []) {
       if (!p.alive) continue;
-      const px = p.x * w;
-      const py = p.y * h;
-      // Cannon barrel
+      const px = sx(p.x);
+      const py = sy(p.y);
+      const lift = (p.hopZ || 0) * S;
+      const cdFrac = p.fireCdFrac || 0;
       g.save();
-      g.translate(px, py);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath();
+      g.ellipse(px, py + 14, 24, 10, 0, 0, Math.PI * 2);
+      g.fill();
+      g.translate(px, py - lift + 6);
       g.rotate(p.ang || 0);
-      g.fillStyle = PALETTE.cyan;
+      // Cute toy tank treads & colorful hull chassis!
+      g.fillStyle = '#334155';
       g.strokeStyle = INK;
-      g.lineWidth = 3.5;
-      g.fillRect(0, -7, 36, 14);
-      g.strokeRect(0, -7, 36, 14);
-      g.restore();
-      drawNamedPuppet(g, p, px, py, Math.min(62, minDim * 0.13), t, {
-        expr: p.hp === 1 ? 'panic' : 'smug',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: '❤️'.repeat(p.hp),
-      });
-    }
-    return;
-  }
-
-  if (kind === 'hex-drop-panic') {
-    const safe = snap.hexes?.[snap.safeHex];
-    const hexR = Math.min(w, h) * 0.125;
-    for (const hx of snap.hexes || []) {
-      const dropped = snap.subPhase === 'drop' && hx.id !== snap.safeHex;
-      if (dropped) continue;
-      const cx = hx.x * w;
-      const cy = hx.y * h;
-      g.save();
-      g.translate(cx, cy);
-      g.fillStyle = hx.color;
-      g.strokeStyle = hx.id === snap.safeHex && snap.subPhase === 'drop' ? '#FFFFFF' : INK;
-      g.lineWidth = hx.id === snap.safeHex ? 6 : 4.5;
+      g.lineWidth = 3;
       g.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
-        if (i === 0) g.moveTo(Math.cos(a) * hexR, Math.sin(a) * hexR);
-        else g.lineTo(Math.cos(a) * hexR, Math.sin(a) * hexR);
+      g.roundRect(-22, -19, 42, 10, 4);
+      g.roundRect(-22, 9, 42, 10, 4);
+      g.fill();
+      g.stroke();
+      g.fillStyle = p.color || PALETTE.cyan;
+      g.beginPath();
+      g.roundRect(-18, -13, 34, 26, 7);
+      g.fill();
+      g.stroke();
+      // Cannon turret barrel
+      g.fillStyle = p.color || PALETTE.cyan;
+      g.fillRect(6, -6.5, S * 0.075, 13);
+      g.strokeRect(6, -6.5, S * 0.075, 13);
+      // Foam muzzle smoke puff right after firing!
+      if (cdFrac > 0.72) {
+        const puff = (1 - cdFrac) / 0.28;
+        g.globalAlpha = Math.max(0, 1 - puff);
+        g.fillStyle = '#FFFFFF';
+        g.beginPath();
+        g.arc(10 + S * 0.075 + puff * 16, 0, 8 + puff * 10, 0, Math.PI * 2);
+        g.fill();
       }
-      g.closePath();
-      g.fill();
-      g.stroke();
-      SCENES.drawCelText(g, hx.icon, 0, -4, 30, PALETTE.cream);
-      SCENES.drawCelText(g, hx.label, 0, 22, 11, INK);
       g.restore();
-    }
 
-    if (safe) {
-      SCENES.drawComicPill(
-        g,
-        `ALFONSO’S FLAG: ${safe.icon} ${safe.label} (${snap.phaseTimer}s)`,
-        w * 0.5,
-        28,
-        safe.color,
-        INK,
-        15
-      );
-    }
-
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      drawNamedPuppet(g, p, p.x * w, p.y * h, Math.min(58, minDim * 0.12), t, {
-        expr: snap.subPhase === 'drop' ? 'hyped' : 'panic',
+      drawNamedPuppet(g, p, px, py - lift - 6, Math.min(48, S * 0.12), t, {
+        expr: p.hitFlash ? 'shocked' : p.hp === 1 ? 'panic' : 'smug',
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        subLabel: '❤️'.repeat(Math.max(0, p.hp || 0)),
       });
-    }
-    return;
-  }
 
-  if (kind === 'safe-zone-stampede') {
-    const slamming = snap.subPhase === 'slam';
-    g.save();
-    g.fillStyle = slamming ? 'rgba(255, 46, 136, 0.85)' : 'rgba(22, 16, 38, 0.58)';
-    g.fillRect(0, 0, w, h);
-    g.restore();
-
-    for (const hole of snap.holes || []) {
-      g.save();
-      g.fillStyle = PALETTE.mint;
-      g.strokeStyle = PALETTE.yellow;
-      g.lineWidth = 5;
-      g.beginPath();
-      g.arc(hole.x * w, hole.y * h, hole.r * minDim, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      SCENES.drawCelText(g, 'SAFE!', hole.x * w, hole.y * h, 16, INK);
-      g.restore();
-    }
-
-    SCENES.drawComicPill(g, slamming ? '💥 BILLBOARD SLAM!!' : `WAVE ${snap.wave}/6 • DROP IN ${snap.timer}s!`, w * 0.5, 28, slamming ? PALETTE.magenta : PALETTE.yellow, slamming ? PALETTE.cream : INK, 15);
-
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      drawNamedPuppet(g, p, p.x * w, p.y * h, Math.min(58, minDim * 0.12), t, {
-        expr: slamming ? 'hyped' : 'panic',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'mikan-says') {
-    const cue = snap.cues?.[snap.shownCue];
-    drawCastPuppet(g, 'calico', snap.subPhase === 'tease' ? 'smug' : 'hyped', w * 0.5, h * 0.3, Math.min(130, minDim * 0.28), {
-      sticker: true,
-      armWave: t * 8,
-    });
-    if (cue) {
-      SCENES.drawComicPill(
-        g,
-        snap.subPhase === 'tease' ? `HOLD ON… ${cue.icon}?` : `MIKAN SAYS: ${cue.icon} ${cue.label}!!`,
-        w * 0.5,
-        h * 0.52,
-        snap.subPhase === 'tease' ? PALETTE.plum800 : cue.color,
-        snap.subPhase === 'tease' ? PALETTE.cream : INK,
-        20
-      );
-    }
-    const list = snap.players || [];
-    list.forEach((p, i) => {
-      const px = w * ((i + 0.5) / Math.max(1, list.length));
-      const py = p.alive ? h * 0.78 : h * 0.94;
-      const myCue = p.pose >= 0 ? snap.cues?.[p.pose] : null;
-      drawNamedPuppet(g, p, px, py, Math.min(68, w / Math.max(4, list.length) * 0.65), t, {
-        expr: !p.alive ? 'shocked' : p.pose >= 0 ? 'happy' : 'idle',
-        subLabel: myCue ? myCue.icon : p.alive ? '…' : '💀',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    });
-    return;
-  }
-
-  if (kind === 'pushy-pigeons') {
-    // Danger drop edge on left
-    g.fillStyle = 'rgba(255, 46, 136, 0.35)';
-    g.fillRect(0, 0, w * 0.06, h);
-    SCENES.drawComicPill(g, '⚠️ DON’T GET PUSHED OFF THE LEFT EDGE!!', w * 0.52, 26, PALETTE.cyan, INK, 13);
-
-    for (const pg of snap.pigeons || []) {
-      drawCastPuppet(g, 'pigeon', pg.chonky ? 'smug' : 'hyped', pg.x * w, pg.y * h, pg.r * minDim * 2.1, {
-        flipX: true,
-        bob: Math.sin(t * 16 + pg.x * 8) * 4,
-      });
-    }
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      drawNamedPuppet(g, p, p.x * w, p.y * h, Math.min(58, minDim * 0.12), t, {
-        expr: 'panic',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'hot-rope-laser') {
-    const cx = w * 0.5;
-    const cy = h * 0.54;
-    const ringR = minDim * 0.34;
-    g.save();
-    g.strokeStyle = PALETTE.cyan;
-    g.lineWidth = 6;
-    g.beginPath();
-    g.arc(cx, cy, ringR, 0, Math.PI * 2);
-    g.stroke();
-    // Center Nibbles DJ turret
-    drawCastPuppet(g, 'hamster', 'hyped', cx, cy, 74, { sticker: true, armWave: t * 10 });
-    // Sweeping laser beam!
-    g.strokeStyle = snap.reverseFlash ? PALETTE.yellow : PALETTE.magenta;
-    g.lineWidth = 12;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(cx, cy);
-    g.lineTo(cx + Math.cos(snap.beamAngle) * (ringR + 36), cy + Math.sin(snap.beamAngle) * (ringR + 36));
-    g.stroke();
-    g.strokeStyle = '#FFFFFF';
-    g.lineWidth = 4;
-    g.stroke();
-    g.restore();
-
-    if (snap.reverseFlash) {
-      SCENES.drawComicPill(g, '🔄 REVERSE!! 🔄', w * 0.5, 32, PALETTE.yellow, INK, 20);
-    }
-
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      const px = cx + Math.cos(p.angle) * ringR;
-      const py = cy + Math.sin(p.angle) * ringR - p.z * 78;
-      drawNamedPuppet(g, p, px, py, Math.min(60, minDim * 0.13), t, {
-        expr: p.z > 0.1 ? 'hyped' : 'idle',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `⚡${p.jumps}`,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'look-away-camera') {
-    const arrowMap = { up: '⬆️', down: '⬇️', left: '⬅️', right: '➡️' };
-    const camP = (snap.players || []).find((p) => p.id === snap.cameraPlayerId);
-    SCENES.drawComicPill(
-      g,
-      snap.subPhase === 'snap'
-        ? `📸 SNAP!! CAMERA AIMED ${arrowMap[snap.cameraDir] || ''}`
-        : `🎥 CAMERA STAR: ${camP?.name || ''} • SNAP IN ${snap.timer}s`,
-      w * 0.5,
-      30,
-      snap.subPhase === 'snap' ? PALETTE.magenta : PALETTE.yellow,
-      snap.subPhase === 'snap' ? PALETTE.cream : INK,
-      15
-    );
-    if (camP) {
-      drawNamedPuppet(g, camP, w * 0.5, h * 0.34, 96, t, {
-        expr: 'smug',
-        subLabel: snap.cameraDir ? `📸 ${arrowMap[snap.cameraDir]}` : '🎥 AIMING…',
-      });
-    }
-    const runners = (snap.players || []).filter((p) => p.id !== snap.cameraPlayerId);
-    runners.forEach((p, i) => {
-      const px = w * ((i + 0.5) / Math.max(1, runners.length));
-      drawNamedPuppet(g, p, px, h * 0.75, Math.min(72, w / Math.max(4, runners.length) * 0.65), t, {
-        expr: p.caught ? 'shocked' : 'happy',
-        subLabel: p.dir ? arrowMap[p.dir] : '❓',
-        ringColor: p.caught ? PALETTE.magenta : p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    });
-    return;
-  }
-
-  if (kind === 'sneak-n-snore-olga') {
-    // Golden cookie vault on right
-    drawProp(g, 'cookie', w * 0.9, h * 0.5, 84, 84, Math.sin(t * 3) * 0.1);
-    drawCastPuppet(g, 'bear', snap.olgaState === 'awake' ? 'shocked' : snap.olgaState === 'twitch' ? 'smug' : 'idle', w * 0.84, h * 0.22, 110, {
-      sticker: true,
-      speech: snap.olgaState === 'awake' ? 'AHA!! 👀' : snap.olgaState === 'twitch' ? 'Hm?!' : 'Zzz…',
-      speechSide: 'left',
-    });
-    const list = snap.players || [];
-    list.forEach((p, i) => {
-      const py = h * (0.28 + (i / Math.max(1, list.length)) * 0.62);
-      const px = p.x * w;
-      if (!p.sneaking && !p.caught && !p.finished) {
-        // Hiding inside cardboard Channel 88 TV box!
+      // Crisp tank reload bar when cooling down!
+      if (cdFrac > 0.04) {
+        const bw = 38;
         g.save();
-        g.fillStyle = '#C99652';
-        g.strokeStyle = INK;
-        g.lineWidth = 4;
-        g.fillRect(px - 26, py - 24, 52, 48);
-        g.strokeRect(px - 26, py - 24, 52, 48);
-        SCENES.drawCelText(g, 'CH88', px, py, 12, INK);
+        g.fillStyle = 'rgba(18,16,26,0.7)';
+        g.fillRect(px - bw / 2, py + 24, bw, 6);
+        g.fillStyle = PALETTE.cyan;
+        g.fillRect(px - bw / 2 + 1, py + 25, (bw - 2) * (1 - cdFrac), 4);
         g.restore();
-      } else {
-        drawNamedPuppet(g, p, px, py, 54, t, {
-          expr: p.caught ? 'shocked' : p.finished ? 'hyped' : 'panic',
-          ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        });
       }
-    });
+    }
+    SCENES.drawComicPill(g, '🎯 BANK-SHOT TANKS — PULL LASER TO FIRE!!', w * 0.5, 22, PALETTE.yellow, INK, 12);
     return;
   }
 
+  // ===========================================================================
+  // 5. SNOWBALL BOWL!! (Bright Sunlit Alpine Peak + Pines + Charge Halo!)
+  // ===========================================================================
   if (kind === 'snowball-ramen') {
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const r = 0.44 * minDim;
+    const cx = box.cx;
+    const cy = box.cy;
+    const r = (snap.radius || 0.42) * S;
+
+    drawSkyWithClouds(g, w, h, t, '#60A5FA', '#DBEAFE');
+
+    // Decorative sunlit snowy alpine pines flanking the mountain peak!
+    const pineSpots = [
+      { x: box.left + 26, y: box.top + 38, s: 0.9 },
+      { x: box.left + S - 26, y: box.top + 42, s: 0.95 },
+      { x: box.left + 24, y: box.top + S - 28, s: 1.0 },
+      { x: box.left + S - 24, y: box.top + S - 24, s: 0.92 },
+    ];
+    for (const pt of pineSpots) {
+      g.save();
+      g.translate(pt.x, pt.y);
+      g.scale(pt.s, pt.s);
+      g.fillStyle = '#059669';
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, -24); g.lineTo(16, 4); g.lineTo(-16, 4); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(0, -10); g.lineTo(19, 18); g.lineTo(-19, 18); g.closePath(); g.fill(); g.stroke();
+      // Snowy cap
+      g.fillStyle = '#FFFFFF';
+      g.beginPath(); g.moveTo(0, -24); g.lineTo(7, -11); g.lineTo(-7, -11); g.closePath(); g.fill();
+      g.restore();
+    }
+
+    // Floating sunlit snow-cap summit!
     g.save();
-    g.fillStyle = 'rgba(200, 244, 247, 0.86)';
-    g.strokeStyle = PALETTE.cyan;
+    g.fillStyle = '#93C5FD';
+    g.strokeStyle = INK;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(cx, cy + 14, r, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+
+    g.fillStyle = '#F8FAFC';
+    g.strokeStyle = '#38BDF8';
     g.lineWidth = 7;
     g.beginPath();
     g.arc(cx, cy, r, 0, Math.PI * 2);
@@ -532,503 +935,787 @@ export function renderBonkPartyCanvas(g, w, h, t, snap, meta, myPlayerId, faceDr
     g.restore();
 
     for (const b of snap.balls || []) {
+      const bx = sx(b.x);
+      const by = sy(b.y);
+      const br = Math.max(12, b.r * S);
       g.save();
-      g.fillStyle = '#C97B3A';
-      g.strokeStyle = INK;
-      g.lineWidth = 4;
+      g.fillStyle = '#FFFFFF';
+      g.strokeStyle = b.color || '#0284C7';
+      g.lineWidth = 4.5;
       g.beginPath();
-      g.arc(cx + (b.x - 0.5) * minDim, cy + (b.y - 0.5) * minDim, b.r * minDim, 0, Math.PI * 2);
+      g.arc(bx, by, br, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+      g.fillStyle = '#BAE6FD';
+      g.beginPath();
+      g.arc(bx - br * 0.28, by - br * 0.25, br * 0.24, 0, Math.PI * 2);
+      g.fill();
       g.restore();
     }
+
     for (const p of snap.players || []) {
       if (!p.alive) continue;
-      const px = cx + (p.x - 0.5) * minDim;
-      const py = cy + (p.y - 0.5) * minDim;
-      if (p.ballSize > 0.02) {
+      const px = sx(p.x);
+      const py = sy(p.y);
+      const lift = (p.hopZ || 0) * S;
+      const isMe = p.id === myPlayerId;
+      const ch = isMe ? Math.max(p.charge || 0, localState.slingshotPower || (localState.slingshotDown ? 0.16 : 0)) : (p.charge || 0);
+
+      // Frosty skid marks when stunned/bowled!
+      if (p.stun) {
         g.save();
-        g.fillStyle = '#D9823B';
-        g.strokeStyle = INK;
-        g.lineWidth = 3.5;
+        g.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+        g.lineWidth = 4;
         g.beginPath();
-        g.arc(px + 20, py + 12, p.ballSize * minDim * 0.75, 0, Math.PI * 2);
+        g.arc(px, py + 12, 24 + Math.sin(t * 20) * 4, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
+
+      // Immediate expanding snow-charge halo + rolling snow-spray puffs!
+      if (ch > 0.06) {
+        g.save();
+        g.strokeStyle = ch > 0.72 ? PALETTE.magenta : '#38BDF8';
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.arc(px, py, 24 + ch * 22, 0, Math.PI * 2);
+        g.stroke();
+        for (let s = 0; s < 4; s++) {
+          const sa = t * 8 + s * (Math.PI / 2);
+          g.fillStyle = '#FFFFFF';
+          g.beginPath();
+          g.arc(px + Math.cos(sa) * (24 + ch * 16), py + Math.sin(sa) * (24 + ch * 16), 4 + ch * 3, 0, Math.PI * 2);
+          g.fill();
+        }
+        const mr = (0.026 + ch * 0.048) * S;
+        const mx = px + Math.cos(p.ang || 0) * (24 + mr);
+        const my = py + Math.sin(p.ang || 0) * (24 + mr);
+        g.fillStyle = '#FFFFFF';
+        g.strokeStyle = '#0284C7';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(mx, my, mr, 0, Math.PI * 2);
         g.fill();
         g.stroke();
         g.restore();
       }
-      drawNamedPuppet(g, p, px, py, 58, t, {
-        expr: 'hyped',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+      drawNamedPuppet(g, p, px, py - lift, Math.min(52, S * 0.13), t, {
+        expr: p.stun ? 'shocked' : ch > 0.5 ? 'hyped' : 'happy',
+        dizzy: p.stun,
+        ringColor: isMe ? PALETTE.yellow : null,
       });
     }
+    SCENES.drawComicPill(g, '⛄ SNOWBALL BOWL — HOLD & PULL BACK TO BOWL!!', w * 0.5, 22, PALETTE.yellow, INK, 12);
     return;
   }
 
+  // ===========================================================================
+  // 6. PASS THE HOT BOMB!! (Sunny Carnival Plaza + Bunting + Illustrated Sizzling Bomb!)
+  // ===========================================================================
   if (kind === 'bomb-roulette') {
-    drawCastPuppet(g, 'alpaca', snap.blastFlash ? 'shocked' : 'panic', w * 0.5, h * 0.34, 146, {
-      sticker: true,
-      rot: snap.blastFlash ? Math.sin(t * 40) * 0.25 : Math.sin(t * 10) * 0.05,
-    });
-    drawProp(g, 'pepperShaker', w * 0.68, h * 0.3, 66, 76, -0.35);
-    SCENES.drawComicPill(g, snap.lastAction || 'PICK A CABLE!', w * 0.5, 28, snap.blastFlash ? PALETTE.magenta : PALETTE.yellow, snap.blastFlash ? PALETTE.cream : INK, 14);
-    const list = snap.players || [];
-    list.forEach((p, i) => {
-      const px = w * ((i + 0.5) / Math.max(1, list.length));
-      const isTurn = p.id === snap.turnPlayerId;
-      drawNamedPuppet(g, p, px, h * 0.76, Math.min(68, w / Math.max(4, list.length) * 0.65), t, {
-        expr: !p.alive ? 'shocked' : isTurn ? 'panic' : 'idle',
-        ringColor: isTurn ? PALETTE.yellow : null,
-        subLabel: !p.alive ? '🤧 OUT' : isTurn ? `YOUR TURN (${snap.turnTimer}s)` : '',
-      });
-    });
-    return;
-  }
+    // Warm sunny Carnival Plaza!
+    g.save();
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#FDE68A');
+    bg.addColorStop(1, '#FCA5A5');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
 
-  if (kind === 'conveyor-heist') {
-    for (let lane = 0; lane < 3; lane++) {
-      const ly = h * (0.24 + lane * 0.24);
-      g.fillStyle = '#2B2F42';
-      g.strokeStyle = INK;
-      g.lineWidth = 4;
-      g.fillRect(0, ly - 26, w, 52);
-      g.strokeRect(0, ly - 26, w, 52);
-    }
-    for (const it of snap.items || []) {
-      const ly = h * (0.24 + it.lane * 0.24);
-      const prop = it.type === 'yuzu' ? 'yuzu' : it.type === 'ramen' ? 'giantSushi' : 'burrito';
-      drawProp(g, prop, it.x * w, ly, 56, 48, 0);
-    }
-    for (const p of snap.players || []) {
-      const ly = h * (0.24 + p.lane * 0.24);
-      drawNamedPuppet(g, p, p.x * w, ly, 56, t, {
-        expr: 'happy',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `★${p.loot}`,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'trace-star') {
-    SCENES.drawComicPill(g, `TRACE THE NEON ${snap.shapeName || 'PATH'}!!`, w * 0.5, 28, PALETTE.cyan, INK, 15);
-    const path = snap.path || [];
-    if (path.length > 1) {
-      g.save();
-      g.strokeStyle = 'rgba(255,224,51,0.35)';
-      g.lineWidth = 18;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.beginPath();
-      path.forEach((pt, i) => (i === 0 ? g.moveTo(pt.x * w, pt.y * h) : g.lineTo(pt.x * w, pt.y * h)));
-      g.stroke();
-      g.strokeStyle = PALETTE.yellow;
-      g.lineWidth = 4;
-      g.setLineDash([10, 8]);
-      g.stroke();
-      g.restore();
-    }
-    for (const p of snap.players || []) {
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 52, t, {
-        expr: p.finished ? 'hyped' : 'idle',
-        ringColor: p.id === myPlayerId ? PALETTE.mint : null,
-        subLabel: `${p.accuracy}%`,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'beanstalk-bounce') {
-    const laneXs = [w * 0.24, w * 0.5, w * 0.76];
-    const upcoming = snap.upcoming || [];
-    upcoming.forEach((tier, idx) => {
-      const ty = h * (0.76 - idx * 0.12);
-      for (let l = 0; l < 3; l++) {
-        const active = l === tier.lane;
-        g.save();
-        g.fillStyle = active ? (tier.golden ? PALETTE.yellow : PALETTE.mint) : 'rgba(34,22,62,0.55)';
-        g.strokeStyle = INK;
-        g.lineWidth = 3.5;
-        g.beginPath();
-        g.roundRect(laneXs[l] - 46, ty - 14, 92, 28, 12);
-        g.fill();
-        g.stroke();
-        if (active) SCENES.drawCelText(g, tier.golden ? '⚡+2' : 'SPRING', laneXs[l], ty + 1, 12, INK);
-        g.restore();
+    // Warm cream & peach tiled square courtyard!
+    const tiles = 6;
+    const cell = S / tiles;
+    for (let r = 0; r < tiles; r++) {
+      for (let c = 0; c < tiles; c++) {
+        g.fillStyle = (r + c) % 2 === 0 ? '#FFF7ED' : '#FFEDD5';
+        g.fillRect(box.left + c * cell, box.top + r * cell, cell + 0.5, cell + 0.5);
       }
-    });
-    const sorted = [...(snap.players || [])].sort((a, b) => b.height - a.height);
-    sorted.forEach((p, idx) => {
-      const px = p.id === myPlayerId ? laneXs[p.lane] : w * (0.1 + idx * 0.11);
-      const py = p.id === myPlayerId ? h * 0.86 : h * 0.16;
-      drawNamedPuppet(g, p, px, py, p.id === myPlayerId ? 64 : 44, t, {
-        expr: p.stun ? 'shocked' : 'hyped',
-        subLabel: `FL ${p.height}`,
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    });
-    return;
-  }
+    }
+    g.strokeStyle = '#EA580C';
+    g.lineWidth = 7;
+    g.strokeRect(box.left, box.top, S, S);
 
-  if (kind === 'face-warp-live') {
-    // Left half: Target Alfonso; Right half: Your live draggable Alfonso!
-    const drawWarpedAlfonso = (cx, cy, rad, offsets, interactive) => {
-      g.save();
-      g.fillStyle = '#FFF6E8';
+    // Colorful triangular carnival bunting strung across top of courtyard!
+    const bCols = [PALETTE.magenta, PALETTE.cyan, PALETTE.yellow, PALETTE.mint, '#F97316'];
+    const segs = 10;
+    const segW = S / segs;
+    for (let i = 0; i < segs; i++) {
+      const bx0 = box.left + i * segW;
+      const sway = Math.sin(t * 5 + i * 0.7) * 3;
+      g.fillStyle = bCols[i % bCols.length];
       g.strokeStyle = INK;
-      g.lineWidth = 5;
-      const pts = (snap.basePins || []).map((bp, i) => ({
-        x: cx + (bp.x - 0.5 + (offsets[i]?.dx || 0)) * rad * 2,
-        y: cy + (bp.y - 0.5 + (offsets[i]?.dy || 0)) * rad * 2,
-      }));
-      // Draw stretchy alpaca head polygon around pins!
+      g.lineWidth = 2.5;
       g.beginPath();
-      const order = [4, 1, 3, 5, 2, 0];
-      order.forEach((idx, k) => {
-        const pt = pts[idx];
-        if (!pt) return;
-        if (k === 0) g.moveTo(pt.x, pt.y);
-        else g.lineTo(pt.x, pt.y);
-      });
+      g.moveTo(bx0, box.top);
+      g.lineTo(bx0 + segW, box.top);
+      g.lineTo(bx0 + segW * 0.5, box.top + 18 + sway);
       g.closePath();
       g.fill();
       g.stroke();
-      // Eyes & snout inside warped face
-      g.fillStyle = INK;
+    }
+    g.restore();
+
+    // 4 Red-and-White Bouncy Carnival Bumpers!
+    for (const b of snap.bumpers || []) {
+      const bx = sx(b.x);
+      const by = sy(b.y);
+      const br = b.r * S;
+      g.save();
+      g.fillStyle = '#EF4444';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
       g.beginPath();
-      g.arc(cx - rad * 0.22, cy - rad * 0.06, 8, 0, Math.PI * 2);
-      g.arc(cx + rad * 0.22, cy - rad * 0.06, 8, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#FF8C8C';
-      g.beginPath();
-      g.ellipse(cx, cy + rad * 0.16, 20, 12, 0, 0, Math.PI * 2);
+      g.arc(bx, by, br, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-
-      if (interactive) {
-        pts.forEach((pt, idx) => {
-          g.fillStyle = faceDragState?.activePin === idx ? PALETTE.magenta : PALETTE.yellow;
-          g.strokeStyle = INK;
-          g.lineWidth = 3.5;
-          g.beginPath();
-          g.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-        });
-      }
+      g.fillStyle = '#FFFFFF';
+      g.beginPath();
+      g.arc(bx, by, br * 0.52, 0, Math.PI * 2);
+      g.fill();
       g.restore();
-    };
-
-    const rad = Math.min(w * 0.22, h * 0.34);
-    SCENES.drawComicPill(g, 'TARGET PHOTO', w * 0.26, 30, PALETTE.cyan, INK, 14);
-    drawWarpedAlfonso(w * 0.26, h * 0.52, rad, snap.targetOffsets || [], false);
-
-    const me = (snap.players || []).find((p) => p.id === myPlayerId) || snap.players?.[0];
-    SCENES.drawComicPill(g, `YOUR WARP: ${me?.scorePct || 50}%`, w * 0.74, 30, PALETTE.yellow, INK, 14);
-    if (me) drawWarpedAlfonso(w * 0.74, h * 0.52, rad, me.offsets || [], true);
-    return;
-  }
-
-  if (kind === 'slaparazzi-live') {
-    const cx = (snap.cam?.x || 0.5) * w;
-    const cy = (snap.cam?.y || 0.5) * h;
-    const box = minDim * 0.32;
-    g.save();
-    g.strokeStyle = PALETTE.yellow;
-    g.lineWidth = 6;
-    g.strokeRect(cx - box / 2, cy - box / 2, box, box);
-    SCENES.drawCelText(g, `📸 ${snap.snapTimer}s`, cx, cy - box / 2 - 16, 16, PALETTE.yellow);
-    g.restore();
-    for (const p of snap.players || []) {
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 60, t, {
-        expr: 'hyped',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `★${p.photoPts}`,
-      });
     }
-    if (snap.flashAlpha > 0.05) {
-      g.fillStyle = `rgba(255,255,255,${snap.flashAlpha * 0.75})`;
-      g.fillRect(0, 0, w, h);
-    }
-    return;
-  }
 
-  if (kind === 'paint-studio-splat') {
-    const cols = snap.cols || 12;
-    const rows = snap.rows || 8;
-    const cw = w / cols;
-    const ch = h / rows;
-    const grid = snap.grid || [];
-    const pls = snap.players || [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const owner = grid[r * cols + c];
-        if (owner >= 0 && pls[owner]) {
-          g.fillStyle = pls[owner].color;
-          g.fillRect(c * cw + 1, r * ch + 1, cw - 2, ch - 2);
-        }
+    const fuseFrac = Math.max(0, (snap.fuse || 0) / Math.max(1, snap.maxFuse || 7));
+    const meHolder = (snap.players || []).find((p) => p.id === myPlayerId && p.hasBomb && p.alive);
+    // Bold "PASS IT! 👉" directional arrow toward nearest rival when YOU hold the bomb!
+    if (meHolder && snap.subPhase === 'tag') {
+      const foes = (snap.players || []).filter((o) => o.alive && o.id !== meHolder.id);
+      if (foes.length) {
+        const near = foes.sort((a, b) => Math.hypot(a.x - meHolder.x, a.y - meHolder.y) - Math.hypot(b.x - meHolder.x, b.y - meHolder.y))[0];
+        const mx = sx(meHolder.x);
+        const my = sy(meHolder.y);
+        const ang = Math.atan2(sy(near.y) - my, sx(near.x) - mx);
+        const ax = mx + Math.cos(ang) * (S * 0.13);
+        const ay = my + Math.sin(ang) * (S * 0.13);
+        g.save();
+        g.translate(ax, ay);
+        g.rotate(ang);
+        g.fillStyle = PALETTE.magenta;
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(14, 0);
+        g.lineTo(-8, -10);
+        g.lineTo(-4, 0);
+        g.lineTo(-8, 10);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        SCENES.drawComicPill(g, 'PASS IT! 👉', sx(near.x), sy(near.y) - 38, PALETTE.magenta, PALETTE.cream, 10.5, 0);
       }
     }
-    if (snap.barrel?.active) {
-      drawProp(g, 'tvGremlin', snap.barrel.x * w, snap.barrel.y * h, 56, 56, Math.sin(t * 6) * 0.15);
-      SCENES.drawCelText(g, '🎨 BOOM!', snap.barrel.x * w, snap.barrel.y * h - 34, 13, PALETTE.yellow);
-    }
-    for (const p of pls) {
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 56, t, {
-        expr: 'hyped',
-        ringColor: p.color,
-        subLabel: `${p.pct}%`,
-      });
-    }
-    return;
-  }
 
-  if (kind === 'eatsa-ramen-feast') {
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const r = minDim * 0.42;
-    g.save();
-    g.fillStyle = '#E8A849';
-    g.strokeStyle = INK;
-    g.lineWidth = 6;
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#D93829';
-    g.beginPath();
-    g.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-
-    for (const b of snap.bites || []) {
-      const bx = cx + (b.x - 0.5) * minDim;
-      const by = cy + (b.y - 0.5) * minDim;
-      g.fillStyle = b.truffle ? PALETTE.yellow : b.hp > 1 ? '#C97B35' : '#FFF1A8';
-      g.strokeStyle = INK;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(bx, by, b.truffle ? 15 : 12, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-    }
     for (const p of snap.players || []) {
-      drawNamedPuppet(g, p, cx + (p.x - 0.5) * minDim, cy + (p.y - 0.5) * minDim, 56, t, {
-        expr: 'happy',
+      if (!p.alive && !p.blownUp) continue;
+      const px = sx(p.x);
+      const py = sy(p.y);
+      if (p.hasBomb && snap.subPhase === 'tag') {
+        const pulse = 1 + Math.sin(t * (10 + (1 - fuseFrac) * 26)) * 0.14;
+        g.save();
+        g.strokeStyle = fuseFrac < 0.35 ? '#EF4444' : '#F97316';
+        g.lineWidth = 6;
+        g.beginPath();
+        g.arc(px, py, S * 0.11 * pulse, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
+      drawNamedPuppet(g, p, px, py, Math.min(54, S * 0.135), t, {
+        expr: p.blownUp ? 'shocked' : p.hasBomb ? 'panic' : p.stun ? 'shocked' : 'happy',
+        dizzy: p.stun || p.blownUp,
         ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `🍕${p.pts}`,
+        subLabel: p.blownUp ? '💥 BOOM!!' : p.hasBomb ? '' : `${p.score}`,
       });
-    }
-    return;
-  }
 
-  if (kind === 'scoop-island') {
-    for (const dr of snap.drops || []) {
-      const sx = dr.x * w;
-      const sy = dr.y * h;
-      g.save();
-      g.fillStyle = 'rgba(18,16,26,0.35)';
-      g.beginPath();
-      g.ellipse(sx, sy + 12, 22 * (1.2 - dr.z * 0.5), 10, 0, 0, Math.PI * 2);
-      g.fill();
-      const fallY = sy - dr.z * 140;
-      g.fillStyle = dr.color;
-      g.strokeStyle = INK;
-      g.lineWidth = 3.5;
-      g.beginPath();
-      g.arc(sx, fallY, dr.type === 'gold' ? 20 : 16, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      if (dr.type === 'chili') SCENES.drawCelText(g, '🌶️', sx, fallY, 18, PALETTE.cream);
-      else if (dr.type === 'gold') SCENES.drawCelText(g, '★3', sx, fallY, 13, INK);
-      g.restore();
-    }
-    for (const p of snap.players || []) {
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 58, t, {
-        expr: 'happy',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `🍨${p.scoops}`,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'paths-of-peril-tv') {
-    for (const s of snap.segs || []) {
-      g.save();
-      g.fillStyle = 'rgba(29, 233, 233, 0.34)';
-      g.strokeStyle = PALETTE.cyan;
-      g.lineWidth = 4;
-      g.fillRect(s.x * w, s.y * h, s.w * w, s.h * h);
-      g.strokeRect(s.x * w, s.y * h, s.w * w, s.h * h);
-      g.restore();
-    }
-    SCENES.drawCelText(g, '🎤 GOAL', w * 0.91, h * 0.5, 18, PALETTE.yellow);
-    for (const p of snap.players || []) {
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 50, t, {
-        expr: p.finished ? 'hyped' : 'panic',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'platform-drop-run') {
-    for (const pt of snap.plats || []) {
-      const wobX = pt.wobble > 0 ? Math.sin(t * 45) * 4 : 0;
-      g.save();
-      g.fillStyle = pt.boost ? PALETTE.yellow : pt.wobble > 0.6 ? PALETTE.magenta : '#2A1D4B';
-      g.strokeStyle = PALETTE.cyan;
-      g.lineWidth = 4;
-      g.beginPath();
-      g.roundRect(pt.x * w + wobX, pt.y * h, pt.w * w, pt.h * h, 10);
-      g.fill();
-      g.stroke();
-      if (pt.boost) SCENES.drawCelText(g, '⚡⚡', (pt.x + pt.w / 2) * w, (pt.y + pt.h / 2) * h, 16, INK);
-      g.restore();
-    }
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      drawNamedPuppet(g, p, p.x * w, p.y * h - p.z * 70, 52, t, {
-        expr: p.finished ? 'hyped' : 'panic',
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-      });
-    }
-    return;
-  }
-
-  if (kind === 'domination-mallet') {
-    // Glowing Sweet-Spot Rhythm Bar across top!
-    const bw = Math.min(w * 0.82, 480);
-    const bx = (w - bw) / 2;
-    const by = h * 0.16;
-    g.save();
-    g.fillStyle = PALETTE.plum950;
-    g.strokeStyle = INK;
-    g.lineWidth = 5;
-    g.beginPath();
-    g.roundRect(bx, by, bw, 36, 16);
-    g.fill();
-    g.stroke();
-    // Gold sweet spot center
-    g.fillStyle = PALETTE.yellow;
-    g.fillRect(bx + bw * 0.39, by + 3, bw * 0.22, 30);
-    // Moving needle
-    const nx = bx + (snap.needle || 0.5) * bw;
-    g.fillStyle = PALETTE.magenta;
-    g.fillRect(nx - 6, by - 6, 12, 48);
-    g.strokeRect(nx - 6, by - 6, 12, 48);
-    g.restore();
-
-    const list = snap.players || [];
-    list.forEach((p, i) => {
-      const px = w * ((i + 0.5) / Math.max(1, list.length));
-      drawNamedPuppet(g, p, px, h * 0.64, Math.min(76, w / Math.max(4, list.length) * 0.65), t, {
-        expr: p.swing ? 'hyped' : 'happy',
-        rot: p.swing ? 0.22 : 0,
-        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
-        subLabel: `🔨 ${p.score}`,
-      });
-    });
-    return;
-  }
-
-  if (kind === 'crowd-counter-hotel') {
-    SCENES.drawComicPill(
-      g,
-      snap.subPhase === 'watch'
-        ? `COUNT ALL OF THIS STAR! (${snap.phaseTimer}s)`
-        : snap.subPhase === 'guess'
-        ? `LOCK YOUR COUNT!! (${snap.phaseTimer}s)`
-        : `TRUE COUNT WAS ${snap.trueCount}!!`,
-      w * 0.5,
-      28,
-      PALETTE.yellow,
-      INK,
-      15
-    );
-    drawCastPuppet(g, snap.targetCast || 'alpaca', 'hyped', 62, 62, 68, { sticker: true });
-    // Dressing room doors
-    for (let row = 0; row < 3; row++) {
-      const dy = h * (0.26 + row * 0.22);
-      g.fillStyle = '#3F2D6B';
-      g.strokeStyle = INK;
-      g.lineWidth = 4;
-      g.fillRect(10, dy - 30, 32, 60);
-      g.strokeRect(10, dy - 30, 32, 60);
-      g.fillRect(w - 42, dy - 30, 32, 60);
-      g.strokeRect(w - 42, dy - 30, 32, 60);
-    }
-    for (const a of snap.visibleActors || []) {
-      drawCastPuppet(g, a.castId, 'happy', a.x * w, a.y * h, 64, { flipX: a.dir < 0, bob: Math.sin(t * 14) * 5 });
-    }
-    return;
-  }
-
-  if (kind === 'spotlight-tag-lava') {
-    const cols = snap.cols || 8;
-    const rows = snap.rows || 6;
-    const cw = w / cols;
-    const ch = h / rows;
-    // Bubbling ramen broth background!
-    g.fillStyle = '#E86A33';
-    g.fillRect(0, 0, w, h);
-    const tiles = snap.tiles || [];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const st = tiles[r * cols + c];
-        if (st === 0) continue;
-        g.fillStyle = st === 2 ? '#FFE8A3' : '#FF5A26';
+      // Illustrated cel-shaded cartoon Pepper-Bomb with sizzling sparkling wick fuse overhead!
+      if (p.hasBomb && snap.subPhase === 'tag') {
+        const bx = px + Math.sin(t * 18) * 3;
+        const by = py - Math.min(42, S * 0.105) + Math.cos(t * 14) * 2;
+        const br = 15 + (fuseFrac < 0.35 ? Math.sin(t * 32) * 2.5 : 0);
+        g.save();
+        g.fillStyle = fuseFrac < 0.35 && Math.sin(t * 28) > 0 ? '#EF4444' : '#1E1B2E';
         g.strokeStyle = INK;
         g.lineWidth = 3.5;
         g.beginPath();
-        g.roundRect(c * cw + 4, r * ch + 4, cw - 8, ch - 8, 8);
+        g.arc(bx, by, br, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+        // Glossy bomb highlight
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.beginPath();
+        g.arc(bx - br * 0.32, by - br * 0.3, br * 0.28, 0, Math.PI * 2);
+        g.fill();
+        // Fuse cap & burning spark wick!
+        g.fillStyle = '#94A3B8';
+        g.fillRect(bx - 5, by - br - 4, 10, 6);
+        g.strokeRect(bx - 5, by - br - 4, 10, 6);
+        const wickLen = 6 + fuseFrac * 14;
+        g.strokeStyle = '#F59E0B';
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.moveTo(bx, by - br - 4);
+        g.quadraticCurveTo(bx + 8, by - br - 4 - wickLen * 0.5, bx + 12, by - br - 4 - wickLen);
+        g.stroke();
+        // Sizzling spark star!
+        const spx = bx + 12;
+        const spy = by - br - 4 - wickLen;
+        g.fillStyle = Math.sin(t * 42) > 0 ? PALETTE.yellow : '#FFFFFF';
+        g.beginPath();
+        g.arc(spx, spy, 5 + Math.sin(t * 36) * 2, 0, Math.PI * 2);
+        g.fill();
+        SCENES.drawCelText(g, `${(snap.fuse || 0).toFixed(1)}s`, bx, by + 1, 10.5, PALETTE.yellow);
+        g.restore();
       }
     }
-    for (const p of snap.players || []) {
-      if (!p.alive) continue;
-      drawNamedPuppet(g, p, p.x * w, p.y * h, 54, t, {
-        expr: 'panic',
-        ringColor: p.id === myPlayerId ? PALETTE.cyan : null,
-      });
-    }
+
+    const holder = (snap.players || []).find((p) => p.id === snap.holderId);
+    SCENES.drawComicPill(
+      g,
+      snap.subPhase === 'boom'
+        ? '💥 ACHOO-BOOM!!'
+        : `💣 HOT BOMB: ${holder ? holder.name.slice(0, 8) : ''} (${(snap.fuse || 0).toFixed(1)}s)`,
+      w * 0.5,
+      22,
+      fuseFrac < 0.35 ? PALETTE.magenta : PALETTE.yellow,
+      fuseFrac < 0.35 ? PALETTE.cream : INK,
+      13
+    );
     return;
   }
 
-  if (kind === 'piranha-rhythm-jam') {
-    // Giant sleepy Kaiju Mikan at top!
-    const woke = (snap.players || []).some((p) => !p.alive);
-    drawCastPuppet(g, 'calico', woke ? 'shocked' : 'idle', w * 0.5, h * 0.28, Math.min(156, minDim * 0.34), {
-      sticker: true,
-      bob: Math.sin(t * 2.5) * 6,
-      speech: snap.subPhase === 'demo' ? 'Zzz… listen!' : 'Repeat it!!',
-    });
-    // 4 Glowing Color Drum Pads!
-    const pads = snap.pads || [];
-    pads.forEach((pd, i) => {
-      const px = w * (0.2 + i * 0.2);
-      const py = h * 0.64;
-      const lit = snap.litPad === pd.id;
+  // ===========================================================================
+  // 7. CROWN THIEF!! (Sunlit Royal Courtyard + Jeweled Crown + Coin Sparkles!)
+  // ===========================================================================
+  if (kind === 'spotlight-tag-lava') {
+    const drawRoyalCrown = (cx, cy, sc = 1) => {
       g.save();
-      g.fillStyle = pd.color;
-      g.strokeStyle = lit ? '#FFFFFF' : INK;
-      g.lineWidth = lit ? 7 : 4.5;
+      g.translate(cx, cy);
+      g.scale(sc, sc);
+      g.fillStyle = '#FFE033';
+      g.strokeStyle = INK;
+      g.lineWidth = 3.2;
       g.beginPath();
-      g.arc(px, py, lit ? 44 : 34, 0, Math.PI * 2);
+      g.moveTo(-16, 8);
+      g.lineTo(-19, -8);
+      g.lineTo(-7, 0);
+      g.lineTo(0, -14);
+      g.lineTo(7, 0);
+      g.lineTo(19, -8);
+      g.lineTo(16, 8);
+      g.closePath();
       g.fill();
       g.stroke();
-      SCENES.drawCelText(g, pd.icon, px, py, 26, PALETTE.cream);
+      // Royal ruby & sapphire gems!
+      g.fillStyle = '#FF2E88';
+      g.beginPath(); g.arc(0, 1, 3.8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1DE9E9';
+      g.beginPath(); g.arc(-10, 2, 2.8, 0, Math.PI * 2); g.arc(10, 2, 2.8, 0, Math.PI * 2); g.fill();
       g.restore();
-    });
-    const list = snap.players || [];
-    list.forEach((p, i) => {
-      const px = w * ((i + 0.5) / Math.max(1, list.length));
-      drawNamedPuppet(g, p, px, h * 0.87, 46, t, {
-        expr: !p.alive ? 'shocked' : p.stepIdx >= snap.seqLen ? 'hyped' : 'happy',
-        subLabel: p.alive ? `${p.stepIdx}/${snap.seqLen}` : '🙀',
+    };
+
+    g.save();
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#38BDF8');
+    bg.addColorStop(1, '#A7F3D0');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Bright buttercream royal courtyard floor!
+    const tiles = 6;
+    const cell = S / tiles;
+    for (let r = 0; r < tiles; r++) {
+      for (let c = 0; c < tiles; c++) {
+        g.fillStyle = (r + c) % 2 === 0 ? '#FEF3C7' : '#FDE68A';
+        g.fillRect(box.left + c * cell, box.top + r * cell, cell + 0.5, cell + 0.5);
+      }
+    }
+    g.strokeStyle = snap.fever ? PALETTE.magenta : '#D97706';
+    g.lineWidth = 7;
+    g.strokeRect(box.left, box.top, S, S);
+    g.restore();
+
+    // 4 Mario-style Polka-Dot Mushroom Bumpers!
+    for (const m of snap.mushrooms || []) {
+      const mx = sx(m.x);
+      const my = sy(m.y);
+      const mr = m.r * S * (1 + (m.pulse || 0) * 0.25);
+      g.save();
+      g.fillStyle = '#FF2E88';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(mx, my, mr, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#FFFFFF';
+      g.beginPath();
+      g.arc(mx - mr * 0.35, my - mr * 0.2, mr * 0.22, 0, Math.PI * 2);
+      g.arc(mx + mr * 0.35, my + mr * 0.2, mr * 0.22, 0, Math.PI * 2);
+      g.arc(mx + mr * 0.2, my - mr * 0.35, mr * 0.16, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // Loose bouncing Golden Jeweled Crown with ground shadow!
+    if (snap.crown && !snap.crown.holderId) {
+      const cx = sx(snap.crown.x);
+      const groundY = sy(snap.crown.y);
+      const liftY = (snap.crown.z || 0) * S * 0.7 + Math.abs(Math.sin(t * 7)) * 6;
+      g.save();
+      g.fillStyle = 'rgba(0,0,0,0.24)';
+      g.beginPath();
+      g.ellipse(cx, groundY + 12, Math.max(10, 20 - liftY * 0.15), 7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(255,224,51,0.45)';
+      g.beginPath();
+      g.arc(cx, groundY - liftY, 26, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      drawRoyalCrown(cx, groundY - liftY, 1.2);
+    }
+
+    for (const p of snap.players || []) {
+      const px = sx(p.x);
+      const py = sy(p.y);
+      if (p.hasCrown) {
+        g.save();
+        g.strokeStyle = PALETTE.yellow;
+        g.lineWidth = 6;
+        g.beginPath();
+        g.arc(px, py, S * 0.095 + Math.sin(t * 10) * 3, 0, Math.PI * 2);
+        g.stroke();
+        // Spilling golden coin sparkles orbiting the crown wearer!
+        for (let k = 0; k < 4; k++) {
+          const ca = t * 5.2 + (k * Math.PI) / 2;
+          const cr = S * 0.09 + Math.sin(t * 9 + k) * 6;
+          g.fillStyle = PALETTE.yellow;
+          g.strokeStyle = INK;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(px + Math.cos(ca) * cr, py + Math.sin(ca) * cr, 5.5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+        g.restore();
+      }
+      drawNamedPuppet(g, p, px, py, Math.min(54, S * 0.135), t, {
+        expr: p.stun ? 'shocked' : p.hasCrown ? 'hyped' : 'happy',
+        dizzy: p.stun,
+        ringColor: p.id === myPlayerId ? PALETTE.cyan : null,
+        subLabel: p.hasCrown ? `${p.score}` : `${p.score}`,
       });
+      if (p.hasCrown) {
+        drawRoyalCrown(px, py - Math.min(34, S * 0.088) + Math.sin(t * 10) * 2.5, 0.95);
+      }
+    }
+
+    const leaderStr = (snap.players || []).map((p) => `${p.name.slice(0, 5)}:${p.score}`).join(' • ');
+    SCENES.drawComicPill(g, snap.fever ? `🔥 2× FEVER! ${leaderStr}` : `👑 ${leaderStr}`, w * 0.5, 22, snap.fever ? PALETTE.magenta : PALETTE.yellow, snap.fever ? PALETTE.cream : INK, 11.5);
+    return;
+  }
+
+  // ===========================================================================
+  // 8. TREASURE BLUFF!! (Sunlit Tropical Island + Hinged Pirate Chests + Lock-In Tokens!)
+  // ===========================================================================
+  if (kind === 'paths-of-peril-tv') {
+    // Sparkling ocean + sunny golden beach island!
+    g.save();
+    const sea = g.createLinearGradient(0, 0, 0, h);
+    sea.addColorStop(0, '#0EA5E9');
+    sea.addColorStop(1, '#22D3EE');
+    g.fillStyle = sea;
+    g.fillRect(0, 0, w, h);
+
+    // Golden sandy island inside square stage!
+    g.fillStyle = '#FDE68A';
+    g.strokeStyle = '#F59E0B';
+    g.lineWidth = 7;
+    g.beginPath();
+    g.roundRect(box.left, box.top, S, S, 36);
+    g.fill();
+    g.stroke();
+    g.restore();
+
+    const me = (snap.players || []).find((p) => p.id === myPlayerId);
+    const isReveal = snap.subPhase === 'reveal';
+    for (const c of snap.chests || []) {
+      const cx = sx(c.x);
+      const cy = sy(c.y);
+      const cw = S * 0.38;
+      const ch = S * 0.28;
+      const isMyPick = me && me.pick === c.id;
+      const opened = isReveal && (c.claimants || []).length > 0;
+
+      g.save();
+      // Hinged pirate chest arched lid (flips open upward on reveal!)
+      const lidH = ch * 0.34;
+      const lidY = opened ? cy - ch * 0.5 - lidH * 0.85 : cy - ch * 0.5;
+      g.fillStyle = c.bonked ? '#EF4444' : '#92400E';
+      g.strokeStyle = isMyPick ? '#FFFFFF' : INK;
+      g.lineWidth = isMyPick ? 5.5 : 4;
+      g.beginPath();
+      g.roundRect(cx - cw * 0.48, lidY, cw * 0.96, lidH, [16, 16, 4, 4]);
+      g.fill();
+      g.stroke();
+
+      // Main chest wooden body with bright accent band!
+      g.fillStyle = c.bonked ? '#FCA5A5' : c.color;
+      g.strokeStyle = isMyPick ? '#FFFFFF' : INK;
+      g.lineWidth = isMyPick ? 6.5 : 4.5;
+      g.beginPath();
+      g.roundRect(cx - cw * 0.5, cy - ch * 0.26, cw, ch * 0.76, [6, 6, 16, 16]);
+      g.fill();
+      g.stroke();
+
+      // Vertical brass straps + central keyhole clasp
+      g.fillStyle = '#F59E0B';
+      g.fillRect(cx - cw * 0.34, cy - ch * 0.25, 8, ch * 0.74);
+      g.fillRect(cx + cw * 0.34 - 8, cy - ch * 0.25, 8, ch * 0.74);
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(cx - 10, cy - ch * 0.3, 20, 16, 4);
+      g.fill();
+      g.stroke();
+
+      // Coin fountain arc on solo win, or cartoon dust puff on tie bonk!
+      if (opened && !c.bonked && c.pts > 0) {
+        for (let k = 0; k < 5; k++) {
+          const prog = ((t * 2.2 + k * 0.2) % 1);
+          const ox = (k - 2) * 14 * prog;
+          const oy = -Math.sin(prog * Math.PI) * 34;
+          g.fillStyle = PALETTE.yellow;
+          g.strokeStyle = INK;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(cx + ox, cy - ch * 0.3 + oy, 6, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+      } else if (c.bonked) {
+        g.fillStyle = 'rgba(255,255,255,0.75)';
+        for (let k = 0; k < 4; k++) {
+          const a = t * 6 + k * 1.57;
+          g.beginPath();
+          g.arc(cx + Math.cos(a) * 20, cy - 6 + Math.sin(a) * 10, 12, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+
+      // Chest icon & point value
+      SCENES.drawCelText(g, c.icon, cx, cy - ch * 0.02, Math.min(30, S * 0.08), INK);
+      const valLabel = c.pts === null ? '???' : c.pts > 0 ? `+${c.pts}` : `${c.pts}`;
+      SCENES.drawCelText(g, valLabel, cx, cy + ch * 0.29, Math.min(18, S * 0.048), INK);
+      if (isMyPick && snap.subPhase === 'pick') {
+        SCENES.drawComicPill(g, '✅ YOUR PICK', cx, cy - ch * 0.56, PALETTE.mint, INK, 10.5);
+      }
+      if (c.bonked) {
+        SCENES.drawComicPill(g, '💥 BONK!! $0', cx, cy - ch * 0.56, PALETTE.magenta, PALETTE.cream, 11);
+      }
+      g.restore();
+
+      // Portrait collision spacing fix: keep avatars neatly inside/centered on chest so top-row never hits bottom-row!
+      if (isReveal && (c.claimants || []).length) {
+        const list = c.claimants.map((id) => (snap.players || []).find((p) => p.id === id)).filter(Boolean);
+        const stepX = Math.min(36, cw / Math.max(2, list.length + 0.4));
+        list.forEach((p, idx) => {
+          const offX = (idx - (list.length - 1) * 0.5) * stepX;
+          drawNamedPuppet(g, p, cx + offX, cy + ch * 0.06, Math.min(42, S * 0.105), t, {
+            expr: c.bonked ? 'shocked' : c.pts > 0 ? 'hyped' : 'shocked',
+            dizzy: c.bonked,
+            rot: c.bonked ? (idx % 2 === 0 ? -0.22 : 0.22) : 0,
+          });
+        });
+      }
+    }
+
+    // Bottom live lock-in status tokens during pick phase!
+    const pls = snap.players || [];
+    const tokY = Math.min(h - 16, box.top + S - 14);
+    pls.forEach((p, idx) => {
+      const tx = box.left + S * ((idx + 0.5) / Math.max(1, pls.length));
+      const locked = p.pick !== -1;
+      SCENES.drawComicPill(
+        g,
+        `${locked ? '✅' : '⏳'} ${p.name.slice(0, 5)}`,
+        tx,
+        tokY,
+        locked ? PALETTE.mint : '#FFF7ED',
+        INK,
+        9.5,
+        0
+      );
     });
+
+    SCENES.drawComicPill(
+      g,
+      isReveal
+        ? `🏝️ ROUND ${snap.roundNum}/${snap.totalRounds} REVEAL!!`
+        : `💰 RD ${snap.roundNum}/${snap.totalRounds} • PICK IN ${Math.ceil(snap.countdown || 1)}s…`,
+      w * 0.5,
+      22,
+      PALETTE.yellow,
+      INK,
+      13
+    );
+    return;
+  }
+
+  // ===========================================================================
+  // 9. DON'T LOOK LIVE!! (Golden TV Stage + Sweeping Spotlight + BUSTED Stamp!)
+  // ===========================================================================
+  if (kind === 'look-away-camera') {
+    // Bright sunlit golden game-show stage!
+    g.save();
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#FEF08A');
+    bg.addColorStop(0.55, '#FDBA74');
+    bg.addColorStop(1, '#FB7185');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    // Theater velvet curtains on left & right edges
+    g.fillStyle = '#BE123C';
+    g.fillRect(0, 0, w * 0.06, h);
+    g.fillRect(w * 0.94, 0, w * 0.06, h);
+
+    // Giant golden studio spotlight beam locking onto Camera Star's direction on SNAP!!
+    const dirAng = { up: -Math.PI * 0.5, down: Math.PI * 0.5, left: Math.PI, right: 0 };
+    const beamA = snap.subPhase === 'snap' && snap.camDir ? (dirAng[snap.camDir] ?? 0) : Math.sin(t * 2.5) * 0.8 + Math.PI * 0.5;
+    g.save();
+    g.translate(w * 0.5, h * 0.24);
+    g.rotate(beamA);
+    const beamGrad = g.createLinearGradient(0, 0, h * 0.65, 0);
+    beamGrad.addColorStop(0, snap.subPhase === 'snap' ? 'rgba(255, 46, 136, 0.52)' : 'rgba(255, 255, 255, 0.28)');
+    beamGrad.addColorStop(1, 'rgba(255, 224, 51, 0)');
+    g.fillStyle = beamGrad;
+    g.beginPath();
+    g.moveTo(0, -14);
+    g.lineTo(h * 0.72, -110);
+    g.lineTo(h * 0.72, 110);
+    g.lineTo(0, 14);
+    g.closePath();
+    g.fill();
+    g.restore();
+    g.restore();
+
+    const dirArrow = { up: '⬆️', down: '⬇️', left: '⬅️', right: '➡️' };
+    const dirRot = { up: 0, down: Math.PI, left: -0.35, right: 0.35 };
+    const cam = (snap.players || []).find((p) => p.isCamera);
+    const runners = (snap.players || []).filter((p) => !p.isCamera);
+
+    SCENES.drawComicPill(
+      g,
+      snap.subPhase === 'snap'
+        ? `📸 SPOTLIGHT SNAP ${dirArrow[snap.camDir] || ''}!!`
+        : `RD ${snap.roundNum}/${snap.totalRounds} • SWIPE IN ${Math.ceil(snap.countdown || 1)}…`,
+      w * 0.5,
+      22,
+      snap.subPhase === 'snap' ? PALETTE.magenta : PALETTE.yellow,
+      snap.subPhase === 'snap' ? PALETTE.cream : INK,
+      13
+    );
+
+    if (cam) {
+      drawNamedPuppet(g, cam, w * 0.5, h * 0.24, Math.min(76, h * 0.20), t, {
+        expr: 'smug',
+        ringColor: PALETTE.magenta,
+        subLabel: `🎥 CAM ${cam.dir ? dirArrow[cam.dir] : '❓'}`,
+      });
+    }
+
+    runners.forEach((p, i) => {
+      const px = w * ((i + 0.5) / Math.max(1, runners.length));
+      const py = h * 0.53;
+      // Bright candy contestant podium!
+      g.save();
+      g.fillStyle = '#FFF7ED';
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(px - 38, py + 16, 76, 36, 10);
+      g.fill();
+      g.stroke();
+      // Bold directional halo badge behind tilted star on reveal!
+      if (p.dir) {
+        g.fillStyle = p.busted ? 'rgba(239,68,68,0.35)' : 'rgba(46,232,158,0.38)';
+        g.beginPath();
+        g.arc(px, py, 40, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+
+      drawNamedPuppet(g, p, px, py, Math.min(64, w * 0.18), t, {
+        expr: p.busted ? 'shocked' : 'happy',
+        rot: p.dir ? (dirRot[p.dir] || 0) : 0,
+        ringColor: p.id === myPlayerId ? PALETTE.yellow : null,
+        subLabel: p.dir ? dirArrow[p.dir] : '❓',
+      });
+
+      // Tilted red comic "📸 BUSTED!!" rubber stamp slammed over caught stars!
+      if (p.busted) {
+        SCENES.drawComicPill(g, '📸 BUSTED!!', px, py + 4, '#EF4444', PALETTE.cream, 11.5, -0.18);
+      }
+    });
+    return;
+  }
+
+  // ===========================================================================
+  // 10. COOKIE SABOTAGE!! (Sunny Bakery + Olga Rolling Pin + Target Crosshair + Hearts!)
+  // ===========================================================================
+  if (kind === 'sneak-n-snore-olga') {
+    // Bright sunlit pastel cream & mint checkered bakery floor!
+    const tile = 32;
+    g.save();
+    for (let y = 0; y < h; y += tile) {
+      for (let x = 0; x < w; x += tile) {
+        const alt = ((Math.floor(x / tile) + Math.floor(y / tile)) % 2) === 0;
+        g.fillStyle = alt ? '#FEF9C3' : '#CCFBF1';
+        g.fillRect(x, y, tile, tile);
+      }
+    }
+    // Golden Cookie Vault red-velvet finish banner at top!
+    const vaultY = h * 0.22;
+    g.fillStyle = 'rgba(255,224,51,0.55)';
+    g.fillRect(0, vaultY - 12, w, 24);
+    g.strokeStyle = '#D97706';
+    g.lineWidth = 4;
+    g.setLineDash([10, 8]);
+    g.beginPath();
+    g.moveTo(0, vaultY);
+    g.lineTo(w, vaultY);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
+
+    const olgaX = w * 0.5;
+    const olgaY = h * 0.13;
+    const anyBonked = (snap.players || []).some((p) => p.bonk);
+    if (snap.olgaState === 'awake') {
+      const ang = snap.coneAngle || Math.PI * 0.5;
+      const spread = 0.44;
+      g.save();
+      const cone = g.createLinearGradient(olgaX, olgaY, olgaX, h);
+      cone.addColorStop(0, 'rgba(239,68,68,0.55)');
+      cone.addColorStop(1, 'rgba(251,191,36,0.16)');
+      g.fillStyle = cone;
+      g.beginPath();
+      g.moveTo(olgaX, olgaY);
+      g.lineTo(olgaX + Math.cos(ang - spread) * h, olgaY + Math.sin(ang - spread) * h);
+      g.lineTo(olgaX + Math.cos(ang + spread) * h, olgaY + Math.sin(ang + spread) * h);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+
+    drawCastPuppet(g, 'bear', snap.olgaState === 'awake' ? 'angry' : snap.olgaState === 'twitch' ? 'shocked' : 'idle', olgaX, olgaY, Math.min(78, h * 0.18), {
+      sticker: true,
+      rot: snap.olgaState === 'twitch' ? Math.sin(t * 42) * 0.18 : anyBonked ? Math.sin(t * 32) * 0.22 : 0,
+    });
+    SCENES.drawCelText(g, '🍪', olgaX + 46, olgaY + 8, 28, PALETTE.yellow);
+
+    // Grandma Olga swinging a giant wooden rolling pin whenever she wakes or busts someone!
+    if (snap.olgaState === 'awake' || anyBonked) {
+      g.save();
+      g.translate(olgaX - 34, olgaY + 6);
+      g.rotate(anyBonked ? -0.9 + Math.sin(t * 36) * 0.9 : -0.4 + Math.sin(t * 10) * 0.25);
+      // Wooden handles
+      g.fillStyle = '#92400E';
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.fillRect(-26, -4, 52, 8);
+      g.strokeRect(-26, -4, 52, 8);
+      // Chunky roller barrel
+      g.fillStyle = '#F59E0B';
+      g.beginPath();
+      g.roundRect(-16, -9, 32, 18, 5);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    if (snap.olgaState === 'sleep') {
+      const br = 12 + (snap.snoreSize || 0.4) * 16;
+      g.save();
+      g.fillStyle = 'rgba(56,189,248,0.55)';
+      g.strokeStyle = '#0284C7';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(olgaX - 34, olgaY - 10, br, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      SCENES.drawCelText(g, 'Zzz', olgaX - 34, olgaY - 8, 12, '#FFFFFF');
+      g.restore();
+    }
+
+    // Flying Squeaky Chickens!!
+    for (const ch of snap.chickens || []) {
+      SCENES.drawCelText(g, '🐔', ch.x * w, ch.y * h, 28, PALETTE.yellow);
+    }
+
+    // Identify leading rival for pulsing 🐔 TARGET! crosshair when YOUR chicken is ready!
+    const me = (snap.players || []).find((p) => p.id === myPlayerId);
+    const chickenTarget = me?.chickenReady && !me?.finished
+      ? [...(snap.players || [])].filter((o) => o.id !== myPlayerId && !o.finished).sort((a, b) => (b.progress || 0) - (a.progress || 0))[0]
+      : null;
+
+    for (const p of snap.players || []) {
+      const px = p.laneX * w;
+      const py = h * (0.84 - (p.progress || 0) * 0.61);
+      const isMe = p.id === myPlayerId;
+      const localHiding = isMe ? !localState.holdDown && p.hiding : p.hiding;
+
+      // Pulsing 🐔 TARGET! crosshair on leading rival when your Squeaky Chicken is ready!
+      if (chickenTarget && p.id === chickenTarget.id) {
+        const pulseR = 34 + Math.sin(t * 14) * 4;
+        g.save();
+        g.strokeStyle = PALETTE.yellow;
+        g.lineWidth = 3.5;
+        g.setLineDash([7, 5]);
+        g.beginPath();
+        g.arc(px, py, pulseR, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+        SCENES.drawComicPill(g, '🐔 TARGET!', px, py - 42, PALETTE.yellow, INK, 9.5, 0);
+        g.restore();
+      }
+
+      if (localHiding && !p.finished) {
+        const wob = p.rattled ? Math.sin(t * 52) * 6 : snap.olgaState !== 'sleep' ? Math.sin(t * 32 + px) * 2 : 0;
+        g.save();
+        g.fillStyle = p.rattled ? '#FDE047' : '#D99B52';
+        g.strokeStyle = p.rattled ? '#EF4444' : isMe ? '#0284C7' : INK;
+        g.lineWidth = p.rattled || isMe ? 5 : 3.5;
+        g.beginPath();
+        g.roundRect(px - 26 + wob, py - 24, 52, 46, 8);
+        g.fill();
+        g.stroke();
+        SCENES.drawCelText(g, p.rattled ? '🐔 HONK!' : 'CH 88', px + wob, py - 6, 10, INK);
+        SCENES.drawCelText(g, '👀', px + wob, py + 10, 14, INK);
+        SCENES.drawCelText(g, p.name.slice(0, 7), px, py + 32, 11, INK);
+        g.restore();
+      } else {
+        drawNamedPuppet(g, p, px, py, Math.min(54, w * 0.14), t, {
+          expr: p.bonk ? 'shocked' : p.finished ? 'hyped' : 'smug',
+          bob: p.holding ? Math.sin(t * 22) * 5 : 0,
+          ringColor: isMe ? '#10B981' : null,
+          subLabel: p.bonk ? 'BONK!!' : p.rattled ? '🐔 HONK!' : p.finished ? '🍪 WIN!' : '',
+        });
+      }
+
+      // 3 crisp heart/strike pips neatly pinned under each player's lane!
+      const maxS = p.maxStrikes || 3;
+      const leftH = Math.max(0, maxS - (p.strikes || 0));
+      const hearts = '❤️'.repeat(leftH) + '🖤'.repeat(Math.max(0, maxS - leftH));
+      SCENES.drawCelText(g, hearts, px, h - 18, 12, INK);
+    }
+
+    SCENES.drawComicPill(
+      g,
+      snap.olgaState === 'awake' ? '👀 OLGA IS AWAKE!! FREEZE!!' : snap.olgaState === 'twitch' ? '👂 EAR TWITCH!! LIFT THUMB!!' : '💤 SNOOZING — HOLD TO TIPTOE!!',
+      w * 0.5,
+      22,
+      snap.olgaState === 'awake' ? PALETTE.magenta : snap.olgaState === 'twitch' ? PALETTE.yellow : PALETTE.mint,
+      snap.olgaState === 'awake' ? PALETTE.cream : INK,
+      12.5
+    );
   }
 }

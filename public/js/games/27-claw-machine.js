@@ -30,10 +30,11 @@ export const clawMachine = {
     let targetX = clawX;
     let clawY = 76;
     let phase = 'aim'; // aim | drop | lift | done
-    let plushX = ctx.w * (0.32 + ((ctx.seed % 5) * 0.1));
+    let plushX = ctx.w * (0.32 + ((ctx.seed % 5) * 0.09));
     let shelfDir = 1;
     let grabbedPlush = false;
     let grabbedBoot = false;
+    let grabbedBootSide = -1; // 0 = left boot, 1 = right boot
     let done = false;
     let won = false;
     const keys = { l: false, r: false };
@@ -43,6 +44,10 @@ export const clawMachine = {
       return { x: (w - bw) / 2, y: h - 70, w: bw, h: 56 };
     }
 
+    function currentTol(w, h) {
+      return pCfg.tolRef * Math.max(0.75, DS.viewportScale(w, h).s);
+    }
+
     function triggerDrop() {
       if (phase !== 'aim' || done) return;
       phase = 'drop';
@@ -50,7 +55,16 @@ export const clawMachine = {
     }
 
     return {
-      _debugState: () => ({ phase, clawX, plushX, dropBtn: getDropBtn(ctx.w, ctx.h), done, won }),
+      _debugState: () => ({
+        phase,
+        clawX,
+        plushX,
+        grabbedPlush,
+        aligned: phase === 'aim' && Math.abs(clawX - plushX) <= currentTol(ctx.w, ctx.h),
+        dropBtn: getDropBtn(ctx.w, ctx.h),
+        done,
+        won,
+      }),
       onPointerDown(x, y) {
         if (phase !== 'aim' || done) return;
         const btn = getDropBtn(ctx.w, ctx.h);
@@ -82,8 +96,8 @@ export const clawMachine = {
 
           if (pCfg.slideSpeedFrac > 0) {
             plushX += shelfDir * (w * pCfg.slideSpeedFrac) * dt;
-            if (plushX > w * 0.82) { plushX = w * 0.82; shelfDir = -1; }
-            if (plushX < w * 0.18) { plushX = w * 0.18; shelfDir = 1; }
+            if (plushX > w * 0.74) { plushX = w * 0.74; shelfDir = -1; }
+            if (plushX < w * 0.26) { plushX = w * 0.26; shelfDir = 1; }
           }
           ctx.progress(25);
         } else if (phase === 'drop') {
@@ -93,7 +107,7 @@ export const clawMachine = {
           if (clawY >= prizeY) {
             clawY = prizeY;
             phase = 'lift';
-            const tol = pCfg.tolRef * Math.max(0.75, DS.viewportScale(w, h).s);
+            const tol = currentTol(w, h);
             if (Math.abs(clawX - plushX) <= tol) {
               grabbedPlush = true;
               ctx.sound.yank();
@@ -101,6 +115,7 @@ export const clawMachine = {
               ctx.juice.popWord('GOTCHA!!', clawX, prizeY - 40, ctx.palette.yellow, 32);
             } else {
               grabbedBoot = true;
+              grabbedBootSide = clawX < w * 0.5 ? 0 : 1;
               ctx.sound.bonk();
               ctx.juice.popWord('STINKY BOOT!!', clawX, prizeY - 40, ctx.palette.magenta, 28);
             }
@@ -128,44 +143,65 @@ export const clawMachine = {
         ctx.h = h;
         ctx.scenes.drawArcadeClaw(g, w, h, t);
 
+        const tol = currentTol(w, h);
+        const aligned = phase === 'aim' && Math.abs(clawX - plushX) <= tol;
+
         ctx.scenes.drawComicPill(
           g,
-          won ? 'RARE PLUSHIE WON!!' : done ? 'EW... OLD BOOT!' : phase === 'aim' ? 'SLIDE OVER ALFONSO, THEN DROP!' : 'HOISTING!!',
+          won
+            ? 'RARE PLUSHIE WON!!'
+            : done
+            ? 'EW... OLD BOOT!'
+            : aligned
+            ? 'LOCKED ON!! DROP NOW!!'
+            : phase === 'aim'
+            ? 'SLIDE OVER ALFONSO, THEN DROP!'
+            : 'HOISTING!!',
           w * 0.5,
           26,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
+          won || aligned ? '#2EE89E' : done ? ctx.palette.magenta : ctx.palette.yellow,
           done && !won ? ctx.palette.cream : ctx.palette.ink,
           13
         );
 
-        // Decoy Stinky Rubber Boots on the prize shelf!
+        // Decoy Stinky Rubber Boots anchored smoothly on the left & right prize shelf (no teleporting!)
         const prizeY = h * 0.72;
-        const boot1X = plushX > w * 0.5 ? w * 0.22 : w * 0.78;
-        const boot2X = plushX > w * 0.5 ? Math.max(w * 0.14, plushX - 150) : Math.min(w * 0.86, plushX + 150);
-        if (!grabbedBoot) {
-          ctx.drawProp(g, 'boot', boot1X, prizeY, 76, 76, -0.15);
-          if (Math.abs(boot2X - boot1X) > 70) ctx.drawProp(g, 'boot', boot2X, prizeY, 76, 76, 0.15);
-        } else {
-          ctx.drawProp(g, 'boot', clawX, clawY + 42, 82, 82, Math.sin(t * 14) * 0.2);
+        const leftBootX = w * 0.14;
+        const rightBootX = w * 0.86;
+        if (!(grabbedBoot && grabbedBootSide === 0)) {
+          ctx.drawProp(g, 'boot', leftBootX, prizeY + 2, 74, 74, -0.15);
+        }
+        if (!(grabbedBoot && grabbedBootSide === 1)) {
+          ctx.drawProp(g, 'boot', rightBootX, prizeY + 2, 74, 74, 0.15);
+        }
+        if (grabbedBoot) {
+          ctx.drawProp(g, 'boot', clawX, clawY + 42, 80, 80, Math.sin(t * 14) * 0.2);
         }
 
         // Golden Target Alfonso Plushie with sparkle aura!
         const py = grabbedPlush ? clawY + 46 : prizeY;
         g.save();
-        g.fillStyle = 'rgba(255, 224, 51, 0.28)';
+        g.fillStyle = aligned ? 'rgba(46, 232, 158, 0.36)' : 'rgba(255, 224, 51, 0.28)';
         g.beginPath();
         g.arc(plushX, py, 56 + Math.sin(t * 8) * 6, 0, Math.PI * 2);
         g.fill();
+        if (aligned) {
+          g.strokeStyle = '#2EE89E';
+          g.lineWidth = 4;
+          g.beginPath();
+          g.arc(plushX, py, 60 + Math.sin(t * 14) * 4, 0, Math.PI * 2);
+          g.stroke();
+        }
         g.restore();
         ctx.drawPuppet(g, 'alpaca', grabbedPlush ? 'hyped' : 'happy', plushX, py, 108, {
           rot: grabbedPlush ? Math.sin(t * 12) * 0.15 : 0,
         });
 
-        // Dotted drop laser guide while aiming!
+        // Dotted drop laser guide — turns bright mint #2EE89E when aligned over Alfonso!
         if (phase === 'aim') {
           g.save();
-          g.strokeStyle = 'rgba(29, 233, 233, 0.55)';
-          g.lineWidth = 3.5;
+          g.strokeStyle = aligned ? '#2EE89E' : 'rgba(29, 233, 233, 0.55)';
+          g.lineWidth = aligned ? 5.5 : 3.5;
           g.setLineDash([8, 8]);
           g.beginPath();
           g.moveTo(clawX, clawY + 34);
@@ -188,7 +224,7 @@ export const clawMachine = {
         g.stroke();
 
         // Gantry trolley
-        g.fillStyle = ctx.palette.cyan;
+        g.fillStyle = aligned ? '#2EE89E' : ctx.palette.cyan;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4;
         g.beginPath();
@@ -213,7 +249,7 @@ export const clawMachine = {
         g.lineWidth = 4.5;
         g.stroke();
 
-        g.fillStyle = ctx.palette.yellow;
+        g.fillStyle = aligned ? '#2EE89E' : ctx.palette.yellow;
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4;
         g.beginPath();
@@ -222,29 +258,35 @@ export const clawMachine = {
         g.stroke();
         g.restore();
 
-        // Big Bottom DROP CLAW Button while aiming!
+        // Big Bottom DROP CLAW Button — glows bright mint #2EE89E when aligned!
         if (phase === 'aim') {
           const b = getDropBtn(w, h);
+          const pulse = aligned ? 1 + Math.sin(t * 16) * 0.035 : 1;
           g.save();
+          g.translate(b.x + b.w / 2, b.y + b.h / 2);
+          g.scale(pulse, pulse);
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
-          g.roundRect(b.x + 4, b.y + 4, b.w, b.h, 15);
+          g.roundRect(-b.w / 2 + 4, -b.h / 2 + 4, b.w, b.h, 15);
           g.fill();
-          g.fillStyle = ctx.palette.yellow;
+          g.fillStyle = aligned ? '#2EE89E' : ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4.5;
           g.beginPath();
-          g.roundRect(b.x, b.y, b.w, b.h, 15);
+          g.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 15);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, '⬇ DROP CLAW!!', b.x + b.w / 2, b.y + b.h / 2 + 1, 20, ctx.palette.ink);
+          ctx.scenes.drawCelText(g, aligned ? '✨ DROP NOW!! ✨' : '⬇ DROP CLAW!!', 0, 1, 20, ctx.palette.ink);
           g.restore();
         }
       },
       onTimeout() {
         if (!done) {
           done = true;
-          ctx.complete(won, 0);
+          const secured = won || grabbedPlush;
+          won = secured;
+          if (secured) ctx.progress(100);
+          ctx.complete(secured, secured ? 110 : 0);
         }
       },
       destroy() {},

@@ -12,8 +12,8 @@ const scalingSpec = {
     const l = DS.clampLvl(lvl);
     return {
       goal: DS.stepLvl(l, [3, 3, 4, 4, 4, 5, 5, 5, 6, 6]),
-      speedFrac: DS.lerpLvl(l, 0.50, 1.14), // canvas widths/sec
-      spawnInterval: DS.lerpLvl(l, 1.00, 0.34),
+      speedFrac: DS.lerpLvl(l, 0.50, 1.16), // canvas widths/sec
+      spawnInterval: DS.lerpLvl(l, 1.00, 0.31),
       stanceDur: DS.lerpLvl(l, 0.56, 0.36),
       twist: DS.hasTwist(l),
     };
@@ -37,6 +37,7 @@ export const laserLimbo = {
     let done = false;
     let won = false;
     let zapped = false;
+    let tapFlash = { zone: null, t: 0 };
     const camoSpring = ctx.spring(1, 320, 12);
 
     const lasers = [];
@@ -47,6 +48,7 @@ export const laserLimbo = {
       if (done) return;
       stance = next;
       stanceTimer = pCfg.stanceDur;
+      tapFlash = { zone: next, t: 0.22 };
       camoSpring.impulse(next === 'jump' ? 8 : -7);
       ctx.sound.pop(next === 'jump' ? 1.4 : 0.8);
     }
@@ -62,6 +64,7 @@ export const laserLimbo = {
       },
       update(dt, _t, w) {
         camoSpring.step(dt);
+        if (tapFlash.t > 0) tapFlash.t = Math.max(0, tapFlash.t - dt);
         if (stanceTimer > 0) {
           stanceTimer -= dt;
           if (stanceTimer <= 0) stance = 'run';
@@ -72,17 +75,19 @@ export const laserLimbo = {
         if (nextSpawn <= 0 && spawned < goal) {
           spawned++;
           const type = rng() > 0.5 ? 'low' : 'high';
-          lasers.push({ x: w + 36, type, passed: false });
+          lasers.push({ x: w * 1.04, type, passed: false });
           nextSpawn = pCfg.spawnInterval;
         }
 
         const heroX = w * 0.28;
+        const hitHalfW = Math.max(18, Math.min(34, w * 0.06));
+        const clearOff = Math.max(18, Math.min(36, w * 0.062));
         const speed = w * pCfg.speedFrac;
         for (let i = lasers.length - 1; i >= 0; i--) {
           const lz = lasers[i];
           lz.x -= speed * dt;
 
-          if (!lz.passed && Math.abs(lz.x - heroX) < 30) {
+          if (!lz.passed && Math.abs(lz.x - heroX) < hitHalfW) {
             const safe = (lz.type === 'low' && stance === 'jump') || (lz.type === 'high' && stance === 'duck');
             if (!safe) {
               done = true;
@@ -96,11 +101,17 @@ export const laserLimbo = {
             }
           }
 
-          if (!lz.passed && lz.x < heroX - 32) {
+          if (!lz.passed && lz.x < heroX - clearOff) {
             lz.passed = true;
             cleared++;
             ctx.sound.combo(cleared * 2);
-            ctx.juice.popWord(lz.type === 'low' ? 'HOP!!' : 'LIMBO!!', heroX, ctx.h * 0.42, ctx.palette.cyan, 26);
+            ctx.juice.popWord(
+              lz.type === 'low' ? 'HOP!!' : 'LIMBO!!',
+              heroX,
+              ctx.h * 0.42,
+              lz.type === 'low' ? '#1DE9E9' : '#FF2E88',
+              26
+            );
             ctx.progress((cleared / goal) * 100);
             if (cleared >= goal) {
               done = true;
@@ -111,13 +122,43 @@ export const laserLimbo = {
               ctx.complete(true, 140);
             }
           }
-          if (lz.x < -60) lasers.splice(i, 1);
+          if (lz.x < -70) lasers.splice(i, 1);
         }
       },
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
         ctx.scenes.drawMuseumVault(g, w, h, t);
+
+        const divY = h * 0.54;
+
+        // Quick half-screen tap flash feedback!
+        if (tapFlash.t > 0 && tapFlash.zone) {
+          const alpha = (tapFlash.t / 0.22) * 0.24;
+          g.save();
+          if (tapFlash.zone === 'jump') {
+            g.fillStyle = `rgba(29, 233, 233, ${alpha})`;
+            g.fillRect(0, 0, w, divY);
+          } else {
+            g.fillStyle = `rgba(255, 46, 136, ${alpha})`;
+            g.fillRect(0, divY, w, h - divY);
+          }
+          g.restore();
+        }
+
+        // Dashed horizontal 0.54h touch-zone divider!
+        if (!done) {
+          g.save();
+          g.strokeStyle = 'rgba(255, 246, 229, 0.55)';
+          g.lineWidth = 3;
+          g.setLineDash([12, 10]);
+          g.beginPath();
+          g.moveTo(10, divY);
+          g.lineTo(w - 10, divY);
+          g.stroke();
+          g.setLineDash([]);
+          g.restore();
+        }
 
         ctx.scenes.drawComicPill(
           g,
@@ -129,7 +170,7 @@ export const laserLimbo = {
           14
         );
 
-        const floorY = h * 0.76;
+        const floorY = h * 0.78;
         const heroX = w * 0.28;
         const heroY = stance === 'jump' ? floorY - 122 : stance === 'duck' ? floorY - 26 : floorY - 62;
         const cs = camoSpring.v;
@@ -142,37 +183,69 @@ export const laserLimbo = {
           rot: stance === 'jump' ? -0.18 : 0,
         });
 
-        // Glowing oncoming security laser beams with clear HIGH/LOW labels!
+        // Color-coded security laser beams centered cleanly on lz.x!
+        // Cyan #1DE9E9 = LOW (JUMP!), Magenta #FF2E88 = HIGH (DUCK!)
         for (const lz of lasers) {
-          const ly = lz.type === 'high' ? floorY - 94 : floorY - 22;
+          const isLow = lz.type === 'low';
+          const beamCol = isLow ? '#1DE9E9' : '#FF2E88';
+          const ly = isLow ? floorY - 24 : floorY - 96;
           g.save();
-          // Emitter orb
-          g.fillStyle = ctx.palette.magenta;
-          g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4;
-          g.beginPath();
-          g.arc(lz.x, ly, 16, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
-          // Glowing neon beam streak
-          g.strokeStyle = ctx.palette.magenta;
-          g.lineWidth = 12;
+          // Outer neon aura
+          g.strokeStyle = isLow ? 'rgba(29, 233, 233, 0.35)' : 'rgba(255, 46, 136, 0.35)';
+          g.lineWidth = 22;
           g.lineCap = 'round';
           g.beginPath();
-          g.moveTo(lz.x - 10, ly);
-          g.lineTo(lz.x + 74, ly);
+          g.moveTo(lz.x - 36, ly);
+          g.lineTo(lz.x + 36, ly);
           g.stroke();
+          // Main neon beam span centered on lz.x
+          g.strokeStyle = beamCol;
+          g.lineWidth = 12;
+          g.beginPath();
+          g.moveTo(lz.x - 36, ly);
+          g.lineTo(lz.x + 36, ly);
+          g.stroke();
+          // Bright white hot core
           g.strokeStyle = '#FFFFFF';
           g.lineWidth = 4;
           g.stroke();
-          ctx.scenes.drawCelText(g, lz.type === 'high' ? '▼ DUCK' : '▲ JUMP', lz.x + 26, ly - 24, 13, ctx.palette.yellow);
+          // Emitter end-caps
+          for (const ex of [lz.x - 36, lz.x + 36]) {
+            g.fillStyle = beamCol;
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3.5;
+            g.beginPath();
+            g.arc(ex, ly, 10, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+          ctx.scenes.drawCelText(g, isLow ? '▲ JUMP' : '▼ DUCK', lz.x, ly - 24, 14, beamCol);
           g.restore();
         }
 
-        // Split-zone visual hint pills on right side
+        // Split-zone visual hint pills anchored to the 0.54h divider!
         if (!done) {
-          ctx.scenes.drawComicPill(g, '▲ TAP TOP: JUMP', w - 104, h * 0.26, stance === 'jump' ? ctx.palette.mint : ctx.palette.cyan, ctx.palette.ink, 12, 0.02);
-          ctx.scenes.drawComicPill(g, '▼ TAP LOW: DUCK', w - 104, h * 0.87, stance === 'duck' ? ctx.palette.mint : ctx.palette.yellow, ctx.palette.ink, 12, -0.02);
+          const pillX = w - Math.min(108, w * 0.28);
+          ctx.scenes.drawComicPill(
+            g,
+            '▲ TAP TOP: JUMP',
+            pillX,
+            divY - 24,
+            stance === 'jump' ? ctx.palette.mint : '#1DE9E9',
+            ctx.palette.ink,
+            11,
+            0.01
+          );
+          ctx.scenes.drawComicPill(
+            g,
+            '▼ TAP BOTTOM: DUCK',
+            pillX,
+            divY + 24,
+            stance === 'duck' ? ctx.palette.mint : '#FF2E88',
+            stance === 'duck' ? ctx.palette.ink : ctx.palette.cream,
+            11,
+            -0.01
+          );
         }
       },
       onTimeout() {

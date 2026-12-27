@@ -50,13 +50,15 @@ export const sushiMemory = {
     let done = false;
     let won = false;
     let flashTimers = [0, 0, 0, 0];
+    const tileSprings = [0, 1, 2, 3].map(() => ctx.spring(1, 380, 11));
+    const slotSprings = Array.from({ length: seqLen }, () => ctx.spring(1, 380, 11));
 
     function getTileRects(w, h) {
       const pad = 12;
       const cols = w < 520 ? 2 : 4;
       const rows = Math.ceil(4 / cols);
-      const areaY = h * 0.52;
-      const areaH = h * 0.42;
+      const areaY = h * 0.50;
+      const areaH = h * 0.45;
       const tw = (w - pad * (cols + 1)) / cols;
       const th = (areaH - pad * (rows + 1)) / rows;
       return items.map((it, i) => ({
@@ -72,11 +74,13 @@ export const sushiMemory = {
     function tapTile(idx) {
       if (phase !== 'input' || done) return;
       flashTimers[idx] = 0.28;
+      tileSprings[idx].impulse(11);
       if (idx === seq[inputIdx]) {
+        slotSprings[inputIdx].impulse(12);
         inputIdx++;
         ctx.sound.combo(inputIdx * 2);
         ctx.juice.punch(0, -6, 0.04, 6);
-        ctx.juice.popWord(items[idx].label + '!', ctx.w * 0.5, ctx.h * 0.44, items[idx].color, 26);
+        ctx.juice.popWord(items[idx].label + '!', ctx.w * 0.5, ctx.h * 0.46, items[idx].color, 26);
         ctx.progress(35 + (inputIdx / seqLen) * 65);
         if (inputIdx >= seqLen) {
           done = true;
@@ -116,7 +120,9 @@ export const sushiMemory = {
       update(dt) {
         for (let i = 0; i < 4; i++) {
           if (flashTimers[i] > 0) flashTimers[i] = Math.max(0, flashTimers[i] - dt);
+          tileSprings[i].step(dt);
         }
+        for (let i = 0; i < seqLen; i++) slotSprings[i].step(dt);
         if (done) return;
 
         if (phase === 'show') {
@@ -124,7 +130,10 @@ export const sushiMemory = {
           if (showTimer <= 0) {
             if (showIdx < seqLen) {
               litIdx = seq[showIdx];
-              flashTimers[litIdx] = stepDur * 0.78;
+              // Crisp re-trigger bounce & brief off-beat flash so duplicates pop distinctly!
+              flashTimers[litIdx] = stepDur * 0.68;
+              tileSprings[litIdx].impulse(13);
+              slotSprings[showIdx].impulse(14);
               ctx.sound.combo((litIdx + 1) * 2);
               showIdx++;
               showTimer = stepDur;
@@ -133,7 +142,7 @@ export const sushiMemory = {
               litIdx = -1;
               phase = 'input';
               ctx.sound.pop(1.4);
-              ctx.juice.popWord('YOUR TURN!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 32);
+              ctx.juice.popWord('YOUR TURN!!', ctx.w * 0.5, ctx.h * 0.46, ctx.palette.yellow, 32);
             }
           }
         }
@@ -153,24 +162,26 @@ export const sushiMemory = {
             ? `WATCH MOCHI’S ORDER (${Math.min(showIdx, seqLen)}/${seqLen})`
             : `REPEAT ORDER: ${inputIdx} / ${seqLen}`,
           w * 0.5,
-          30,
+          28,
           phase === 'input' ? ctx.palette.mint : won ? ctx.palette.mint : ctx.palette.yellow,
           ctx.palette.ink,
           14
         );
 
-        // Chef Mochi + glowing order bubble at top!
-        ctx.drawPuppet(g, 'capybara', won ? 'hyped' : done ? 'shocked' : phase === 'show' ? 'smug' : 'happy', w * 0.2, h * 0.31, Math.min(132, w * 0.28), {
+        // Chef Mochi perched cleanly above the full-width order rail!
+        ctx.drawPuppet(g, 'capybara', won ? 'hyped' : done ? 'shocked' : phase === 'show' ? 'smug' : 'happy', w * 0.5, h * 0.19, Math.min(108, w * 0.25), {
           bob: Math.sin(t * 5) * 3,
+          speech: phase === 'show' ? 'WATCH CLOSE!' : won ? 'OISHII!!' : 'YOUR TURN!',
+          speechSide: 'right',
         });
 
-        // Order preview rail beside Mochi!
-        const railX = w * 0.35;
-        const railW = Math.min(w * 0.58, 360);
-        const railY = h * 0.22;
+        // Full-width Order Preview Rail (prevents 390px pile-up even at 6 items!)
+        const railW = Math.min(480, w - 28);
+        const railX = (w - railW) / 2;
+        const railY = h * 0.31;
         const railH = 82;
         g.save();
-        g.fillStyle = 'rgba(22, 16, 38, 0.9)';
+        g.fillStyle = 'rgba(22, 16, 38, 0.92)';
         g.strokeStyle = ctx.palette.ink;
         g.lineWidth = 4.5;
         g.beginPath();
@@ -179,45 +190,101 @@ export const sushiMemory = {
         g.stroke();
 
         const stepW = railW / seqLen;
+        const iconSz = Math.min(44, Math.max(24, stepW * 0.7));
         for (let i = 0; i < seqLen; i++) {
           const cx = railX + stepW * (i + 0.5);
-          const cy = railY + railH / 2;
+          const cy = railY + railH * 0.56;
           const revealed = (phase === 'show' && i < showIdx) || (phase !== 'show' && i < inputIdx);
           const activeShow = phase === 'show' && i === showIdx - 1;
+          const nextInput = phase === 'input' && i === inputIdx;
+          const ss = slotSprings[i].v;
+
+          // Subtle slot divider
+          if (i > 0) {
+            g.strokeStyle = 'rgba(255,255,255,0.12)';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(railX + stepW * i, railY + 10);
+            g.lineTo(railX + stepW * i, railY + railH - 10);
+            g.stroke();
+          }
+
+          g.save();
+          g.translate(cx, cy);
+          g.scale(1 + (ss - 1) * 0.22, 1 + (ss - 1) * 0.22);
           if (revealed) {
             const it = items[seq[i]];
             if (activeShow) {
               g.fillStyle = it.color;
               g.beginPath();
-              g.arc(cx, cy, 28, 0, Math.PI * 2);
+              g.arc(0, 0, iconSz * 0.62, 0, Math.PI * 2);
               g.fill();
             }
-            ctx.drawProp(g, it.prop, cx, cy, 48, 44, 0);
+            ctx.drawProp(g, it.prop, 0, 0, iconSz, iconSz * 0.92, 0);
           } else {
-            ctx.scenes.drawCelText(g, '?', cx, cy + 2, 26, ctx.palette.yellow);
+            ctx.scenes.drawCelText(g, '?', 0, 2, Math.min(24, Math.max(17, stepW * 0.42)), nextInput ? ctx.palette.mint : ctx.palette.yellow);
           }
+          g.restore();
+
+          // Step number badge (1, 2, 3...) at top of each slot!
+          const badgeCol = i < inputIdx && phase !== 'show'
+            ? ctx.palette.mint
+            : activeShow || nextInput
+            ? ctx.palette.yellow
+            : '#3A2863';
+          const badgeTextCol = i < inputIdx && phase !== 'show' || activeShow || nextInput ? ctx.palette.ink : ctx.palette.cream;
+          g.fillStyle = badgeCol;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(cx, railY + 13, 10, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          ctx.scenes.drawCelText(g, String(i + 1), cx, railY + 13.5, 11, badgeTextCol);
         }
         g.restore();
 
-        // 4 Big Illustrated Bento Tap Buttons!
+        // 4 Big Illustrated Bento Tap Buttons with Color-Coded Header Bars & Re-trigger Bounce!
         for (const r of getTileRects(w, h)) {
           const lit = flashTimers[r.idx] > 0;
+          const ts = tileSprings[r.idx].v;
+          const scale = 1 + (ts - 1) * 0.14;
+          const rcx = r.x + r.w / 2;
+          const rcy = r.y + r.h / 2;
+
           g.save();
+          g.translate(rcx, rcy);
+          g.scale(scale, scale);
+
           g.fillStyle = ctx.palette.ink;
           g.beginPath();
-          g.roundRect(r.x + 4, r.y + 4, r.w, r.h, 16);
+          g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w, r.h, 16);
           g.fill();
+
           g.fillStyle = lit ? r.it.color : '#2A1D4B';
           g.strokeStyle = lit ? '#FFFFFF' : ctx.palette.ink;
           g.lineWidth = lit ? 5.5 : 4;
           g.beginPath();
-          g.roundRect(r.x, r.y, r.w, r.h, 16);
+          g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 16);
           g.fill();
           g.stroke();
 
-          const iconSz = Math.min(r.w * 0.48, r.h * 0.58, 72);
-          ctx.drawProp(g, r.it.prop, r.x + r.w / 2, r.y + r.h * 0.42, iconSz, iconSz * 0.88, lit ? 0.12 : 0);
-          ctx.scenes.drawCelText(g, r.it.label, r.x + r.w / 2, r.y + r.h - 16, 13, lit ? ctx.palette.ink : ctx.palette.cream);
+          // Color-coded Bento Header Bar across top of tile!
+          const barH = Math.min(20, Math.max(14, r.h * 0.2));
+          g.fillStyle = r.it.color;
+          g.beginPath();
+          g.roundRect(-r.w / 2 + 2, -r.h / 2 + 2, r.w - 4, barH, [13, 13, 2, 2]);
+          g.fill();
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.moveTo(-r.w / 2 + 2, -r.h / 2 + 2 + barH);
+          g.lineTo(r.w / 2 - 2, -r.h / 2 + 2 + barH);
+          g.stroke();
+
+          const tileIcon = Math.min(r.w * 0.44, (r.h - barH) * 0.62, 68);
+          ctx.drawProp(g, r.it.prop, 0, barH * 0.35 - 4, tileIcon, tileIcon * 0.88, lit ? 0.14 : 0);
+          ctx.scenes.drawCelText(g, r.it.label, 0, r.h / 2 - 14, 13, lit ? ctx.palette.ink : ctx.palette.cream);
           g.restore();
         }
       },
