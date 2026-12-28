@@ -442,6 +442,66 @@ const REBUILT_SHOWCASE = [
     badge: '🍪 BAKERY PERSPECTIVE',
     note: '1-point perspective cream-and-mint bakery aisle converging to Grandma Olga behind her marble counter & cookie jar with awning, shelves & 3D hiding boxes.',
   },
+  {
+    id: 'fake-news',
+    num: 'L01',
+    badge: '📰 NEWSROOM DESK',
+    note: 'CH 88 Action News studio with world-map globe, Alfonso behind a curved anchor desk, breaking ticker, glossy perspective floor & newsroom chyron console.',
+  },
+  {
+    id: 'caption-chaos',
+    num: 'L02',
+    badge: '💬 SUNDAY COMIC',
+    note: 'Tilted Sunday-comic panel framed on warm Ben-Day halftone newsprint with analog VU applause meter, empty speech bubble & BONK Sunday Funnies banner.',
+  },
+  {
+    id: 'impostor-star',
+    num: 'L03',
+    badge: '🕵️ POLICE LINEUP',
+    note: 'Noir detective observation room with CAM 02 HUD, 4’6”–6’0” height chart, swinging interrogation cage lamp, mugshot lineup & tactical dossier console.',
+  },
+  {
+    id: 'pitch-tank',
+    num: 'L04',
+    badge: '💡 INFOMERCIAL STAGE',
+    note: 'Late-night Home-Shopping sunburst set with wooden blueprint easel, revolving display turntable, Dr. Squeaks, AS SEEN ON CH 88 badge & blueprint pad.',
+  },
+  {
+    id: 'majority-meltdown',
+    num: 'L05',
+    badge: '⚖️ 50/50 SPLIT STAGE',
+    note: 'Electric Cyan-vs-Magenta split studio with glowing 50/50 neon sign, tilting 3D mechanical balance seesaw fulcrum & dual-tone perspective studio floor.',
+  },
+  {
+    id: 'ydk-bonk',
+    num: 'L06',
+    badge: '📺 90s QUIZ CRT',
+    note: 'Retro comedy-club walnut curved CRT monitor with rolling mechanical cash odometer, twin brass dials, Alfonso live feed & golden quiz-show console.',
+  },
+  {
+    id: 'dis-or-dat',
+    num: 'L07',
+    badge: '⚙️ CONVEYOR SORTER',
+    note: 'Industrial CH 88 Sort-O-Matic gantry with converging yellow-chevron conveyor belt, mystery crate, twin cyan/yellow mechanical chutes & coil springs.',
+  },
+  {
+    id: 'gibberish-tv',
+    num: 'L08',
+    badge: '📡 GLITCH OSCILLOSCOPE',
+    note: 'Smoking, sparking rabbit-ear walnut CRT television beaming SMPTE bars & a live green audio oscilloscope waveform above a phosphor decoder rack.',
+  },
+  {
+    id: 'auction-doom',
+    num: 'L09',
+    badge: '🔨 AUCTION PROSCENIUM',
+    note: 'Crimson velvet auction hall with scalloped valance, brass chandelier, swinging chained mystery crate over trapdoor & Banzai at his gavel podium.',
+  },
+  {
+    id: 'bonk-attack',
+    num: 'L10',
+    badge: '⚡ TESLA FINALE',
+    note: 'Grand Finale arena with twin crackling copper Tesla coils, plasma coronas, drifting confetti, brass split-flap marquee & black-and-gold perspective floor.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

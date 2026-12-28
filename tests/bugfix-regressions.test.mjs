@@ -1099,7 +1099,53 @@ check('Batches 16 & 17 Super BONK Party (10 PvP games) render cleanly on mobile 
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
   const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(htmlSrc.includes('✨ REBUILT (70)'), 'index.html must display ✨ REBUILT (70)');
+  assert.match(htmlSrc, /✨ REBUILT \(\d+\)/, 'index.html must display ✨ REBUILT (N)');
+});
+
+// 32. Batches 18 & 19 (ALL 10 Late Night BONK Shows): headless 390×560 mobile backdrop render & full 80/80 REBUILT_SHOWCASE parity
+import { renderLateNightBackdrop } from '../public/js/party/lateNightRenderers.js';
+
+check('Batches 18 & 19 Late Night BONK (10 shows) render cleanly on mobile & complete 80/80 REBUILT (80)', () => {
+  const lateIds = [
+    'fake-news',
+    'caption-chaos',
+    'impostor-star',
+    'pitch-tank',
+    'majority-meltdown',
+    'ydk-bonk',
+    'dis-or-dat',
+    'gibberish-tv',
+    'auction-doom',
+    'bonk-attack',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      if (prop === 'measureText') return (s) => ({ width: String(s || '').length * 8 });
+      return () => {};
+    },
+  });
+  const players = [
+    { id: 'p1', name: 'Star', castId: 'alpaca', isBot: false, score: 120 },
+    { id: 'p2', name: 'Mochi', castId: 'capybara', isBot: true, score: 90 },
+    { id: 'p3', name: 'Banzai', castId: 'shiba', isBot: true, score: 150 },
+    { id: 'p4', name: 'Croak', castId: 'frog', isBot: true, score: 60 },
+  ];
+  for (const id of lateIds) {
+    const factory = ALL_PARTY_FACTORIES[id];
+    assert.ok(factory, `ALL_PARTY_FACTORIES must include ${id}`);
+    const inst = factory(makePartyCtx(players));
+    inst.tick(0.05, 0.5);
+    const snap = inst.getSnapshot('p1');
+    renderLateNightBackdrop(noopG, 390, 560, 0.5, snap, PARTY_BY_ID[id]);
+  }
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  for (const id of lateIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('✨ REBUILT (80)'), 'index.html must display ✨ REBUILT (80)');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);
