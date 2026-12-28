@@ -190,6 +190,54 @@ const REBUILT_SHOWCASE = [
     badge: '🔦 FIRST-PERSON POV',
     note: 'Converging 1-point perspective studio basement shelves illuminated by a foreground chrome flashlight barrel sweeping volumetric beam.',
   },
+  {
+    id: 'traffic-stop',
+    num: '#26',
+    badge: '🚦 SHIBUYA DIORAMA',
+    note: '3/4 Shibuya neon crosswalk with overhead LED gantry, steel curb rail, wet asphalt reflections & foreground gloved STOP/GO paddles.',
+  },
+  {
+    id: 'heckler-mute',
+    num: '#29',
+    badge: '🎭 DOLLHOUSE CUTAWAY',
+    note: 'Diagonal opera-house cutaway linking Box Seat #88 balcony slab & crystal chandelier down to Alfonso’s spotlighted podium.',
+  },
+  {
+    id: 'curtain-rope',
+    num: '#30',
+    badge: '🪢 DOLLHOUSE CUTAWAY',
+    note: 'Exposed brick proscenium wall cutaway splitting spotlighted Broadway stage & Diva Koko from the backstage fly-rope pulley gallery.',
+  },
+  {
+    id: 'cue-card-flip',
+    num: '#31',
+    badge: '🎥 FIRST-PERSON POV',
+    note: 'Cue-card assistant POV peering past Studio Camera #1’s glass teleprompter hood & fanned foam-core cards at Alfonso’s live anchor desk.',
+  },
+  {
+    id: 'prop-catch-backstage',
+    num: '#32',
+    badge: '🎬 BACKSTAGE CHASE',
+    note: 'Converging soundstage corridor with industrial pendant cones, glowing STAGE 88 doors, swinging boom-mics & 3D rolling prop crates.',
+  },
+  {
+    id: 'spotlight-follow',
+    num: '#33',
+    badge: '💡 CATWALK POV',
+    note: 'High-angle iron catwalk follow-spot operator POV with pivoting Fresnel barrel, dusty volumetric beam, iris ticks & Broadway footlights.',
+  },
+  {
+    id: 'stunt-cannon',
+    num: '#36',
+    badge: '🎪 BIG-TOP DIORAMA',
+    note: '3/4 striped circus big-top arena with bunting, bleachers, Rocco peeking from chrome cannon, blazing pedestal hoop & splash pool.',
+  },
+  {
+    id: 'plate-spinner',
+    num: '#37',
+    badge: '🍽️ VAUDEVILLE DIORAMA',
+    note: '3/4 Broadway vaudeville stage apron with gold-trimmed STAGE 88 valance, rattling AC vent, segmented bamboo poles & brass floor sockets.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

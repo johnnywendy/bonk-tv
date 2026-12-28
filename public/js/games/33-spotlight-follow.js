@@ -1,10 +1,11 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * GAME 33: FOLLOW THE DIVA! ("TRACK KOKO!")
- * Drag the heavy studio spotlight beam continuously onto Diva Koko as she sprints
- * and moonwalks across the Broadway stage!
- * LVL 9-10 Twist: A mischievous decoy silhouette double crosses stage!
+ * Perspective: High-Angle Catwalk Follow-Spot Operator POV peering through twin iron follow-spot
+ * steering handles onto an angled Broadway wooden stage beneath a dusty volumetric beam cone.
+ * LVL 7-10 Twist: Mischievous Raccoon decoy crosses stage!
  */
 const scalingSpec = {
   id: 'spotlight-follow',
@@ -85,7 +86,6 @@ export const spotlightFollow = {
         if (keys.u) beamY = Math.max(60, beamY - kSpd * dt);
         if (keys.d) beamY = Math.min(h - 60, beamY + kSpd * dt);
 
-        // Koko dramatic VOGUE Pose-Freeze burst (pauses briefly for 2.2x spotlight bonus!)
         if (poseActiveT > 0) {
           poseActiveT = Math.max(0, poseActiveT - dt);
         } else {
@@ -131,7 +131,6 @@ export const spotlightFollow = {
             ctx.complete(true, 145);
           }
         } else if (onDecoy) {
-          // Shining spotlight on the trash-panda decoy drains ratings & triggers comedy boo!
           meter = Math.max(0, meter - (p.decayRate + 26) * dt);
           if (decoyWarnCd <= 0) {
             decoyWarnCd = 0.7;
@@ -148,60 +147,204 @@ export const spotlightFollow = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawTheaterBalcony(g, w, h, t);
+        const INK = ctx.palette.ink;
         const beamR = p.beamRRef * Math.max(0.75, DS.viewportScale(w, h).s);
         const onDiva = Math.hypot(beamX - divaX, beamY - divaY) <= beamR;
         const onDecoy = p.hasDecoy && !onDiva && Math.hypot(beamX - decoyX, beamY - h * 0.62) <= beamR * 0.85;
 
+        // 1. HIGH-ANGLE CATWALK VIEW DOWN ONTO BROADWAY STAGE & BACKSTAGE CURTAINS!
         g.save();
-        const rigX = w * 0.5 + (beamX - w * 0.5) * 0.22;
-        const rigY = -8;
-        const coneGrad = g.createLinearGradient(rigX, rigY, beamX, beamY);
-        coneGrad.addColorStop(0, onDecoy ? 'rgba(255,46,136,0.38)' : onDiva ? 'rgba(180, 255, 224, 0.34)' : 'rgba(255, 240, 150, 0.24)');
-        coneGrad.addColorStop(1, onDecoy ? 'rgba(255,46,136,0.14)' : onDiva ? 'rgba(46, 232, 158, 0.14)' : 'rgba(255, 224, 51, 0.08)');
-        g.fillStyle = coneGrad;
-        g.beginPath();
-        g.moveTo(rigX - 18, rigY);
-        g.lineTo(rigX + 18, rigY);
-        g.lineTo(beamX + beamR * 0.96, beamY);
-        g.lineTo(beamX - beamR * 0.96, beamY);
-        g.closePath();
-        g.fill();
+        // Rear velvet grand backdrop behind stage
+        const backGrad = g.createLinearGradient(0, 0, 0, h * 0.34);
+        backGrad.addColorStop(0, '#1B071C');
+        backGrad.addColorStop(1, '#581234');
+        g.fillStyle = backGrad;
+        g.fillRect(0, 0, w, h);
+        // Vertical pleated velvet curtain folds
+        for (let i = 0; i < 10; i++) {
+          const cx = (w / 10) * i;
+          g.fillStyle = i % 2 === 0 ? 'rgba(255, 80, 130, 0.14)' : 'rgba(18, 4, 16, 0.25)';
+          g.fillRect(cx, 0, w / 10, h * 0.32);
+        }
+        // Gold bottom velvet border trim
+        g.fillStyle = '#D4AF37';
+        g.fillRect(0, h * 0.30, w, 6);
         g.restore();
 
+        // Steep High-Angle 3/4 Wooden Broadway Stage Planks filling center & lower frame!
+        const stageTop = h * 0.31;
+        const stageBot = h * 0.86;
+        g.fillStyle = '#4B2412';
+        g.fillRect(0, stageTop, w, h - stageTop);
+        CINE.drawPerspectiveFloor(g, {
+          x0: -60,
+          x1: w + 60,
+          topY: stageTop,
+          botY: stageBot,
+          topInset: 48,
+          cols: 8,
+          rows: 6,
+          topColor: '#B87236',
+          botColor: '#6D3714',
+          seamColor: 'rgba(18, 12, 24, 0.38)',
+          edgeColor: '#2B1308',
+          edgeLipH: 18,
+        });
+
+        // Curved front footlight shells & silhouetted orchestra pit heads at very bottom!
+        g.save();
+        g.fillStyle = '#12081A';
+        g.fillRect(0, stageBot + 16, w, h - stageBot);
+        for (let f = 0; f < 6; f++) {
+          const fx = w * (0.1 + f * 0.16);
+          g.fillStyle = '#334155';
+          g.strokeStyle = INK;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(fx, stageBot + 2, 10, Math.PI, 0);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#FEF08A';
+          g.beginPath();
+          g.arc(fx, stageBot, 4.5, 0, Math.PI * 2);
+          g.fill();
+        }
+        // Orchestra audience silhouettes watching Diva Koko!
+        g.fillStyle = '#1D102A';
+        for (let a = 0; a < 9; a++) {
+          const ax = w * (0.06 + a * 0.11);
+          const ay = h - 8 + (a % 2) * 5;
+          g.beginPath();
+          g.arc(ax, ay - 14, 12, 0, Math.PI * 2);
+          g.ellipse(ax, ay + 6, 20, 14, 0, Math.PI, 0);
+          g.fill();
+        }
+        g.restore();
+
+        // 2. STAGE CHARACTERS (GROUNDED SHADOWS, sticker: false!)
+        if (p.hasDecoy) {
+          g.save();
+          g.globalAlpha = onDecoy ? 1 : 0.78;
+          CINE.drawGroundedShadow(g, decoyX, h * 0.62 + 42, 34, 9, 0.42);
+          ctx.drawPuppet(g, 'raccoon', onDecoy ? 'hyped' : 'smug', decoyX, h * 0.62, 100, {
+            flipX: decoyDir < 0,
+            armWave: t * 14,
+            sticker: false,
+          });
+          g.restore();
+        }
+
+        CINE.drawGroundedShadow(g, divaX, divaY + 48, 42, 11, 0.46);
+        if (poseActiveT > 0) {
+          g.save();
+          g.strokeStyle = '#FDE047';
+          g.lineWidth = 4;
+          g.beginPath();
+          g.ellipse(divaX, divaY + 46, 56 + Math.sin(t * 20) * 5, 16, 0, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
+        }
+        const speechSide = divaX > w * 0.62 ? 'left' : 'right';
+        ctx.drawPuppet(g, 'cockatoo', won || poseActiveT > 0 ? 'hyped' : onDiva ? 'happy' : 'panic', divaX, divaY, Math.min(126, w * 0.28), {
+          flipX: vx < 0,
+          bob: poseActiveT > 0 ? -10 : -Math.abs(Math.sin(t * 10)) * 9,
+          rot: poseActiveT > 0 ? 0.14 : 0,
+          armWave: t * 14,
+          speech: poseActiveT > 0 ? 'POSE 2×!!' : onDiva ? 'DARLING!!' : 'LIGHT ME!!',
+          speechSide,
+          sticker: false,
+        });
+
+        // 3. DRAMATIC STAGE BLACKOUT MASK WITH WARM VOLUMETRIC FOLLOW-SPOT CONE & DUST MOTES!
         if (!won) {
           g.save();
-          const grad = g.createRadialGradient(beamX, beamY, beamR * 0.55, beamX, beamY, beamR * 1.45);
-          grad.addColorStop(0, 'rgba(255, 240, 150, 0.14)');
-          grad.addColorStop(0.75, 'rgba(18, 10, 32, 0.55)');
-          grad.addColorStop(1, 'rgba(12, 6, 24, 0.88)');
+          const grad = g.createRadialGradient(beamX, beamY, beamR * 0.56, beamX, beamY, beamR * 1.55);
+          grad.addColorStop(0, 'rgba(255, 246, 175, 0.08)');
+          grad.addColorStop(0.72, 'rgba(14, 8, 28, 0.44)');
+          grad.addColorStop(1, 'rgba(8, 4, 18, 0.75)');
           g.fillStyle = grad;
           g.fillRect(0, 0, w, h);
           g.restore();
         }
 
-        // Active mischievous Raccoon Decoy (LVL 7+)!
-        if (p.hasDecoy) {
-          g.save();
-          g.globalAlpha = onDecoy ? 1 : 0.72;
-          ctx.drawPuppet(g, 'raccoon', onDecoy ? 'hyped' : 'smug', decoyX, h * 0.62, 108, {
-            flipX: decoyDir < 0,
-            armWave: t * 14,
-            label: onDecoy ? 'EW!! NO!' : 'DECOY',
-          });
-          g.restore();
+        // Warm Broadway Footlight Bulbs shimmering softly along stage apron lip ABOVE darkness!
+        g.save();
+        for (let f = 0; f < 6; f++) {
+          const fx = w * (0.1 + f * 0.16);
+          g.fillStyle = 'rgba(254, 240, 138, 0.22)';
+          g.beginPath();
+          g.arc(fx, stageBot - 2, 16, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#FEF08A';
+          g.beginPath();
+          g.arc(fx, stageBot, 4.5, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+
+        // Volumetric spotlight cone originating from the foreground catwalk lamp housing!
+        g.save();
+        const rigX = w * 0.5 + (beamX - w * 0.5) * 0.28;
+        const rigY = 44;
+        const coneGrad = g.createLinearGradient(rigX, rigY, beamX, beamY);
+        coneGrad.addColorStop(0, onDecoy ? 'rgba(255,46,136,0.44)' : onDiva ? 'rgba(167, 243, 208, 0.38)' : 'rgba(255, 242, 160, 0.30)');
+        coneGrad.addColorStop(1, onDecoy ? 'rgba(255,46,136,0.10)' : onDiva ? 'rgba(46, 232, 158, 0.12)' : 'rgba(255, 224, 51, 0.06)');
+        g.fillStyle = coneGrad;
+        g.beginPath();
+        g.moveTo(rigX - 22, rigY);
+        g.lineTo(rigX + 22, rigY);
+        g.lineTo(beamX + beamR * 0.94, beamY);
+        g.lineTo(beamX - beamR * 0.94, beamY);
+        g.closePath();
+        g.fill();
+        // Floating illuminated theater dust motes inside beam
+        g.fillStyle = 'rgba(255, 250, 210, 0.58)';
+        for (let m = 0; m < 8; m++) {
+          const f = 0.2 + ((m * 0.13 + t * 0.08) % 0.75);
+          const mx = rigX + (beamX - rigX) * f + Math.sin(t * 2 + m * 2.1) * (beamR * 0.35 * f);
+          const my = rigY + (beamY - rigY) * f;
+          g.beginPath();
+          g.arc(mx, my, 2 + (m % 2), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+
+        // 4. OPTICAL IRIS RETICLE + COMPASS TICKS + PROGRESS ARC RING AROUND FOLLOW-SPOT BEAM!
+        g.save();
+        const ringCol = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : ctx.palette.yellow;
+        g.strokeStyle = ringCol;
+        g.lineWidth = onDiva ? 5 : 3.5;
+        g.beginPath();
+        g.arc(beamX, beamY, beamR, 0, Math.PI * 2);
+        g.stroke();
+        // Optical iris sighting ticks at N/S/E/W
+        g.lineWidth = 3;
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2;
+          g.beginPath();
+          g.moveTo(beamX + Math.cos(a) * (beamR - 10), beamY + Math.sin(a) * (beamR - 10));
+          g.lineTo(beamX + Math.cos(a) * (beamR + 4), beamY + Math.sin(a) * (beamR + 4));
+          g.stroke();
         }
 
-        const speechSide = divaX > w * 0.62 ? 'left' : 'right';
-        ctx.drawPuppet(g, 'cockatoo', won || poseActiveT > 0 ? 'hyped' : onDiva ? 'happy' : 'panic', divaX, divaY, Math.min(132, w * 0.28), {
-          flipX: vx < 0,
-          bob: poseActiveT > 0 ? -12 : -Math.abs(Math.sin(t * 10)) * 10,
-          rot: poseActiveT > 0 ? 0.14 : 0,
-          armWave: t * 14,
-          speech: poseActiveT > 0 ? 'POSE 2×!!' : onDiva ? 'DARLING!!' : 'LIGHT ME!!',
-          speechSide,
-          sticker: true,
-        });
+        const ringR = beamR + 9;
+        g.strokeStyle = 'rgba(18, 12, 30, 0.65)';
+        g.lineWidth = 7;
+        g.beginPath();
+        g.arc(beamX, beamY, ringR, 0, Math.PI * 2);
+        g.stroke();
+
+        if (meter > 0.5) {
+          const startA = -Math.PI / 2;
+          const endA = startA + (meter / 100) * Math.PI * 2;
+          g.strokeStyle = ringCol;
+          g.lineWidth = 5;
+          g.lineCap = 'round';
+          g.beginPath();
+          g.arc(beamX, beamY, ringR, startA, endA);
+          g.stroke();
+        }
+        g.restore();
 
         if (fingerPos && !done) {
           g.save();
@@ -214,7 +357,7 @@ export const spotlightFollow = {
           g.stroke();
           g.setLineDash([]);
           g.fillStyle = ctx.palette.yellow;
-          g.strokeStyle = ctx.palette.ink;
+          g.strokeStyle = INK;
           g.lineWidth = 3;
           g.beginPath();
           g.arc(fingerPos.x, fingerPos.y, 12, 0, Math.PI * 2);
@@ -223,41 +366,76 @@ export const spotlightFollow = {
           g.restore();
         }
 
+        // 5. FOREGROUND CATWALK STEEL FOLLOW-SPOT BARREL, TRUSS RAIL & BACKLIT DIMMER GAUGE!
         g.save();
-        g.strokeStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : ctx.palette.yellow;
-        g.lineWidth = onDiva ? 5 : 3.5;
-        g.beginPath();
-        g.arc(beamX, beamY, beamR, 0, Math.PI * 2);
-        g.stroke();
-
-        const ringR = beamR + 9;
-        g.strokeStyle = 'rgba(18, 12, 30, 0.65)';
-        g.lineWidth = 7;
-        g.beginPath();
-        g.arc(beamX, beamY, ringR, 0, Math.PI * 2);
-        g.stroke();
-
-        if (meter > 0.5) {
-          const startA = -Math.PI / 2;
-          const endA = startA + (meter / 100) * Math.PI * 2;
-          g.strokeStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : ctx.palette.yellow;
-          g.lineWidth = 5;
-          g.lineCap = 'round';
+        g.fillStyle = '#1E293B';
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.fillRect(-2, 0, w + 4, 24);
+        g.strokeRect(-2, 0, w + 4, 24);
+        // Steel diagonal catwalk truss struts
+        g.strokeStyle = '#475569';
+        g.lineWidth = 2;
+        for (let tx = 8; tx < w; tx += 26) {
           g.beginPath();
-          g.arc(beamX, beamY, ringR, startA, endA);
+          g.moveTo(tx, 3); g.lineTo(tx + 14, 21);
+          g.moveTo(tx + 14, 3); g.lineTo(tx, 21);
           g.stroke();
         }
+        // Pivoting cast-iron Follow-Spot Lamp Barrel aimed dynamically toward (beamX, beamY)!
+        const aimA = Math.atan2(beamY - rigY, beamX - rigX) - Math.PI * 0.5;
+        g.save();
+        g.translate(rigX, 24);
+        g.rotate(Math.max(-0.55, Math.min(0.55, aimA)));
+        g.fillStyle = '#334155';
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.roundRect(-24, -10, 48, 34, 8);
+        g.fill();
+        g.stroke();
+        g.fillStyle = onDecoy ? '#FB7185' : onDiva ? '#6EE7B7' : '#FEF08A';
+        g.beginPath();
+        g.ellipse(0, 22, 18, 6, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = '#94A3B8';
+        g.lineWidth = 5;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(-24, 4); g.lineTo(-42, -6);
+        g.moveTo(24, 4); g.lineTo(42, -6);
+        g.stroke();
         g.restore();
 
-        ctx.scenes.drawComicPill(
-          g,
-          won ? 'BROADWAY LEGEND!!' : onDecoy ? 'EW!! WRONG STAR!!' : poseActiveT > 0 ? `✨ VOGUE 2×: ${Math.round(meter)}%` : `SPOTLIGHT: ${Math.round(meter)}%`,
-          w * 0.5,
-          28,
-          won || onDiva ? ctx.palette.mint : onDecoy ? ctx.palette.magenta : ctx.palette.yellow,
-          onDecoy ? ctx.palette.cream : ctx.palette.ink,
-          14
-        );
+        // Compact Backlit Stage Dimmer Meter mounted on upper-left catwalk console
+        const dmX = 12;
+        const dmY = 30;
+        const dmW = 114;
+        const dmH = 22;
+        g.fillStyle = '#0F172A';
+        g.strokeStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : '#FACC15';
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.roundRect(dmX, dmY, dmW, dmH, 7);
+        g.fill();
+        g.stroke();
+        g.fillStyle = onDecoy ? ctx.palette.magenta : onDiva ? ctx.palette.mint : '#FACC15';
+        g.beginPath();
+        g.roundRect(dmX + 3, dmY + 3, (dmW - 6) * Math.min(1, meter / 100), dmH - 6, 4);
+        g.fill();
+        ctx.scenes.drawCelText(g, `${Math.round(meter)}%`, dmX + dmW * 0.5, dmY + dmH * 0.5 + 0.5, 11, '#FFFFFF', 'center');
+
+        // Brass SPOT-1 catwalk operator tag on upper-right!
+        g.fillStyle = '#0F172A';
+        g.strokeStyle = '#64748B';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.roundRect(w - 86, 30, 74, 22, 6);
+        g.fill();
+        g.stroke();
+        ctx.scenes.drawCelText(g, 'SPOT #1', w - 49, 41.5, 10, '#FDE047', 'center');
+        g.restore();
       },
       onTimeout() {
         if (!done) {

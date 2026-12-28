@@ -851,13 +851,13 @@ check('Perspective Overhaul Batches 2 & 3: 8 rebuilt perspectives render cleanly
   }
   const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
-  assert.ok(htmlSrc.includes('✨ REBUILT (28)'), 'index.html must display ✨ REBUILT (28)');
+  assert.ok(htmlSrc.includes('✨ REBUILT (36)'), 'index.html must display ✨ REBUILT (36)');
   for (const id of batchIds) {
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
 });
 
-check('Perspective Overhaul Batches 4 & 5: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (28)', () => {
+check('Perspective Overhaul Batches 4 & 5: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (36)', () => {
   const batchIds = [
     'sushi-slap',
     'frog-choir',
@@ -889,7 +889,7 @@ check('Perspective Overhaul Batches 4 & 5: 8 rebuilt perspectives render cleanly
   }
 });
 
-check('Perspective Overhaul Batches 6 & 7: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (28)', () => {
+check('Perspective Overhaul Batches 6 & 7: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (36)', () => {
   const batchIds = [
     'toast-catch',
     'pigeon-mail',
@@ -899,6 +899,38 @@ check('Perspective Overhaul Batches 6 & 7: 8 rebuilt perspectives render cleanly
     'photo-bomb',
     'pinata-whack',
     'ghost-flashlight',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      return () => {};
+    },
+  });
+  for (const id of batchIds) {
+    const mod = GAME_REGISTRY[id];
+    assert.ok(mod, `GAME_REGISTRY must include ${id}`);
+    const ctx = makeMockMicroCtx({ w: 390, h: 560, difficulty: 3, seed: 42 });
+    const inst = mod.create(ctx);
+    inst.update(0.05, 0.5, 390, 560);
+    inst.render(noopG, 390, 560, 0.5);
+  }
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  for (const id of batchIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+});
+
+check('Perspective Overhaul Batches 8 & 9: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (36)', () => {
+  const batchIds = [
+    'traffic-stop',
+    'heckler-mute',
+    'curtain-rope',
+    'cue-card-flip',
+    'prop-catch-backstage',
+    'spotlight-follow',
+    'stunt-cannon',
+    'plate-spinner',
   ];
   const mockGrad = { addColorStop() {} };
   const noopG = new Proxy({}, {
