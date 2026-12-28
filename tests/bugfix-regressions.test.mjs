@@ -851,7 +851,7 @@ check('Perspective Overhaul Batches 2 & 3: 8 rebuilt perspectives render cleanly
   }
   const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
-  assert.ok(htmlSrc.includes('✨ REBUILT (36)'), 'index.html must display ✨ REBUILT (36)');
+  assert.ok(/✨ REBUILT \(\d+\)/.test(htmlSrc), 'index.html must display ✨ REBUILT (N)');
   for (const id of batchIds) {
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
@@ -951,6 +951,40 @@ check('Perspective Overhaul Batches 8 & 9: 8 rebuilt perspectives render cleanly
   for (const id of batchIds) {
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
+});
+
+check('Perspective Overhaul Batches 10 & 11: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (44)', () => {
+  const batchIds = [
+    'beaker-mix',
+    'tesla-zap',
+    'shrink-ray',
+    'spring-shoes',
+    'flying-meatballs',
+    'soup-season',
+    'orchestra-gong',
+    'animal-drums',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      return () => {};
+    },
+  });
+  for (const id of batchIds) {
+    const mod = GAME_REGISTRY[id];
+    assert.ok(mod, `GAME_REGISTRY must include ${id}`);
+    const ctx = makeMockMicroCtx({ w: 390, h: 560, difficulty: 3, seed: 42 });
+    const inst = mod.create(ctx);
+    inst.update(0.05, 0.5, 390, 560);
+    inst.render(noopG, 390, 560, 0.5);
+  }
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  for (const id of batchIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('✨ REBUILT (44)'), 'index.html must display ✨ REBUILT (44)');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

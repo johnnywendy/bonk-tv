@@ -1,9 +1,10 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * GAME 42: BOING-BOOTS TEST! ("BOUNCE & GRAB!")
- * Rocco's prototype spring boots bounce automatically!
- * Steer Rocco left & right mid-air to smash floating golden ratings stars!
+ * Perspective: Dollhouse Multi-Story Soundstage Scaffold Cutaway — steel rigging towers,
+ * catwalk lighting trusses, hydraulic floor bounce-pad cutaway & Rocco rocketing on spring boots!
  */
 const scalingSpec = {
   id: 'spring-shoes',
@@ -59,13 +60,19 @@ export const springShoes = {
 
     function drawStarBadge(g, x, y, r, rot) {
       g.save();
+      // Thin steel stage rigging wire suspending the golden star from ceiling truss!
+      g.strokeStyle = 'rgba(203, 213, 225, 0.38)';
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.moveTo(x, 46);
+      g.lineTo(x, y - r);
+      g.stroke();
+
       g.translate(x, y);
-      // Outer gleam halo
       g.fillStyle = 'rgba(255, 224, 51, 0.28)';
       g.beginPath();
-      g.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+      g.arc(0, 0, r * 1.28, 0, Math.PI * 2);
       g.fill();
-      // Coin badge disk
       g.fillStyle = '#F59E0B';
       g.strokeStyle = ctx.palette.ink;
       g.lineWidth = 3.5;
@@ -73,7 +80,6 @@ export const springShoes = {
       g.arc(0, 0, r * 0.92, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      // Crisp 5-point star silhouette inside
       g.rotate(rot);
       g.fillStyle = ctx.palette.yellow;
       g.strokeStyle = ctx.palette.ink;
@@ -90,7 +96,6 @@ export const springShoes = {
       g.closePath();
       g.fill();
       g.stroke();
-      // Specular twinkle dot
       g.fillStyle = '#FFFFFF';
       g.beginPath();
       g.arc(-r * 0.28, -r * 0.28, r * 0.14, 0, Math.PI * 2);
@@ -134,7 +139,6 @@ export const springShoes = {
         }
 
         const scale = Math.max(0.75, DS.viewportScale(w, h).s);
-        // Hovering studio boing-bumper hazards at LVL 5+!
         for (const hz of hazards) {
           if (hz.hitFlash > 0) hz.hitFlash = Math.max(0, hz.hitFlash - dt * 4);
           hz.nx += hz.vx * dt;
@@ -181,19 +185,149 @@ export const springShoes = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawStuntArena(g, w, h, t);
+        const INK = ctx.palette.ink;
+        const floorY = h * 0.84;
 
-        ctx.scenes.drawComicPill(
-          g,
-          won ? 'SPRING-BOOT CHAMPION!!' : `STEER MID-AIR! STARS: ${collected} / ${p.starGoal}`,
-          w * 0.5,
-          28,
-          won ? ctx.palette.mint : ctx.palette.yellow,
-          ctx.palette.ink,
-          14
-        );
+        // 1. MULTI-STORY SOUNDSTAGE SCAFFOLD CUTAWAY INTERIOR!
+        g.save();
+        const bgGrad = g.createLinearGradient(0, 0, 0, floorY);
+        bgGrad.addColorStop(0, '#0E1328');
+        bgGrad.addColorStop(0.5, '#1D2548');
+        bgGrad.addColorStop(1, '#161C38');
+        g.fillStyle = bgGrad;
+        g.fillRect(0, 0, w, h);
 
-        // Gleaming Golden Star Badges!
+        // Two multi-story background catwalk decks spanning the soundstage with smooth fading PAR-can beams!
+        for (const deckY of [h * 0.36, h * 0.62]) {
+          g.fillStyle = '#1E293B';
+          g.fillRect(24, deckY, w - 48, 10);
+          g.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+          g.lineWidth = 2;
+          g.strokeRect(24, deckY - 14, w - 48, 14);
+          for (const lx of [w * 0.27, w * 0.73]) {
+            const coneGrad = g.createLinearGradient(lx, deckY + 10, lx, deckY + 115);
+            coneGrad.addColorStop(0, 'rgba(253, 224, 71, 0.24)');
+            coneGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            g.fillStyle = coneGrad;
+            g.beginPath();
+            g.moveTo(lx - 11, deckY + 10);
+            g.lineTo(lx + 11, deckY + 10);
+            g.lineTo(lx + 56, deckY + 115);
+            g.lineTo(lx - 56, deckY + 115);
+            g.closePath();
+            g.fill();
+            // PAR-can lamp housing bolted beneath catwalk
+            g.fillStyle = '#334155';
+            g.strokeStyle = INK;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.roundRect(lx - 10, deckY + 6, 20, 11, 3);
+            g.fill();
+            g.stroke();
+            g.fillStyle = '#FEF08A';
+            g.beginPath();
+            g.arc(lx, deckY + 16, 5, 0, Math.PI);
+            g.fill();
+          }
+        }
+
+        // Left & Right Vertical Steel Soundstage Scaffold Cutaway Columns!
+        const colW = 24;
+        for (const cx of [0, w - colW]) {
+          g.fillStyle = '#334155';
+          g.strokeStyle = INK;
+          g.lineWidth = 3.5;
+          g.fillRect(cx, 0, colW, floorY);
+          g.strokeRect(cx, -2, colW, floorY + 2);
+          g.strokeStyle = '#64748B';
+          g.lineWidth = 2;
+          for (let sy = 48; sy < floorY - 24; sy += 32) {
+            g.beginPath();
+            g.moveTo(cx + 3, sy); g.lineTo(cx + colW - 3, sy + 28);
+            g.moveTo(cx + colW - 3, sy); g.lineTo(cx + 3, sy + 28);
+            g.stroke();
+          }
+        }
+
+        // Overhead Ceiling Rigging Truss + X-bracing + Embedded Star Scoreboard Header!
+        g.fillStyle = '#1E293B';
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.fillRect(0, 0, w, 46);
+        g.strokeRect(-2, -2, w + 4, 48);
+        g.strokeStyle = '#475569';
+        g.lineWidth = 2;
+        for (let tx = 8; tx < w; tx += 28) {
+          g.beginPath();
+          g.moveTo(tx, 6); g.lineTo(tx + 16, 40);
+          g.moveTo(tx + 16, 6); g.lineTo(tx, 40);
+          g.stroke();
+        }
+        const sbW = Math.min(220, w * 0.62);
+        const sbH = 34;
+        const sbX = (w - sbW) * 0.5;
+        const sbY = 6;
+        g.fillStyle = '#0B1120';
+        g.strokeStyle = won ? ctx.palette.mint : '#FACC15';
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.roundRect(sbX, sbY, sbW, sbH, 9);
+        g.fill();
+        g.stroke();
+        const sGap = Math.min(30, (sbW - 28) / Math.max(1, p.starGoal));
+        const sStart = w * 0.5 - ((p.starGoal - 1) * sGap) * 0.5;
+        for (let i = 0; i < p.starGoal; i++) {
+          const got = i < collected;
+          ctx.scenes.drawCelText(g, got ? '★' : '☆', sStart + i * sGap, sbY + sbH * 0.5 + 1, 23, got ? '#FDE047' : '#475569', 'center');
+        }
+        g.restore();
+
+        // 2. BOTTOM ARCHITECTURAL CUTAWAY: HYDRAULIC BOUNCE-PAD DECK, CHROME PISTON & COIL SHOCKS!
+        const spDelta = bounceSpring.v - 1;
+        const nearFloorCompress = ryFrac > 0.66 ? (ryFrac - 0.66) / 0.10 : 0;
+        const padDip = Math.max(0, nearFloorCompress * 8 + Math.max(0, spDelta) * 6);
+
+        g.save();
+        g.fillStyle = '#090D16';
+        g.fillRect(0, floorY, w, h - floorY);
+        CINE.drawCutawaySlab(g, 0, h - 22, w, 22, {
+          topColor: '#94A3B8',
+          beamColor: '#334155',
+          joistColor: '#1E293B',
+        });
+        // Central Chrome Hydraulic Ram Piston Cylinder inside shock cellar!
+        g.fillStyle = '#475569';
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.fillRect(w * 0.5 - 24, floorY + 34, 48, Math.max(14, h - 22 - (floorY + 34)));
+        g.strokeRect(w * 0.5 - 24, floorY + 34, 48, Math.max(14, h - 22 - (floorY + 34)));
+        g.fillStyle = '#E2E8F0';
+        g.fillRect(w * 0.5 - 12, floorY + 14 + padDip, 24, 26);
+        g.strokeRect(w * 0.5 - 12, floorY + 14 + padDip, 24, 26);
+        // Twin heavy hydraulic coil shocks supporting the bounce platform!
+        for (const sx of [w * 0.22, w * 0.78]) {
+          CINE.drawCoilSpring(g, sx, floorY + 12 + padDip, sx, h - 22, {
+            coils: 4,
+            width: 11,
+            color: '#F59E0B',
+            lineWidth: 4,
+          });
+        }
+        // Main yellow & black striped pneumatic stunt bounce deck!
+        g.fillStyle = '#FACC15';
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(colW - 2, floorY - 2 + padDip, w - colW * 2 + 4, 20, 6);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#18181B';
+        for (let hx = colW + 10; hx < w - colW - 18; hx += 28) {
+          g.fillRect(hx, floorY + 2 + padDip, 12, 12);
+        }
+        g.restore();
+
+        // 3. HANGING GOLDEN STAR MEDALLIONS & HOVERING STUDIO HAZARD BUMPERS!
         for (const st of stars) {
           if (st.got) continue;
           const sx = st.nx * w;
@@ -201,7 +335,6 @@ export const springShoes = {
           drawStarBadge(g, sx, sy, 23, Math.sin(t * 4 + st.id) * 0.18);
         }
 
-        // Hovering Studio Boing-Bumper Hazards (LVL 5+)!
         for (const hz of hazards) {
           const hx = hz.nx * w;
           const hy = hz.ny * h + Math.cos(t * 5 + hz.id) * 5;
@@ -209,63 +342,39 @@ export const springShoes = {
           g.translate(hx, hy);
           const sc = 1 + hz.hitFlash * 0.22;
           g.scale(sc, sc);
-          // Bumper warning ring
           g.fillStyle = hz.hitFlash > 0 ? '#FFFFFF' : ctx.palette.magenta;
-          g.strokeStyle = ctx.palette.ink;
+          g.strokeStyle = INK;
           g.lineWidth = 4;
           g.beginPath();
           g.arc(0, 0, 26, 0, Math.PI * 2);
           g.fill();
           g.stroke();
-          // Inner studio hazard bullseye
           g.fillStyle = ctx.palette.yellow;
           g.beginPath();
           g.arc(0, 0, 15, 0, Math.PI * 2);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, '✕', 0, 1, 16, ctx.palette.ink);
+          ctx.scenes.drawCelText(g, '✕', 0, 1, 16, INK, 'center');
           g.restore();
         }
 
+        // 4. ROCCO ROCKET-BOUNCING ON ANIMATED STEEL SPRING BOOTS (sticker: false!)
         const rx = rxFrac * w;
         const ry = ryFrac * h;
-        const floorY = h * 0.85;
         const heightNorm = Math.max(0, Math.min(1, (0.76 - ryFrac) / 0.58));
-
-        // Responsive floor shadow directly below Rocco!
-        g.save();
         const shScale = 1 - heightNorm * 0.55;
-        g.fillStyle = 'rgba(10, 6, 22, 0.44)';
-        g.beginPath();
-        g.ellipse(rx, floorY, 44 * shScale, 10 * shScale, 0, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
+        CINE.drawGroundedShadow(g, rx, floorY + 2 + padDip, 42 * shScale, 8 * shScale, 0.45);
 
-        // Animated Spring-Boot Coil Compression!
-        const spDelta = bounceSpring.v - 1;
-        const nearFloorCompress = ryFrac > 0.66 ? (ryFrac - 0.66) / 0.10 : 0;
         const coilLen = Math.max(12, 34 - nearFloorCompress * 18 + (vyFrac < 0 ? 8 : 0));
+        CINE.drawCoilSpring(g, rx, ry + 34, rx, ry + 34 + coilLen, {
+          coils: 4,
+          width: 13,
+          color: ctx.palette.cyan,
+          lineWidth: 4.5,
+        });
         g.save();
-        g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 9;
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        const drawCoil = () => {
-          g.beginPath();
-          g.moveTo(rx - 14, ry + 34);
-          g.lineTo(rx + 14, ry + 34 + coilLen * 0.33);
-          g.lineTo(rx - 14, ry + 34 + coilLen * 0.66);
-          g.lineTo(rx + 14, ry + 34 + coilLen);
-        };
-        drawCoil();
-        g.stroke();
-        g.strokeStyle = ctx.palette.cyan;
-        g.lineWidth = 4.5;
-        drawCoil();
-        g.stroke();
-        // Spring sole pad
         g.fillStyle = ctx.palette.yellow;
-        g.strokeStyle = ctx.palette.ink;
+        g.strokeStyle = INK;
         g.lineWidth = 3.5;
         g.beginPath();
         g.roundRect(rx - 20, ry + 34 + coilLen - 2, 40, 10, 5);
@@ -273,7 +382,6 @@ export const springShoes = {
         g.stroke();
         g.restore();
 
-        // Bouncing Rocco with juicy squash-stretch & crisp white sticker outline!
         const velStretch = Math.max(-0.14, Math.min(0.16, -vyFrac * 0.08));
         const sx = 1 - velStretch * 0.6 + nearFloorCompress * 0.22 - spDelta * 0.08;
         const sy = 1 + velStretch - nearFloorCompress * 0.20 + spDelta * 0.10;
@@ -282,7 +390,7 @@ export const springShoes = {
           sx,
           sy,
           armWave: t * 18,
-          sticker: true,
+          sticker: false,
         });
       },
       onTimeout() {

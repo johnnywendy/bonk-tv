@@ -238,6 +238,54 @@ const REBUILT_SHOWCASE = [
     badge: '🍽️ VAUDEVILLE DIORAMA',
     note: '3/4 Broadway vaudeville stage apron with gold-trimmed STAGE 88 valance, rattling AC vent, segmented bamboo poles & brass floor sockets.',
   },
+  {
+    id: 'beaker-mix',
+    num: '#39',
+    badge: '🧪 LAB DIORAMA',
+    note: '3/4 mad-scientist lab workbench with backlit test-tube formula rack, bubbling Bunsen Erlenmeyer flask, Dr. Squeaks & 4 pouring reagent beakers.',
+  },
+  {
+    id: 'tesla-zap',
+    num: '#40',
+    badge: '⚡ FUSE CABINET',
+    note: 'Hinged steel high-voltage fuse-box cabinet with riveted bevels, catenary braided cables, ceramic sockets & crackling bus-bar sparks.',
+  },
+  {
+    id: 'shrink-ray',
+    num: '#41',
+    badge: '🔬 OPTICAL SCOPE',
+    note: 'Riveted brass Shrink-O-Matic optical scope with etched green/gold reticle, digital scale LCD, Dr. Squeaks porthole & recessed calibration bar.',
+  },
+  {
+    id: 'spring-shoes',
+    num: '#42',
+    badge: '🏗️ SCAFFOLD CUTAWAY',
+    note: 'Multi-story soundstage scaffold cutaway with parallax catwalk trusses, bolted hydraulic jump pads & Rocco rocketing upward.',
+  },
+  {
+    id: 'flying-meatballs',
+    num: '#43',
+    badge: '🍝 CHEF POV',
+    note: 'First-person trattoria chef POV over a bubbling cast-iron marinara cauldron, blazing brick oven, Chef Tako & foreground wooden ladle.',
+  },
+  {
+    id: 'soup-season',
+    num: '#44',
+    badge: '🍜 CAULDRON MACRO',
+    note: 'Hyper-zoom macro angled down into a steaming cast-iron ramen cauldron with foreground brass pepper mill, swirling broth & bolted thermometer.',
+  },
+  {
+    id: 'orchestra-gong',
+    num: '#45',
+    badge: '🥁 PERCUSSION POV',
+    note: 'Percussionist POV behind a massive hammered-brass gong peering across a mahogany orchestra pit at spotlighted Maestra Bella with crimson mallet.',
+  },
+  {
+    id: 'animal-drums',
+    num: '#46',
+    badge: '🔥 DRUMMER POV',
+    note: 'Seated first-person drummer POV behind a foreshortened 4-piece chrome-lugged neon kit facing Shiba Banzai on riser with twin foreground sticks.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 
