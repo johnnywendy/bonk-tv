@@ -1,11 +1,13 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * BOSS 04 (STAGE 28): KAIJU DIRECTOR!! ("BOSS: CALM MIKAN!")
- * 3-Phase Illustrated Channel 88 Kaiju Showdown!
- *   Phase 1: Tap LEFT / RIGHT to dodge falling giant studio boom-mics!
- *   Phase 2: Tap incoming spinning Clapperboards to deflect them back!
- *   Phase 3: Mash the giant GOLDEN TROPHY button to calm Kaiju Mikan into happy tears!
+ * Perspective: 3rd-Person Low-Angle Chase — Looking up a receding soundstage runway
+ * at 50-foot Kaiju Director Mikan looming over steel trusses & studio cranes!
+ *   Phase 1: Tap / swipe converging perspective lanes to dodge giant studio boom-mics!
+ *   Phase 2: Tap incoming Z-scaling spinning Clapperboards to deflect them back!
+ *   Phase 3: Mash the riveted brass AWARD LIFT deck to raise the Golden Trophy to Mikan!
  */
 const scalingSpec = {
   id: 'boss-kaiju-studio',
@@ -211,7 +213,6 @@ export const bossKaijuStudio = {
             cl.x += cl.vx * dt;
             cl.y += cl.vy * dt;
             cl.rot += 5 * dt;
-            // Smooth wall-to-wall bouncing (no jarring teleport resets!)
             if (cl.x < 56) { cl.x = 56; cl.vx = Math.abs(cl.vx); }
             if (cl.x > w - 56) { cl.x = w - 56; cl.vx = -Math.abs(cl.vx); }
             if (cl.y > h * 0.84) { cl.y = h * 0.84; cl.vy = -Math.abs(cl.vy); }
@@ -222,108 +223,187 @@ export const bossKaijuStudio = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: phase >= 2 });
 
-        // Top Kaiju Boss Bar (always crisp cream-outlined text!)
-        const hpW = Math.min(360, w - 32);
-        const hpX = (w - hpW) / 2;
-        g.fillStyle = ctx.palette.plum950;
-        g.strokeStyle = ctx.palette.ink;
+        const horizonY = h * 0.52;
+        // 1. Towering Soundstage Sky/Rigging Backdrop (dramatic Kaiju low-angle look-up!)
+        const sky = g.createLinearGradient(0, 0, 0, horizonY);
+        sky.addColorStop(0, '#0D0820');
+        sky.addColorStop(0.5, phase === 3 ? '#4C1D4F' : '#25124A');
+        sky.addColorStop(1, '#581C4F');
+        g.fillStyle = sky;
+        g.fillRect(0, 0, w, horizonY + 8);
+
+        // Sweeping searchlight cones raking up from studio lot behind Kaiju Mikan
+        for (let s = 0; s < 4; s++) {
+          const sx = w * (0.12 + s * 0.25);
+          const sweep = Math.sin(t * (1.8 + s * 0.35) + s * 1.4) * 68;
+          const beam = g.createLinearGradient(sx, horizonY, sx + sweep, 0);
+          beam.addColorStop(0, 'rgba(255, 224, 51, 0.24)');
+          beam.addColorStop(1, 'rgba(255, 224, 51, 0)');
+          g.fillStyle = beam;
+          g.beginPath();
+          g.moveTo(sx - 10, horizonY);
+          g.lineTo(sx + 10, horizonY);
+          g.lineTo(sx + sweep + 52, 0);
+          g.lineTo(sx + sweep - 52, 0);
+          g.closePath();
+          g.fill();
+        }
+
+        // Steel overhead soundstage catwalk trusses & studio spotlights framing the top!
+        g.save();
+        g.strokeStyle = '#334155';
         g.lineWidth = 4;
-        g.beginPath();
-        g.roundRect(hpX, 14, hpW, 28, 12);
-        g.fill();
-        g.stroke();
-        const pct = overallPct();
-        g.fillStyle = won ? ctx.palette.mintDark : phase === 3 ? ctx.palette.tangerine : ctx.palette.magenta;
-        g.beginPath();
-        g.roundRect(hpX + 4, 18, (hpW - 8) * (pct / 100), 20, 8);
-        g.fill();
-        ctx.scenes.drawCelText(g, `KAIJU DIRECTOR • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
+        g.fillStyle = '#1E293B';
+        g.fillRect(0, 48, w, 16);
+        g.strokeRect(-4, 48, w + 8, 16);
+        for (let tx = 0; tx < w; tx += 30) {
+          g.beginPath(); g.moveTo(tx, 48); g.lineTo(tx + 15, 64); g.lineTo(tx + 30, 48); g.stroke();
+        }
+        // Studio lot miniature camera cranes & stage silhouette ridge along horizon (sells 50-ft Kaiju scale!)
+        g.fillStyle = '#140B24';
+        g.fillRect(0, horizonY - 38, w * 0.22, 42);
+        g.fillRect(w * 0.78, horizonY - 46, w * 0.22, 50);
+        // Tiny glowing soundstage windows on flanking studio buildings
+        g.fillStyle = '#FFE066';
+        for (let wy = horizonY - 30; wy < horizonY - 6; wy += 12) {
+          g.fillRect(10, wy, 10, 6);
+          g.fillRect(26, wy, 10, 6);
+          g.fillRect(w - 22, wy, 10, 6);
+          g.fillRect(w - 38, wy, 10, 6);
+        }
+        g.restore();
 
-        // Colossal 50-foot Kaiju Director Mikan looming at center-top (with crisp sticker: true!)
+        // 2. Colossal 50-Foot Kaiju Director Mikan rising behind horizon ridge (sticker: false!)
         const ks = kaijuSpring.v;
         const kExpr = won ? 'happy' : phase === 3 ? 'hyped' : 'shocked';
-        ctx.drawPuppet(g, 'calico', kExpr, w * 0.5, h * 0.36, Math.min(212, w * 0.46), {
+        // Dramatic kaiju backlight aura behind Mikan
+        const aura = g.createRadialGradient(w * 0.5, h * 0.34, 24, w * 0.5, h * 0.34, Math.min(200, w * 0.48));
+        aura.addColorStop(0, won ? 'rgba(46, 232, 158, 0.45)' : 'rgba(255, 46, 136, 0.42)');
+        aura.addColorStop(1, 'rgba(255, 46, 136, 0)');
+        g.fillStyle = aura;
+        g.beginPath(); g.arc(w * 0.5, h * 0.34, Math.min(200, w * 0.48), 0, Math.PI * 2); g.fill();
+
+        ctx.drawPuppet(g, 'calico', kExpr, w * 0.5, h * 0.37, Math.min(238, w * 0.54), {
           sx: 1 + (ks - 1) * 0.14,
           sy: 1 - (ks - 1) * 0.12,
           armWave: t * 14,
-          sticker: true,
-          speech: won ? 'MASTERPIECE!! 😭🏆' : phase === 1 ? 'CUT!! DO IT AGAIN!!' : phase === 2 ? 'TAKE TWO!!' : 'GIVE ME MY OSCAR!!',
-          speechSide: 'right',
+          sticker: false,
         });
 
+        // 3. 1-Point Perspective Soundstage Runway Floor receding straight toward Kaiju Mikan (bled edge-to-edge!)
+        CINE.drawPerspectiveFloor(g, {
+          x0: -68,
+          x1: w + 68,
+          topY: horizonY,
+          botY: h,
+          topInset: 68,
+          cols: 6,
+          rows: 6,
+          topColor: '#3B2854',
+          botColor: '#1E1530',
+          seamColor: 'rgba(29, 233, 233, 0.24)',
+          checkerColors: ['#31204A', '#26183C'],
+        });
+
+        // Miniature studio camera dollies flanking horizon edge (sells 50-ft Kaiju Mikan scale!)
+        g.save();
+        for (const side of [-1, 1]) {
+          const cx = side < 0 ? 34 : w - 34;
+          const cy = horizonY + 8;
+          g.fillStyle = '#0F172A';
+          g.strokeStyle = '#64748B';
+          g.lineWidth = 2;
+          g.fillRect(cx - 10, cy - 12, 20, 11);
+          g.strokeRect(cx - 10, cy - 12, 20, 11);
+          g.fillStyle = '#EF4444';
+          g.beginPath(); g.arc(cx + side * 6, cy - 15, 3, 0, Math.PI * 2); g.fill();
+          // Glowing red runway edge laser guide
+          g.strokeStyle = '#EF4444';
+          g.lineWidth = 4;
+          const xTop = side < 0 ? 48 : w - 48;
+          const xBot = side < 0 ? 6 : w - 6;
+          g.beginPath(); g.moveTo(xTop, horizonY + 6); g.lineTo(xBot, h - 10); g.stroke();
+        }
+        g.restore();
+
+        // 4. Phase-Specific Action!
         if (phase === 1) {
           const dangerLanes = new Set(mics.map((m) => m.lane));
           const padY = h * 0.86;
           const padRx = Math.min(54, w * 0.12);
 
-          // 3 Glowing Floor Lane Pads + Overhead Danger Beams!
+          // 3 True Converging Perspective Floor Lanes + Danger Spotlights!
           for (let l = 0; l < 3; l++) {
-            const lx = laneX(l, w);
+            const lxBot = laneX(l, w);
+            const lxTop = w * 0.5 + (lxBot - w * 0.5) * 0.42;
             const isDanger = dangerLanes.has(l);
             const isPlayer = l === lane;
 
             g.save();
+            // Perspective lane strip painted onto runway floor
+            g.fillStyle = isDanger
+              ? 'rgba(255, 46, 136, 0.28)'
+              : isPlayer
+              ? 'rgba(46, 232, 158, 0.22)'
+              : 'rgba(29, 233, 233, 0.10)';
+            g.beginPath();
+            g.moveTo(lxTop - 22, horizonY);
+            g.lineTo(lxTop + 22, horizonY);
+            g.lineTo(lxBot + padRx * 0.92, h);
+            g.lineTo(lxBot - padRx * 0.92, h);
+            g.closePath();
+            g.fill();
+
             if (isDanger) {
               const pulse = 0.18 + Math.abs(Math.sin(t * 16)) * 0.16;
-              const beamGrad = g.createLinearGradient(lx, h * 0.08, lx, padY);
+              const beamGrad = g.createLinearGradient(lxBot, 64, lxBot, padY);
               beamGrad.addColorStop(0, `rgba(255, 46, 136, ${pulse + 0.14})`);
               beamGrad.addColorStop(1, `rgba(255, 224, 51, ${pulse})`);
               g.fillStyle = beamGrad;
-              g.fillRect(lx - padRx * 0.85, h * 0.08, padRx * 1.7, padY - h * 0.08);
-
-              g.strokeStyle = 'rgba(255, 46, 136, 0.72)';
-              g.lineWidth = 3;
-              g.setLineDash([8, 6]);
-              g.beginPath();
-              g.moveTo(lx - padRx * 0.85, h * 0.08);
-              g.lineTo(lx - padRx * 0.85, padY);
-              g.moveTo(lx + padRx * 0.85, h * 0.08);
-              g.lineTo(lx + padRx * 0.85, padY);
-              g.stroke();
-              g.setLineDash([]);
-              ctx.scenes.drawCelText(g, '⚠', lx, h * 0.14, 20, ctx.palette.yellow);
+              g.fillRect(lxBot - padRx * 0.85, 64, padRx * 1.7, padY - 64);
             }
 
-            // Glowing studio floor pad
+            // Glowing studio floor pad at foreground runway!
             g.fillStyle = isDanger
-              ? 'rgba(255, 46, 136, 0.45)'
+              ? 'rgba(255, 46, 136, 0.5)'
               : isPlayer
-              ? 'rgba(46, 232, 158, 0.48)'
-              : 'rgba(29, 233, 233, 0.24)';
+              ? 'rgba(46, 232, 158, 0.5)'
+              : 'rgba(29, 233, 233, 0.22)';
             g.strokeStyle = isDanger ? ctx.palette.magenta : isPlayer ? ctx.palette.mint : ctx.palette.cyan;
             g.lineWidth = isPlayer || isDanger ? 4.5 : 3;
             g.beginPath();
-            g.ellipse(lx, padY, padRx, 18, 0, 0, Math.PI * 2);
+            g.ellipse(lxBot, padY, padRx, 18, 0, 0, Math.PI * 2);
             g.fill();
             g.stroke();
             g.restore();
           }
 
-          // Falling Giant Yellow/Black Hazard-Striped Boom-Mics!
+          // Falling Giant Hazard-Striped Boom-Mics + growing floor contact shadows!
           for (const m of mics) {
             const mx = laneX(m.lane, w);
+            const dropFrac = Math.max(0, Math.min(1, (m.y - h * 0.14) / (h * 0.72)));
+            CINE.drawGroundedShadow(g, mx, padY, 14 + dropFrac * 34, 5 + dropFrac * 10, 0.2 + dropFrac * 0.32);
+
             g.save();
-            // Striped boom pole
+            // Striped overhead boom pole extending up to studio gantry
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 12;
             g.beginPath();
-            g.moveTo(mx, m.y - 78);
+            g.moveTo(mx, Math.min(m.y - 90, 62));
             g.lineTo(mx, m.y - 12);
             g.stroke();
             g.strokeStyle = ctx.palette.yellow;
             g.lineWidth = 6;
-            g.setLineDash([9, 9]);
+            g.setLineDash([10, 10]);
             g.beginPath();
-            g.moveTo(mx, m.y - 78);
+            g.moveTo(mx, Math.min(m.y - 90, 62));
             g.lineTo(mx, m.y - 12);
             g.stroke();
             g.setLineDash([]);
 
-            // Striped fuzzy hazard boom-mic head
-            const mw = 48;
-            const mh = 36;
+            const mw = 52;
+            const mh = 38;
             g.save();
             g.beginPath();
             g.roundRect(mx - mw / 2, m.y - mh / 2, mw, mh, 16);
@@ -346,41 +426,60 @@ export const bossKaijuStudio = {
             g.beginPath();
             g.roundRect(mx - mw / 2, m.y - mh / 2, mw, mh, 16);
             g.stroke();
+
+            // Glowing red overhead gantry warning lamp & ⚠ badge cleanly IN FRONT of boom pole!
+            g.fillStyle = '#DC2626';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 3;
+            g.beginPath(); g.roundRect(mx - 20, 64, 40, 26, 8); g.fill(); g.stroke();
+            ctx.scenes.drawCelText(g, '⚠', mx, 78, 16, ctx.palette.yellow);
             g.restore();
           }
-          // Player star dodging on floor!
-          ctx.drawPuppet(g, ctx.myCastId, 'panic', heroX, h * 0.8, 106, { armWave: t * 18 });
-          ctx.scenes.drawCelText(g, `PHASE 1: TAP OR SWIPE LANES (${dodged}/${dodgeGoal})`, w * 0.5, h * 0.94, 14, ctx.palette.yellow);
+
+          // Player star dodging on foreground runway with grounded shadow (sticker: false!)
+          CINE.drawGroundedShadow(g, heroX, padY + 2, 34, 10, 0.42);
+          ctx.drawPuppet(g, ctx.myCastId, 'panic', heroX, h * 0.80, 108, { armWave: t * 18, sticker: false });
         } else if (phase === 2) {
+          // Z-Scaling Spinning Clapperboards hurled from Kaiju Mikan toward the lens!
           for (const cl of clappers) {
+            const zScale = 0.78 + Math.max(0, Math.min(1, (cl.y - h * 0.28) / (h * 0.56))) * 0.42;
+            CINE.drawGroundedShadow(g, cl.x, Math.min(h - 24, cl.y + 62 * zScale), 34 * zScale, 10 * zScale, 0.28);
             g.save();
             g.strokeStyle = ctx.palette.yellow;
-            g.lineWidth = 4;
+            g.lineWidth = 4.5;
             g.beginPath();
-            g.arc(cl.x, cl.y, 58, 0, Math.PI * 2);
+            g.arc(cl.x, cl.y, 56 * zScale, 0, Math.PI * 2);
             g.stroke();
             g.restore();
-            ctx.drawProp(g, 'clapperboard', cl.x, cl.y, 102, 94, cl.rot);
+            ctx.drawProp(g, 'clapperboard', cl.x, cl.y, 102 * zScale, 94 * zScale, cl.rot);
           }
-          ctx.scenes.drawCelText(g, `PHASE 2: TAP CLAPPERBOARDS! (${clapped}/${clapGoal})`, w * 0.5, h * 0.93, 16, ctx.palette.yellow);
         } else {
-          ctx.scenes.drawSpeedlines(g, w, h, 0.26, ctx.palette.yellow);
+          ctx.scenes.drawSpeedlines(g, w, h, 0.24, ctx.palette.yellow);
 
-          // Rising Golden Trophy Presentation animating upward to Kaiju Mikan!
+          // Rising Hydraulic Golden Trophy Pedestal ascending toward Kaiju Mikan!
           const lift = won ? 1 : trophyLift;
-          const trophyY = h * (0.74 - lift * 0.25);
-          const trophyScale = 0.84 + lift * 0.36;
+          const trophyY = h * (0.70 - lift * 0.24);
+          const trophyScale = 0.86 + lift * 0.36;
+
+          // Hydraulic brass column rising beneath trophy
           g.save();
-          // Golden presentation pedestal glow rays
-          const glowR = 54 + lift * 52 + Math.sin(t * 14) * 6;
-          const aura = g.createRadialGradient(w * 0.5, trophyY, 8, w * 0.5, trophyY, glowR);
-          aura.addColorStop(0, 'rgba(255, 240, 120, 0.78)');
-          aura.addColorStop(0.6, 'rgba(255, 224, 51, 0.32)');
-          aura.addColorStop(1, 'rgba(255, 224, 51, 0)');
-          g.fillStyle = aura;
-          g.beginPath();
-          g.arc(w * 0.5, trophyY, glowR, 0, Math.PI * 2);
-          g.fill();
+          g.fillStyle = '#B45309';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4.5;
+          g.fillRect(w * 0.5 - 26, trophyY + 40 * trophyScale, 52, h - trophyY);
+          g.strokeRect(w * 0.5 - 26, trophyY + 40 * trophyScale, 52, h - trophyY);
+          // Velvet crimson presentation cap
+          g.fillStyle = '#DC2626';
+          g.beginPath(); g.ellipse(w * 0.5, trophyY + 42 * trophyScale, 54, 16, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+
+          // Golden presentation spotlight aura
+          const glowR = 58 + lift * 52 + Math.sin(t * 14) * 6;
+          const auraT = g.createRadialGradient(w * 0.5, trophyY, 8, w * 0.5, trophyY, glowR);
+          auraT.addColorStop(0, 'rgba(255, 240, 120, 0.82)');
+          auraT.addColorStop(0.6, 'rgba(255, 224, 51, 0.34)');
+          auraT.addColorStop(1, 'rgba(255, 224, 51, 0)');
+          g.fillStyle = auraT;
+          g.beginPath(); g.arc(w * 0.5, trophyY, glowR, 0, Math.PI * 2); g.fill();
           g.restore();
 
           ctx.drawProp(
@@ -388,30 +487,56 @@ export const bossKaijuStudio = {
             'trophy',
             w * 0.5,
             trophyY,
-            122 * trophyScale,
-            132 * trophyScale,
+            124 * trophyScale,
+            134 * trophyScale,
             Math.sin(t * 10) * (won ? 0.06 : 0.14)
           );
 
+          // Foreground Riveted Brass AWARD LIFT Deck anchored cleanly to bottom edge!
           if (!won) {
-            const bw = Math.min(310, w - 36);
-            const bh = 74;
-            const bx = (w - bw) / 2;
-            const by = h - bh - 16;
-            g.fillStyle = ctx.palette.ink;
+            const deckY = h - 108;
+            g.save();
+            g.fillStyle = '#1E1633';
+            g.strokeStyle = '#F59E0B';
+            g.lineWidth = 4.5;
             g.beginPath();
-            g.roundRect(bx + 5, by + 5, bw, bh, 18);
-            g.fill();
+            g.moveTo(0, deckY + 12); g.lineTo(24, deckY); g.lineTo(w - 24, deckY); g.lineTo(w, deckY + 12);
+            g.lineTo(w, h + 10); g.lineTo(0, h + 10);
+            g.closePath();
+            g.fill(); g.stroke();
+
+            const bw = Math.min(310, w - 44);
+            const bh = 68;
+            const bx = (w - bw) / 2;
+            const by = deckY + 20;
+            g.fillStyle = ctx.palette.ink;
+            g.beginPath(); g.roundRect(bx + 4, by + 5, bw, bh, 16); g.fill();
             g.fillStyle = ctx.palette.yellow;
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 5;
-            g.beginPath();
-            g.roundRect(bx, by, bw, bh, 18);
-            g.fill();
-            g.stroke();
-            ctx.scenes.drawCelText(g, `🏆 PRESENT TROPHY! (${trophyMashes}/${trophyGoal})`, w * 0.5, by + bh / 2 + 1, 18, ctx.palette.ink);
+            g.beginPath(); g.roundRect(bx, by, bw, bh, 16); g.fill(); g.stroke();
+            g.fillStyle = 'rgba(255,255,255,0.42)';
+            g.beginPath(); g.roundRect(bx + 12, by + 7, bw - 24, 12, 6); g.fill();
+            ctx.scenes.drawCelText(g, `🏆 LIFT TROPHY! (${trophyMashes}/${trophyGoal})`, w * 0.5, by + bh / 2 + 2, 18, ctx.palette.ink);
+            g.restore();
           }
         }
+
+        // 5. Integrated Soundstage Gantry Telemetry Header!
+        const hpW = Math.min(352, w - 32);
+        const hpX = (w - hpW) / 2;
+        g.save();
+        g.fillStyle = '#120B24';
+        g.strokeStyle = '#FFE066';
+        g.lineWidth = 3.5;
+        g.beginPath(); g.roundRect(hpX, 10, hpW, 28, 10); g.fill(); g.stroke();
+        const pct = overallPct();
+        g.fillStyle = won ? ctx.palette.mintDark : phase === 3 ? ctx.palette.tangerine : ctx.palette.magenta;
+        if (pct > 0) {
+          g.beginPath(); g.roundRect(hpX + 4, 14, Math.max(8, (hpW - 8) * (pct / 100)), 20, 7); g.fill();
+        }
+        ctx.scenes.drawCelText(g, `KAIJU MIKAN • PHASE ${phase}/3`, w * 0.5, 25, 13, ctx.palette.cream);
+        g.restore();
       },
       onTimeout() {
         if (!done) {

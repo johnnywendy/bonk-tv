@@ -1018,8 +1018,44 @@ check('Perspective Overhaul Batches 12 & 13: 8 rebuilt perspectives render clean
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
   const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(htmlSrc.includes('✨ REBUILT (52)'), 'index.html must display ✨ REBUILT (52)');
+  assert.match(htmlSrc, /✨ REBUILT \(\d+\)/, 'index.html must display ✨ REBUILT (N)');
+});
+
+// 30. Batches 14 & 15 (ALL 8 Boss Showdowns): headless 390×560 mobile render & REBUILT_SHOWCASE (60) parity
+check('Batches 14 & 15 Bosses (17, 18, 19, 28, 57, 58, 59, 60) render cleanly on mobile & list in REBUILT (60)', () => {
+  const bossIds = [
+    'boss-octo-wash',
+    'boss-sneeze-zilla',
+    'boss-ratings-finale',
+    'boss-kaiju-studio',
+    'boss-balcony-roast',
+    'boss-stunt-spectacular',
+    'boss-muppet-labs',
+    'boss-grand-orchestra',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      return () => {};
+    },
+  });
+  for (const id of bossIds) {
+    const mod = GAME_REGISTRY[id];
+    assert.ok(mod, `GAME_REGISTRY must include ${id}`);
+    const ctx = makeMockMicroCtx({ w: 390, h: 560, difficulty: 3, seed: 88 });
+    const inst = mod.create(ctx);
+    inst.update(0.05, 0.5, 390, 560);
+    inst.render(noopG, 390, 560, 0.5);
+  }
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  for (const id of bossIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('✨ REBUILT (60)'), 'index.html must display ✨ REBUILT (60)');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);
+
 

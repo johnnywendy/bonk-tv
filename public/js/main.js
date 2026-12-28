@@ -334,6 +334,54 @@ const REBUILT_SHOWCASE = [
     badge: '🐔 CHOIR HIGHWAY',
     note: 'Pitched 3/4 neon rhythm highway descending from Maestra Bella’s podium flanked by pipe-organs onto 4 brass-trimmed rubber-chicken pedestals.',
   },
+  {
+    id: 'boss-octo-wash',
+    num: '#17',
+    badge: '🎥 BOSS VIEWFINDER',
+    note: 'Wet CH-88 broadcast camera viewfinder peering into a 3/4 laundromat with fluffy lens suds, lunging suction tentacles & emergency breaker deck.',
+  },
+  {
+    id: 'boss-sneeze-zilla',
+    num: '#18',
+    badge: '🍨 PARLOR CUTAWAY',
+    note: '1950s retro soda-fountain parlor cutaway with scalloped awning, syrup shelf, flush marble counter, fluted sundae goblet & chrome cherry gantry.',
+  },
+  {
+    id: 'boss-ratings-finale',
+    num: '#19',
+    badge: '📺 CONTROL ROOM',
+    note: 'CH-88 Master Control switcher desk with analog VU meter, T-bar fader & studio glass overlooking Mikan, sparking cables & 1000% Applause-O-Meter.',
+  },
+  {
+    id: 'boss-kaiju-studio',
+    num: '#28',
+    badge: '🦖 KAIJU CHASE',
+    note: 'Low-angle 3rd-person soundstage runway looking up at 50-ft Kaiju Mikan, miniature studio dollies, overhead strobe boom-mics & hydraulic trophy lift.',
+  },
+  {
+    id: 'boss-balcony-roast',
+    num: '#57',
+    badge: '🎭 PROSCENIUM BOSS',
+    note: 'Ornate low-angle Broadway proscenium look-up with scalloped velvet swags, footlights, Rocket Mecha-Box #88, insult rockets & Applause Cannon.',
+  },
+  {
+    id: 'boss-stunt-spectacular',
+    num: '#58',
+    badge: '🎪 STUNT-CAM CHASE',
+    note: 'Continuous 3rd-person stunt-cam: foreshortened brass circus cannon sighting flaming fire-hoops, cloud-rush sky-dive & parachute custard pie drop.',
+  },
+  {
+    id: 'boss-muppet-labs',
+    num: '#59',
+    badge: '🧪 SILO CUTAWAY',
+    note: 'Subterranean reactor silo cutaway with bubbling mutagen vats, cantilevered Tesla coil arms, klaxon roof beacons & copper emergency abort console.',
+  },
+  {
+    id: 'boss-grand-orchestra',
+    num: '#60',
+    badge: '🎼 CONDUCTOR POV',
+    note: 'First-person conductor POV behind velvet sheet-music stand with gloved ivory baton, crystal sconces, pipe organs & crimson-arch Mega Gong.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

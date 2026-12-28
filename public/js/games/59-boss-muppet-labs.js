@@ -1,10 +1,12 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * BOSS 07 (STAGE 59): DR. SQUEAKS' MONSTER RAY!! ("BOSS: LAB MELTDOWN!")
- *   Phase 1: Tap all sparking power coils on the Monster Ray Emitter (skip overload decoys at LVL 7+)!
- *   Phase 2: Tap bouncing mutant neon lab blobs before they multiply!
- *   Phase 3: Smash the flashing red Emergency Cancel Switch right inside the glowing green sweet spot!
+ * Perspective: Dollhouse Cutaway — Multi-Tier Subterranean Reactor Silo Cutaway!
+ *   Phase 1: Tap sparking copper Tesla coils on the Monster Ray Emitter (skip overload mines at LVL 7+)!
+ *   Phase 2: Zap bouncing mutant neon blobs across the shattered containment decks!
+ *   Phase 3: Throw the bolted foreground copper EMERGENCY ABORT knife-switch in the green sweet spot!
  */
 const scalingSpec = {
   id: 'boss-muppet-labs',
@@ -44,18 +46,16 @@ export const bossMuppetLabs = {
     }));
     let coilsFixed = 0;
 
-    // Cycling overload decoy coils at LVL 7-10 (positioned safely clear of real coils)
     const decoyCoils = p.twist >= 1
       ? Array.from({ length: p.twist >= 2 ? 2 : 1 }, (_, i) => ({
           id: i,
           nx: i === 0 ? 0.50 : 0.84,
-          ny: i === 0 ? 0.72 : 0.72,
+          ny: 0.72,
           timer: 1.15,
         }))
       : [];
     let p1StunT = 0;
 
-    // Normalize P2 blob velocities to viewport dimensions so 390px and 1280px feel identical!
     const vxBase = DS.lerpLvl(ctx.difficulty, 0.17, 0.42);
     const vyBase = DS.lerpLvl(ctx.difficulty, 0.21, 0.48);
     const blobs = Array.from({ length: p.blobGoal }, (_, i) => ({
@@ -71,7 +71,7 @@ export const bossMuppetLabs = {
 
     let dialPhase = 0;
     let dialVal = 0.5;
-    let p3LockoutT = 0; // Wrong-tap lockout in Phase 3 closes spam exploit!
+    let p3LockoutT = 0;
     let leverPulled = 0;
 
     function overallPct() {
@@ -82,7 +82,6 @@ export const bossMuppetLabs = {
       if (done) return;
       if (phase === 1) {
         if (p1StunT > 0) return;
-        // Nearest-coil tap detection across unfixed coils & overload decoys!
         let bestTarget = null;
         let bestType = null;
         let bestD = Infinity;
@@ -128,7 +127,6 @@ export const bossMuppetLabs = {
           }
         }
       } else if (phase === 2) {
-        // Nearest-blob tap detection
         let bestBl = null;
         let bestD = Infinity;
         for (const bl of blobs) {
@@ -178,7 +176,6 @@ export const bossMuppetLabs = {
           ctx.progress(100);
           ctx.complete(true, bullseye ? 290 : 260);
         } else {
-          // 0.28s wrong-tap lockout closes spam exploit!
           p3LockoutT = 0.28;
           ctx.sound.bonk();
           ctx.juice.punch(7, 5, 0.04, 9);
@@ -209,14 +206,111 @@ export const bossMuppetLabs = {
       g.restore();
     }
 
+    function drawReactorSiloCutaway(g, w, h, t) {
+      const floorTopY = h * 0.72;
+      // Subterranean riveted reactor silo steel interior wall!
+      const wallGrad = g.createLinearGradient(0, 0, 0, floorTopY);
+      wallGrad.addColorStop(0, '#0F172A');
+      wallGrad.addColorStop(0.5, '#1E293B');
+      wallGrad.addColorStop(1, '#111827');
+      g.fillStyle = wallGrad;
+      g.fillRect(0, 0, w, floorTopY + 8);
+
+      // Horizontal steel silo ribbing & vertical conduit pipes
+      g.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      g.lineWidth = 3;
+      for (let ry = 80; ry < floorTopY; ry += 48) {
+        g.beginPath(); g.moveTo(16, ry); g.lineTo(w - 16, ry); g.stroke();
+      }
+
+      // Recessed glowing green specimen vats built into left & right bunker bays!
+      for (const side of [-1, 1]) {
+        const vx = side < 0 ? 44 : w - 44;
+        const vy = h * 0.34;
+        g.save();
+        g.fillStyle = '#064E3B';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath(); g.roundRect(vx - 18, vy - 54, 36, 108, 12); g.fill(); g.stroke();
+        // Glowing bubbling mutagen liquid inside vat
+        g.fillStyle = '#10B981';
+        g.beginPath(); g.roundRect(vx - 14, vy - 28, 28, 76, 8); g.fill();
+        g.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        for (let b = 0; b < 3; b++) {
+          const by = vy + 34 - ((t * 32 + b * 28) % 62);
+          g.beginPath(); g.arc(vx + (b - 1) * 6, by, 3.5, 0, Math.PI * 2); g.fill();
+        }
+        // Copper top & bottom vat endcaps
+        g.fillStyle = '#D97706';
+        g.fillRect(vx - 20, vy - 58, 40, 12); g.strokeRect(vx - 20, vy - 58, 40, 12);
+        g.fillRect(vx - 20, vy + 46, 40, 12); g.strokeRect(vx - 20, vy + 46, 40, 12);
+        g.restore();
+      }
+
+      // Upper steel catwalk mezzanine deck behind the emitter
+      CINE.drawCutawaySlab(g, 14, h * 0.52, w - 28, 16, {
+        topColor: '#64748B',
+        beamColor: '#334155',
+        joistColor: '#1E293B',
+        boltColor: '#FACC15',
+      });
+
+      // Perspective Steel Grated Silo Floor (bled edge-to-edge!)
+      CINE.drawPerspectiveFloor(g, {
+        x0: -68,
+        x1: w + 68,
+        topY: floorTopY,
+        botY: h,
+        topInset: 58,
+        cols: 8,
+        rows: 5,
+        topColor: '#334155',
+        botColor: '#1E293B',
+        seamColor: 'rgba(56, 189, 248, 0.22)',
+      });
+
+      // Thick Concrete & Steel Cutaway Bunker Side Walls!
+      g.fillStyle = '#334155';
+      g.strokeStyle = ctx.palette.ink;
+      g.lineWidth = 4;
+      g.fillRect(0, 48, 14, h); g.strokeRect(0, 48, 14, h);
+      g.fillRect(w - 14, 48, 14, h); g.strokeRect(w - 14, 48, 14, h);
+
+      // Structural Top Reactor Cutaway Roof Slab!
+      CINE.drawCutawaySlab(g, 0, 0, w, 54, {
+        topColor: '#FACC15',
+        beamColor: '#1E293B',
+        joistColor: '#0F172A',
+        boltColor: '#38BDF8',
+      });
+
+      // Twin flashing amber reactor klaxon warning beacons bolted under cutaway roof slab!
+      for (const side of [-1, 1]) {
+        const bx = side < 0 ? 48 : w - 48;
+        const pulse = 0.55 + Math.sin(t * 10 + side) * 0.45;
+        g.save();
+        g.fillStyle = `rgba(251, 146, 60, ${(pulse * 0.35).toFixed(2)})`;
+        g.beginPath(); g.arc(bx, 64, 24, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#475569';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.fillRect(bx - 12, 54, 24, 7); g.strokeRect(bx - 12, 54, 24, 7);
+        g.fillStyle = pulse > 0.5 ? '#FB923C' : '#9A3412';
+        g.beginPath(); g.arc(bx, 61, 9, 0, Math.PI); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }
+    }
+
     function drawMonsterRayEmitter(g, w, h, t) {
       const cx = w * 0.5;
-      const baseY = h * 0.84;
-      const topY = h * 0.22;
-      const towerW = Math.min(138, w * 0.34);
+      const baseY = h * 0.80;
+      const topY = h * 0.21;
+      const towerW = Math.min(144, w * 0.36);
+
+      // Grounded shadow beneath emitter reactor pedestal!
+      CINE.drawGroundedShadow(g, cx, baseY + 6, towerW * 0.72, 18, 0.44);
 
       g.save();
-      // Massive Cel-Shaded Monster Ray Emitter Chassis
       g.fillStyle = '#2B2444';
       g.strokeStyle = ctx.palette.ink;
       g.lineWidth = 5;
@@ -226,8 +320,21 @@ export const bossMuppetLabs = {
       g.lineTo(cx + towerW * 0.38, topY + 34);
       g.lineTo(cx + towerW * 0.58, baseY);
       g.closePath();
-      g.fill();
+      g.fill(); g.stroke();
+
+      // Armored vertical panel seams, rivets & glowing cyan cooling-vent slats on emitter chassis!
+      g.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(cx - towerW * 0.22, topY + 42); g.lineTo(cx - towerW * 0.32, baseY - 30);
+      g.moveTo(cx + towerW * 0.22, topY + 42); g.lineTo(cx + towerW * 0.32, baseY - 30);
       g.stroke();
+      // Glowing cyan cooling-fin slits above & below core
+      g.fillStyle = won ? '#2EE89E' : '#38BDF8';
+      for (let sl = 0; sl < 3; sl++) {
+        g.fillRect(cx - 20, topY + 60 + sl * 12, 40, 5);
+        g.fillRect(cx - 26, baseY - 76 + sl * 12, 52, 5);
+      }
 
       // Hazard yellow-black stripes across base
       g.fillStyle = ctx.palette.yellow;
@@ -237,49 +344,29 @@ export const bossMuppetLabs = {
         g.fillRect(cx + s * 22 - 5, baseY - 26, 10, 18);
       }
 
-      // Glowing Neon Plasma Core Chamber in center of emitter!
       const coreR = Math.min(34, towerW * 0.26);
       const coreY = (topY + baseY) * 0.52;
       g.fillStyle = won ? ctx.palette.mint : phase === 3 ? ctx.palette.magenta : ctx.palette.cyan;
       g.strokeStyle = ctx.palette.ink;
       g.lineWidth = 4;
-      g.beginPath();
-      g.arc(cx, coreY, coreR + Math.sin(t * 14) * 3, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      g.beginPath(); g.arc(cx, coreY, coreR + Math.sin(t * 14) * 3, 0, Math.PI * 2); g.fill(); g.stroke();
 
-      g.fillStyle = '#FFFFFF';
-      g.globalAlpha = 0.65;
-      g.beginPath();
-      g.arc(cx - coreR * 0.25, coreY - coreR * 0.25, coreR * 0.32, 0, Math.PI * 2);
-      g.fill();
-      g.globalAlpha = 1;
+      g.fillStyle = 'rgba(255,255,255,0.65)';
+      g.beginPath(); g.arc(cx - coreR * 0.25, coreY - coreR * 0.25, coreR * 0.32, 0, Math.PI * 2); g.fill();
 
       // Top Parabolic Ray Dish + Emitter Tip
       g.fillStyle = '#536287';
       g.strokeStyle = ctx.palette.ink;
       g.lineWidth = 4.5;
-      g.beginPath();
-      g.arc(cx, topY + 34, towerW * 0.44, Math.PI, 0);
-      g.closePath();
-      g.fill();
-      g.stroke();
+      g.beginPath(); g.arc(cx, topY + 34, towerW * 0.44, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
 
-      // Glowing emitter orb on dish tip
       g.fillStyle = won ? ctx.palette.mint : ctx.palette.yellow;
-      g.beginPath();
-      g.arc(cx, topY + 6, 14 + Math.sin(t * 20) * 2.5, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      g.beginPath(); g.arc(cx, topY + 6, 14 + Math.sin(t * 20) * 2.5, 0, Math.PI * 2); g.fill(); g.stroke();
 
-      // Energy beam pulsing upward if ray is still active!
       if (!won) {
-        g.fillStyle = phase === 3 ? 'rgba(255, 46, 136, 0.25)' : 'rgba(29, 233, 233, 0.22)';
+        g.fillStyle = phase === 3 ? 'rgba(255, 46, 136, 0.28)' : 'rgba(29, 233, 233, 0.24)';
         g.beginPath();
-        g.moveTo(cx - 10, topY);
-        g.lineTo(cx - 32, 42);
-        g.lineTo(cx + 32, 42);
-        g.lineTo(cx + 10, topY);
+        g.moveTo(cx - 10, topY); g.lineTo(cx - 32, 54); g.lineTo(cx + 32, 54); g.lineTo(cx + 10, topY);
         g.closePath();
         g.fill();
       }
@@ -311,7 +398,6 @@ export const bossMuppetLabs = {
         if (done) return;
 
         if (phase === 1) {
-          // Cycle decoy coil positions cleanly along bottom-side slots at LVL 7-10
           for (const dc of decoyCoils) {
             dc.timer -= dt;
             if (dc.timer <= 0) {
@@ -337,50 +423,58 @@ export const bossMuppetLabs = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawChaosLab(g, w, h, t);
+        drawReactorSiloCutaway(g, w, h, t);
 
-        const hpW = Math.min(360, w - 32);
-        const hpX = (w - hpW) / 2;
-        g.fillStyle = ctx.palette.plum950; g.strokeStyle = ctx.palette.ink; g.lineWidth = 4;
-        g.beginPath(); g.roundRect(hpX, 14, hpW, 28, 12); g.fill(); g.stroke();
-        g.fillStyle = won ? ctx.palette.mintDark : ctx.palette.cyan;
-        g.beginPath(); g.roundRect(hpX + 4, 18, (hpW - 8) * (overallPct() / 100), 20, 8); g.fill();
-        ctx.scenes.drawCelText(g, `MONSTER RAY • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
-
-        // Towering Cel-Shaded Monster Ray Emitter in background!
         const emitter = drawMonsterRayEmitter(g, w, h, t);
 
-        // Dr. Squeaks scaled cleanly clear of left edge with white sticker outline!
-        const squeaksSize = Math.min(104, w * 0.24);
-        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : p1StunT > 0 || p3LockoutT > 0 ? 'shocked' : 'panic', Math.max(squeaksSize * 0.5 + 8, w * 0.14), h * 0.77, squeaksSize, {
-          sticker: true,
+        // Dr. Squeaks standing grounded on the grated silo floor (sticker: false!)
+        const squeaksSize = Math.min(106, w * 0.25);
+        const squeaksX = Math.max(squeaksSize * 0.5 + 16, w * 0.16);
+        CINE.drawGroundedShadow(g, squeaksX, h * 0.85, 34, 10, 0.4);
+        ctx.drawPuppet(g, 'mouse', won ? 'hyped' : p1StunT > 0 || p3LockoutT > 0 ? 'shocked' : 'panic', squeaksX, h * 0.78, squeaksSize, {
+          sticker: false,
           armWave: t * 18,
         });
 
         if (phase === 1) {
-          // Cel-shaded Copper Tesla Coils with glowing glass bulbs & breaker levers!
           for (const c of coils) {
             const cx = c.nx * w;
             const cy = c.ny * h;
+            // Cantilevered steel conduit arm bolting each Tesla coil physically into the emitter chassis!
+            g.save();
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 12;
+            g.lineCap = 'round';
+            g.beginPath(); g.moveTo(emitter.cx, cy + 16); g.lineTo(cx, cy + 16); g.stroke();
+            g.strokeStyle = '#64748B';
+            g.lineWidth = 6;
+            g.stroke();
+            g.restore();
+
             if (!c.fixed) {
               drawCracklingArc(g, emitter.cx, emitter.coreY, cx, cy, t, c.id * 1.9, ctx.palette.cyan);
             }
             g.save();
             g.translate(cx, cy);
-            // Copper base pedestal + rings
+            // Copper base pedestal + stacked solenoid rings!
             g.fillStyle = c.fixed ? '#475569' : '#D97706';
             g.strokeStyle = ctx.palette.ink;
             g.lineWidth = 3.5;
-            g.beginPath(); g.roundRect(-20, 4, 40, 22, 6); g.fill(); g.stroke();
-            // Glass Tesla bulb orb (bright sparking yellow when live, dimmed mint when disabled!)
-            const r = c.fixed ? 18 : 22 + Math.sin(t * 16 + c.phase) * 2.5;
+            g.beginPath(); g.roundRect(-22, 4, 44, 24, 6); g.fill(); g.stroke();
+            g.fillStyle = '#F59E0B';
+            g.fillRect(-18, 9, 36, 4);
+            g.fillRect(-18, 17, 36, 4);
+            const r = c.fixed ? 18 : 23 + Math.sin(t * 16 + c.phase) * 2.5;
+            if (!c.fixed) {
+              g.fillStyle = 'rgba(255, 224, 51, 0.25)';
+              g.beginPath(); g.arc(0, -10, r + 9, 0, Math.PI * 2); g.fill();
+            }
             g.fillStyle = c.fixed ? ctx.palette.mint : ctx.palette.yellow;
             g.beginPath(); g.arc(0, -10, r, 0, Math.PI * 2); g.fill(); g.stroke();
             ctx.scenes.drawCelText(g, c.fixed ? '✔' : '⚡', 0, -9, 18, ctx.palette.ink);
             g.restore();
           }
 
-          // Spiky Black-and-Crimson Overload Hazard Mines (LVL 7-10 twist — distinct silhouette!)
           for (const dc of decoyCoils) {
             const dx = dc.nx * w;
             const dy = dc.ny * h;
@@ -399,20 +493,10 @@ export const bossMuppetLabs = {
               else g.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
             }
             g.closePath();
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
             g.restore();
             ctx.scenes.drawCelText(g, '✕', dx, dy + 1, 20, '#FF1E56');
           }
-
-          ctx.scenes.drawCelText(
-            g,
-            decoyCoils.length > 0 ? `PHASE 1: TAP ⚡ COILS (SKIP ☠️)! (${coilsFixed}/${p.coilCount})` : `PHASE 1: TAP SPARKING COILS! (${coilsFixed}/${p.coilCount})`,
-            w * 0.5,
-            h * 0.93,
-            14,
-            ctx.palette.yellow
-          );
         } else if (phase === 2) {
           for (const bl of blobs) {
             if (bl.zapped) continue;
@@ -420,97 +504,84 @@ export const bossMuppetLabs = {
               g.save();
               g.strokeStyle = ctx.palette.yellow;
               g.lineWidth = 5;
-              g.beginPath();
-              g.arc(bl.x, bl.y, 44 + Math.sin(t * 16) * 4, 0, Math.PI * 2);
-              g.stroke();
+              g.beginPath(); g.arc(bl.x, bl.y, 44 + Math.sin(t * 16) * 4, 0, Math.PI * 2); g.stroke();
               g.restore();
             }
             ctx.drawProp(g, 'mutantBlob', bl.x, bl.y, bl.golden ? 92 : 84, bl.golden ? 86 : 78, Math.sin(t * 10 + bl.id) * 0.16);
             if (bl.golden) ctx.scenes.drawCelText(g, '×2⚡', bl.x, bl.y - 34, 15, ctx.palette.yellow);
           }
-          ctx.scenes.drawCelText(g, `PHASE 2: ZAP MUTANT BLOBS! GOLD = ×2! (${blobsZapped}/${p.blobGoal})`, w * 0.5, h * 0.93, 14, ctx.palette.lime);
         } else {
+          // Phase 3: Foreground Bolted Copper EMERGENCY ABORT Console anchored off bottom edge!
           const hot = Math.abs(dialVal - 0.5) <= p.dialTol && p3LockoutT <= 0;
-          const bw = Math.min(340, w - 44);
+          const deskTop = h - 186;
+          const bw = Math.min(320, w - 48);
           const bx = (w - bw) / 2;
-          const by = h * 0.46;
+          const by = deskTop + 26;
 
-          // Timing Meter Bar
           g.save();
-          g.fillStyle = ctx.palette.plum950;
+          // Heavy copper-trimmed reactor abort console extending off bottom edge
+          g.fillStyle = '#1E293B';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 5;
           g.beginPath();
-          g.roundRect(bx, by, bw, 42, 14);
-          g.fill();
-          g.stroke();
+          g.moveTo(0, deskTop + 14); g.lineTo(24, deskTop); g.lineTo(w - 24, deskTop); g.lineTo(w, deskTop + 14);
+          g.lineTo(w, h + 10); g.lineTo(0, h + 10);
+          g.closePath();
+          g.fill(); g.stroke();
 
+          // Recessed glowing sweet-spot oscilloscope track
+          g.fillStyle = '#090D16';
+          g.strokeStyle = '#D97706';
+          g.lineWidth = 4;
+          g.beginPath(); g.roundRect(bx, by, bw, 42, 12); g.fill(); g.stroke();
           g.fillStyle = ctx.palette.mint;
           g.fillRect(bx + (0.5 - p.dialTol) * bw, by + 5, p.dialTol * 2 * bw, 32);
           g.fillStyle = p3LockoutT > 0 ? ctx.palette.magenta : ctx.palette.yellow;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 3;
-          g.beginPath();
-          g.roundRect(bx + dialVal * bw - 8, by - 8, 16, 58, 5);
-          g.fill();
-          g.stroke();
+          g.beginPath(); g.roundRect(bx + dialVal * bw - 8, by - 7, 16, 56, 5); g.fill(); g.stroke();
 
-          // Big Flashing Red Emergency Cancel Lever Console!
+          // Big Flashing Red ABORT Switch + Physical Knife-Switch Lever!
           const lx = w * 0.5;
-          const ly = h * 0.69;
+          const ly = deskTop + 122;
           const flash = Math.sin(t * 18) > 0;
-          // Console box
-          g.fillStyle = '#3B285A';
-          g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4.5;
-          g.beginPath();
-          g.roundRect(lx - 78, ly - 24, 156, 62, 14);
-          g.fill();
-          g.stroke();
 
-          // Flashing red emergency dome / lever arm
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 10;
           g.lineCap = 'round';
-          g.beginPath();
-          g.moveTo(lx + 46, ly + 8);
-          g.lineTo(lx + 46, leverPulled ? ly + 28 : ly - 32);
-          g.stroke();
+          g.beginPath(); g.moveTo(lx + 72, ly + 8); g.lineTo(lx + 72, leverPulled ? ly + 28 : ly - 32); g.stroke();
           g.strokeStyle = '#DCE6F2';
           g.lineWidth = 4.5;
           g.stroke();
 
-          // Big red lever knob
           g.fillStyle = won ? ctx.palette.mint : flash ? '#FF2E55' : '#C9143B';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 3.5;
-          g.beginPath();
-          g.arc(lx + 46, leverPulled ? ly + 28 : ly - 34, 14, 0, Math.PI * 2);
-          g.fill();
-          g.stroke();
+          g.beginPath(); g.arc(lx + 72, leverPulled ? ly + 28 : ly - 34, 14, 0, Math.PI * 2); g.fill(); g.stroke();
 
-          // Big flashing red STOP button pad
-          g.fillStyle = won ? ctx.palette.mint : hot ? '#FF4D6D' : flash ? '#FF1E56' : '#B8143B';
+          g.fillStyle = won ? ctx.palette.mint : hot ? '#2EE89E' : flash ? '#EF4444' : '#B91C1C';
           g.strokeStyle = ctx.palette.ink;
-          g.lineWidth = 4;
-          g.beginPath();
-          g.roundRect(lx - 64, ly - 12, 86, 38, 10);
-          g.fill();
-          g.stroke();
-          ctx.scenes.drawCelText(g, won ? 'SAFE!' : 'ABORT!', lx - 21, ly + 8, 15, ctx.palette.cream);
+          g.lineWidth = 4.5;
+          g.beginPath(); g.roundRect(lx - 96, ly - 24, 134, 54, 12); g.fill(); g.stroke();
+          ctx.scenes.drawCelText(g, won ? 'SAFE!' : hot ? 'ABORT NOW!' : 'ABORT', lx - 29, ly + 4, 16, hot ? ctx.palette.ink : ctx.palette.cream);
           g.restore();
-
-          ctx.scenes.drawComicPill(
-            g,
-            p3LockoutT > 0 ? 'LOCKED! WAIT FOR GREEN!' : hot ? '🛑 CANCEL SELF-DESTRUCT NOW!! 🛑' : 'TAP IN GREEN ZONE TO CANCEL!',
-            w * 0.5,
-            h * 0.87,
-            p3LockoutT > 0 ? ctx.palette.magenta : hot ? ctx.palette.mint : ctx.palette.yellow,
-            p3LockoutT > 0 ? ctx.palette.cream : ctx.palette.ink,
-            15,
-            0
-          );
         }
+
+        // Integrated Silo Cutaway Telemetry Header
+        const hpW = Math.min(352, w - 32);
+        const hpX = (w - hpW) / 2;
+        g.save();
+        g.fillStyle = '#0B1120';
+        g.strokeStyle = '#38BDF8';
+        g.lineWidth = 3.5;
+        g.beginPath(); g.roundRect(hpX, 11, hpW, 28, 10); g.fill(); g.stroke();
+        g.fillStyle = won ? ctx.palette.mintDark : ctx.palette.cyan;
+        const pct = overallPct();
+        if (pct > 0) {
+          g.beginPath(); g.roundRect(hpX + 4, 15, Math.max(8, (hpW - 8) * (pct / 100)), 20, 7); g.fill();
+        }
+        ctx.scenes.drawCelText(g, `MONSTER RAY • PHASE ${phase}/3`, w * 0.5, 26, 12.5, ctx.palette.cream);
+        g.restore();
       },
       onTimeout() {
         if (!done) {

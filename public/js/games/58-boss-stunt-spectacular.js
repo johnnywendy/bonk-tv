@@ -1,10 +1,12 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * BOSS 06 (STAGE 58): ROCCO'S MEGA STUNT!! ("BOSS: MEGA STUNT!")
- *   Phase 1: Tap when aligned to blast Rocco through moving rings of fire! (1 hit per crossing)
- *   Phase 2: Mid-air steer Rocco across 3 lanes past flying rubber chickens!
- *   Phase 3: Tap to nail the precision parachute bullseye into the giant custard pie!
+ * Perspective: 3rd-Person Continuous Stunt-Cam!
+ *   Phase 1: Low rear-3/4 behind Rocco's circus cannon sighting a flaming fire-hoop under the big top!
+ *   Phase 2: High-altitude downward cloud-rush sky-dive dodging rubber chickens across 3 wind-lanes!
+ *   Phase 3: Downward parachute-cam descending onto a colossal giant custard pie in the sawdust ring!
  */
 const scalingSpec = {
   id: 'boss-stunt-spectacular',
@@ -37,7 +39,6 @@ export const bossStuntSpectacular = {
     let done = false;
     let won = false;
 
-    // Phase 1: Single-pass latch prevents triple-tapping one fire-ring crossing!
     let ringsCleared = 0;
     let ringPhase = 0;
     let hitThisCrossing = false;
@@ -45,7 +46,6 @@ export const bossStuntSpectacular = {
     let launchAnimT = 0;
     const cannonSpring = ctx.spring(1, 340, 12);
 
-    // Phase 2: Viewport-scaled steering + lane rails + touch drag + 2-3 HP
     let lane = 1;
     let roccoX = ctx.w * 0.5;
     let dodged = 0;
@@ -55,7 +55,6 @@ export const bossStuntSpectacular = {
     let chickenT = 0.2;
     const chickens = [];
 
-    // Phase 3: Parachute bullseye with 0.28s miss lockout!
     let chutePhase = 0;
     let chuteXFrac = 0.5;
     let p3LockoutT = 0;
@@ -79,7 +78,7 @@ export const bossStuntSpectacular = {
         if (p1LockoutT > 0) return;
         const offset = Math.abs(Math.sin(ringPhase));
         if (offset <= 0.45) {
-          if (hitThisCrossing) return; // Max 1 hit per fire-ring crossing!
+          if (hitThisCrossing) return;
           hitThisCrossing = true;
           ringsCleared++;
           launchAnimT = 0.28;
@@ -117,13 +116,106 @@ export const bossStuntSpectacular = {
           ctx.progress(100);
           ctx.complete(true, 260);
         } else {
-          // 0.28s miss lockout closes spam exploit in Phase 3!
           p3LockoutT = 0.28;
           ctx.sound.bonk();
           ctx.juice.punch(6, 5, 0.04, 8);
           ctx.juice.popWord('WAIT FOR PIE!!', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.magenta, 26);
         }
       }
+    }
+
+    function drawBigTopBackdrop(g, w, h, t, floorTopY) {
+      // Red & cream radiating circus big-top canopy behind ring!
+      const apexX = w * 0.5;
+      const apexY = 58;
+      g.fillStyle = '#1E1138';
+      g.fillRect(0, 0, w, floorTopY + 8);
+      const stripes = 12;
+      for (let i = 0; i < stripes; i++) {
+        const a0 = (i / stripes) * Math.PI;
+        const a1 = ((i + 1) / stripes) * Math.PI;
+        g.fillStyle = i % 2 === 0 ? '#B91C1C' : '#FEF3C7';
+        g.beginPath();
+        g.moveTo(apexX, apexY);
+        g.lineTo(apexX + Math.cos(a0) * Math.max(w, h), apexY + Math.sin(a0) * Math.max(w, h));
+        g.lineTo(apexX + Math.cos(a1) * Math.max(w, h), apexY + Math.sin(a1) * Math.max(w, h));
+        g.closePath();
+        g.fill();
+      }
+      // Atmospheric shadow glaze so foreground fire ring & puppets pop cleanly!
+      const shade = g.createLinearGradient(0, 50, 0, floorTopY);
+      shade.addColorStop(0, 'rgba(15, 10, 32, 0.64)');
+      shade.addColorStop(0.55, 'rgba(20, 12, 36, 0.42)');
+      shade.addColorStop(1, 'rgba(20, 12, 36, 0.72)');
+      g.fillStyle = shade;
+      g.fillRect(0, 0, w, floorTopY + 8);
+
+      // Draped colorful circus bunting pennants across upper canopy
+      g.save();
+      const cols = ['#FFE033', '#1DE9E9', '#FF2E88', '#2EE89E'];
+      g.strokeStyle = ctx.palette.ink;
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(0, 82); g.quadraticCurveTo(w * 0.5, 118, w, 82); g.stroke();
+      for (let k = 0; k < 9; k++) {
+        const u = (k + 0.5) / 9;
+        const px = u * w;
+        const py = 82 + 4 * u * (1 - u) * 36;
+        g.fillStyle = cols[k % cols.length];
+        g.beginPath();
+        g.moveTo(px - 14, py); g.lineTo(px + 14, py); g.lineTo(px, py + 24 + Math.sin(t * 6 + k) * 2);
+        g.closePath();
+        g.fill(); g.stroke();
+      }
+      g.restore();
+
+      // Sweeping golden big-top circus spotlight cones & cheering audience bleacher silhouettes!
+      g.save();
+      for (const side of [-1, 1]) {
+        const bx = side < 0 ? w * 0.2 : w * 0.8;
+        const sway = Math.sin(t * 2 + side) * 44;
+        const beam = g.createLinearGradient(bx, 58, bx + sway, floorTopY);
+        beam.addColorStop(0, 'rgba(255, 224, 102, 0.24)');
+        beam.addColorStop(1, 'rgba(255, 224, 102, 0)');
+        g.fillStyle = beam;
+        g.beginPath();
+        g.moveTo(bx - 12, 58); g.lineTo(bx + 12, 58);
+        g.lineTo(bx + sway + 62, floorTopY); g.lineTo(bx + sway - 62, floorTopY);
+        g.closePath();
+        g.fill();
+      }
+      // Silhouette cheering circus bleachers tucked right behind the ring curb!
+      g.fillStyle = '#1E102E';
+      g.fillRect(0, floorTopY - 34, w, 24);
+      for (let hx = 14; hx < w; hx += 22) {
+        const bob = Math.abs(Math.sin(t * 7 + hx)) * 3;
+        g.beginPath(); g.arc(hx, floorTopY - 28 - bob, 7, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
+
+      // 1-Point Perspective Sawdust Circus Arena Floor (bled edge-to-edge!)
+      CINE.drawPerspectiveFloor(g, {
+        x0: -68,
+        x1: w + 68,
+        topY: floorTopY,
+        botY: h,
+        topInset: 62,
+        cols: 8,
+        rows: 6,
+        topColor: '#D97706',
+        botColor: '#92400E',
+        seamColor: 'rgba(120, 53, 15, 0.24)',
+      });
+      // Red/white circus curb rail around sawdust horizon
+      g.save();
+      const segW = w / 10;
+      for (let s = 0; s < 10; s++) {
+        g.fillStyle = s % 2 === 0 ? '#EF4444' : '#FFFDF7';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.fillRect(s * segW, floorTopY - 12, segW, 14);
+        g.strokeRect(s * segW, floorTopY - 12, segW, 14);
+      }
+      g.restore();
     }
 
     return {
@@ -165,12 +257,10 @@ export const bossStuntSpectacular = {
 
         if (phase === 1) {
           ringPhase += p.ringSpeed * dt;
-          // Unlatch once ring clearly sweeps away from center!
           if (Math.abs(Math.sin(ringPhase)) > 0.58) {
             hitThisCrossing = false;
           }
         } else if (phase === 2) {
-          // Smooth viewport-scaled horizontal lerp across lanes
           roccoX += (laneX(lane, w) - roccoX) * Math.min(1, dt * 18);
           chickenT -= dt;
           if (chickenT <= 0 && dodged + chickens.length < p.dodgeGoal) {
@@ -231,32 +321,37 @@ export const bossStuntSpectacular = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawStuntArena(g, w, h, t);
-
-        const hpW = Math.min(360, w - 32);
-        const hpX = (w - hpW) / 2;
-        g.fillStyle = ctx.palette.plum950; g.strokeStyle = ctx.palette.ink; g.lineWidth = 4;
-        g.beginPath(); g.roundRect(hpX, 14, hpW, 28, 12); g.fill(); g.stroke();
-        g.fillStyle = won ? ctx.palette.mintDark : ctx.palette.tangerine;
-        g.beginPath(); g.roundRect(hpX + 4, 18, (hpW - 8) * (overallPct() / 100), 20, 8); g.fill();
-        ctx.scenes.drawCelText(g, `ROCCO'S MEGA STUNT • PHASE ${phase}/3`, w * 0.5, 29, 13, ctx.palette.cream);
 
         if (phase === 1) {
+          const floorTopY = h * 0.64;
+          drawBigTopBackdrop(g, w, h, t, floorTopY);
+
           const rx = w * 0.5 + Math.sin(ringPhase) * w * 0.3;
-          const ry = h * 0.45;
-          const ringR = Math.min(64, w * 0.15);
+          const ry = h * 0.43;
+          const ringR = Math.min(68, w * 0.17);
           const aligned = Math.abs(Math.sin(ringPhase)) <= 0.45 && !hitThisCrossing && p1LockoutT <= 0;
 
-          // Center cannon aim line
+          // Perspective cannon trajectory laser-sight aiming straight down the big-top center!
           g.save();
-          g.strokeStyle = aligned ? 'rgba(46, 232, 158, 0.55)' : 'rgba(255, 224, 51, 0.25)';
-          g.lineWidth = 3;
-          g.setLineDash([8, 8]);
+          const sightGrad = g.createLinearGradient(w * 0.5, h * 0.78, w * 0.5, h * 0.2);
+          sightGrad.addColorStop(0, aligned ? 'rgba(46, 232, 158, 0.72)' : 'rgba(255, 224, 51, 0.32)');
+          sightGrad.addColorStop(1, 'rgba(255, 224, 51, 0)');
+          g.fillStyle = sightGrad;
           g.beginPath();
-          g.moveTo(w * 0.5, h * 0.78);
-          g.lineTo(w * 0.5, h * 0.24);
-          g.stroke();
-          g.setLineDash([]);
+          g.moveTo(w * 0.5 - 26, h * 0.78);
+          g.lineTo(w * 0.5 + 26, h * 0.78);
+          g.lineTo(w * 0.5 + 8, h * 0.22);
+          g.lineTo(w * 0.5 - 8, h * 0.22);
+          g.closePath();
+          g.fill();
+
+          // Overhead gantry cable suspending the flaming ring
+          g.strokeStyle = '#94A3B8';
+          g.lineWidth = 4;
+          g.beginPath(); g.moveTo(rx, 54); g.lineTo(rx, ry - ringR - 6); g.stroke();
+
+          // Grounded shadow cast by suspended fire ring onto sawdust floor!
+          CINE.drawGroundedShadow(g, rx, floorTopY + 34, ringR * 0.9, 14, 0.34);
 
           // Animated Licking Flames around the Fire Ring!
           const flameCount = 14;
@@ -276,11 +371,9 @@ export const bossStuntSpectacular = {
             g.lineTo(tipX, tipY);
             g.lineTo(fx + Math.cos(ang - 1.3) * 8, fy + Math.sin(ang - 1.3) * 8);
             g.closePath();
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
           }
 
-          // Ring steel hoop
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 15;
           g.beginPath(); g.arc(rx, ry, ringR, 0, Math.PI * 2); g.stroke();
@@ -289,99 +382,160 @@ export const bossStuntSpectacular = {
           g.beginPath(); g.arc(rx, ry, ringR, 0, Math.PI * 2); g.stroke();
           g.restore();
 
-          // Cannon Prop + Rocco launching upward on ring clear!
+          // Foreground 3rd-Person Circus Cannon & Rocco launching through the hoop!
           const cs = cannonSpring.v;
-          const launchY = launchAnimT > 0 ? h * 0.74 - Math.sin((1 - launchAnimT / 0.28) * Math.PI) * (h * 0.42) : h * 0.74;
-          ctx.drawPuppet(g, 'goat', aligned ? 'hyped' : p1LockoutT > 0 ? 'shocked' : 'smug', w * 0.5, launchY - 26, Math.min(104, w * 0.23), {
-            sticker: true,
+          const launchY = launchAnimT > 0 ? h * 0.72 - Math.sin((1 - launchAnimT / 0.28) * Math.PI) * (h * 0.42) : h * 0.72;
+          ctx.drawPuppet(g, 'goat', aligned ? 'hyped' : p1LockoutT > 0 ? 'shocked' : 'smug', w * 0.5, launchY - 22, Math.min(112, w * 0.27), {
+            sticker: false,
             armWave: t * 14,
           });
+
+          CINE.drawGroundedShadow(g, w * 0.5, h * 0.93, 94, 20, 0.46);
           g.save();
-          g.translate(w * 0.5, h * 0.80);
+          g.translate(w * 0.5, h * 0.86);
           g.scale(1 + (cs - 1) * 0.14, 1 - (cs - 1) * 0.14);
-          ctx.drawProp(g, 'cannon', 0, 0, 124, 92, -Math.PI * 0.5);
+
+          // Twin symmetrical wooden spoked circus cannon carriage wheels flanking the breech!
+          for (const side of [-1, 1]) {
+            g.fillStyle = '#DC2626';
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 4.5;
+            g.beginPath(); g.ellipse(side * 66, 20, 18, 40, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+            g.fillStyle = '#FACC15';
+            g.beginPath(); g.ellipse(side * 66, 20, 7, 15, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+          }
+
+          // Heavy riveted oak carriage frame anchored cleanly off bottom edge
+          g.fillStyle = '#7C2D12';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 4.5;
+          g.beginPath(); g.roundRect(-58, 12, 116, 100, 12); g.fill(); g.stroke();
+
+          // True 3rd-Person Foreshortened Brass-Banded Circus Cannon Barrel aimed downrange!
+          const barrelGrad = g.createLinearGradient(-46, 0, 46, 0);
+          barrelGrad.addColorStop(0, '#1E1B4B');
+          barrelGrad.addColorStop(0.35, '#4338CA');
+          barrelGrad.addColorStop(0.65, '#312E81');
+          barrelGrad.addColorStop(1, '#1E1B4B');
+          g.fillStyle = barrelGrad;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(-46, 24);
+          g.lineTo(-30, -64);
+          g.lineTo(30, -64);
+          g.lineTo(46, 24);
+          g.closePath();
+          g.fill(); g.stroke();
+
+          // Gleaming golden muzzle crown & breech bands + crimson circus star decal!
+          g.fillStyle = '#FACC15';
+          g.beginPath(); g.roundRect(-34, -72, 68, 14, 5); g.fill(); g.stroke();
+          g.fillRect(-40, -14, 80, 9); g.strokeRect(-40, -14, 80, 9);
+          ctx.scenes.drawCelText(g, '★', 0, -34, 24, '#FF2E88');
+
+          // Diegetic glowing FIRE / RING brass ignition lamp bolted on cannon breech!
+          g.fillStyle = aligned ? ctx.palette.mint : p1LockoutT > 0 ? ctx.palette.magenta : '#FACC15';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath(); g.roundRect(-50, 26, 100, 28, 10); g.fill(); g.stroke();
+          ctx.scenes.drawCelText(g, aligned ? '🔥 FIRE!!' : `RING ${ringsCleared}/${p.ringGoal}`, 0, 41, 13, ctx.palette.ink);
+          g.restore();
+        } else if (phase === 2) {
+          // High-Altitude Sky-Dive Chase! Deep cerulean sky + rushing clouds + tiny distant circus tent!
+          const sky = g.createLinearGradient(0, 0, 0, h);
+          sky.addColorStop(0, '#0284C7');
+          sky.addColorStop(0.55, '#38BDF8');
+          sky.addColorStop(1, '#BAE6FD');
+          g.fillStyle = sky;
+          g.fillRect(0, 0, w, h);
+
+          // Scrolling fluffy sky-dive cloud banks rushing upward past camera!
+          g.save();
+          for (let c = 0; c < 8; c++) {
+            const cy = ((c * 140 - t * 240) % (h + 160) + (h + 160)) % (h + 160) - 80;
+            const cx = c % 2 === 0 ? w * 0.08 : w * 0.92;
+            g.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            g.beginPath();
+            g.arc(cx, cy, 48, 0, Math.PI * 2);
+            g.arc(cx + (c % 2 === 0 ? 34 : -34), cy + 16, 36, 0, Math.PI * 2);
+            g.fill();
+          }
+          // Vertical wind speedlines selling high-speed terminal velocity!
+          g.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+          g.lineWidth = 2.5;
+          for (let s = 0; s < 10; s++) {
+            const sx = ((s * 43 + 17) % 100) * 0.01 * w;
+            const sy = ((s * 97 - t * 520) % h + h) % h;
+            g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy + 44); g.stroke();
+          }
           g.restore();
 
-          ctx.scenes.drawComicPill(
-            g,
-            aligned ? '🔥 BLAST THROUGH RING!! 🔥' : hitThisCrossing ? 'WAIT FOR NEXT PASS!' : `TAP WHEN RING CENTERS (${ringsCleared}/${p.ringGoal})`,
-            w * 0.5,
-            h - 26,
-            aligned ? ctx.palette.mint : ctx.palette.yellow,
-            ctx.palette.ink,
-            14,
-            0
-          );
-        } else if (phase === 2) {
-          // 3 Glowing Lane Rails for Sky Dodge!
+          // 3 Glowing Cloud-Tunnel Wind-Stream Lanes!
           const bandW = w * 0.25;
           for (let l = 0; l < 3; l++) {
             const lx = laneX(l, w);
             const active = l === lane;
             g.save();
-            g.fillStyle = active ? 'rgba(29, 233, 233, 0.16)' : 'rgba(255, 255, 255, 0.05)';
-            g.strokeStyle = active ? 'rgba(29, 233, 233, 0.65)' : 'rgba(255, 255, 255, 0.16)';
-            g.lineWidth = active ? 3 : 1.5;
-            g.beginPath();
-            g.roundRect(lx - bandW * 0.5, h * 0.14, bandW, h * 0.74, 14);
-            g.fill();
-            g.stroke();
+            g.fillStyle = active ? 'rgba(255, 255, 255, 0.24)' : 'rgba(15, 23, 42, 0.08)';
+            g.strokeStyle = active ? '#FFE033' : 'rgba(255, 255, 255, 0.35)';
+            g.lineWidth = active ? 3.5 : 2;
+            g.beginPath(); g.roundRect(lx - bandW * 0.5, 68, bandW, h - 88, 16); g.fill(); g.stroke();
             g.restore();
           }
 
-          // HP Hearts indicator
-          const hearts = '❤️'.repeat(Math.max(0, hp)) + '🖤'.repeat(Math.max(0, maxHp - hp));
-          ctx.scenes.drawComicPill(g, hearts, w * 0.5, h * 0.16, ctx.palette.plum950, ctx.palette.cream, 14, 0);
-
           for (const ch of chickens) {
             const swayX = p.twist >= 1 ? Math.sin(ch.swayPhase) * (w * 0.028) : 0;
-            ctx.drawProp(g, 'rubberChicken', laneX(ch.lane, w) + swayX, ch.y, 58, 82, t * 8);
+            ctx.drawProp(g, 'rubberChicken', laneX(ch.lane, w) + swayX, ch.y, 60, 84, t * 8);
           }
 
           if (invulnT <= 0 || Math.floor(t * 20) % 2 === 0) {
-            ctx.drawPuppet(g, 'goat', invulnT > 0 ? 'shocked' : 'panic', roccoX, h * 0.78, Math.min(104, w * 0.24), {
-              sticker: true,
+            ctx.drawPuppet(g, 'goat', invulnT > 0 ? 'shocked' : 'panic', roccoX, h * 0.78, Math.min(108, w * 0.25), {
+              sticker: false,
               armWave: t * 20,
             });
           }
-          ctx.scenes.drawCelText(g, `PHASE 2: DRAG OR TAP LANES! (${dodged}/${p.dodgeGoal})`, w * 0.5, h * 0.94, 14, ctx.palette.yellow);
         } else {
+          // Phase 3: Downward-Looking Parachute Drop onto Giant Custard Pie in the Big-Top Sawdust Ring!
+          const floorTopY = h * 0.62;
+          drawBigTopBackdrop(g, w, h, t, floorTopY);
+
           const hot = Math.abs(chuteXFrac - 0.5) <= p.chuteTol && p3LockoutT <= 0;
           // Target landing beam over giant pie
           g.save();
-          g.fillStyle = hot ? 'rgba(46, 232, 158, 0.22)' : 'rgba(255, 224, 51, 0.12)';
-          g.fillRect(w * (0.5 - p.chuteTol), h * 0.20, w * p.chuteTol * 2, h * 0.62);
+          g.fillStyle = hot ? 'rgba(46, 232, 158, 0.24)' : 'rgba(255, 224, 51, 0.14)';
+          g.fillRect(w * (0.5 - p.chuteTol), 62, w * p.chuteTol * 2, h * 0.74);
           g.restore();
 
-          ctx.drawProp(g, 'creamPie', w * 0.5, h * 0.78, Math.min(168, w * 0.42), 112, 0);
+          CINE.drawGroundedShadow(g, w * 0.5, h * 0.84, Math.min(96, w * 0.25), 20, 0.42);
+          ctx.drawProp(g, 'creamPie', w * 0.5, h * 0.78, Math.min(182, w * 0.46), 122, 0);
 
           const gx = w * chuteXFrac;
           const canopyY = h * 0.28;
           const roccoY = won ? h * 0.66 : h * 0.45;
-          const canopyR = Math.min(54, w * 0.13);
+          const canopyR = Math.min(56, w * 0.14);
 
-          // Parachute Shroud Cords connecting canopy rim to Rocco!
+          // Vertical dotted drop-sight line from Rocco down to pie
+          if (!won) {
+            g.save();
+            g.strokeStyle = hot ? ctx.palette.mint : '#FFE033';
+            g.lineWidth = hot ? 4.5 : 3;
+            g.setLineDash([8, 6]);
+            g.beginPath(); g.moveTo(gx, roccoY + 34); g.lineTo(gx, h * 0.76); g.stroke();
+            g.setLineDash([]);
+            g.restore();
+          }
+
           g.save();
           g.strokeStyle = ctx.palette.cream;
           g.lineWidth = 2.5;
           for (const frac of [-0.92, -0.42, 0.42, 0.92]) {
-            g.beginPath();
-            g.moveTo(gx + frac * canopyR, canopyY);
-            g.lineTo(gx + frac * 14, roccoY - 14);
-            g.stroke();
+            g.beginPath(); g.moveTo(gx + frac * canopyR, canopyY); g.lineTo(gx + frac * 14, roccoY - 14); g.stroke();
           }
-
-          // Multi-panel Cel-Shaded Parachute Canopy!
           g.fillStyle = ctx.palette.magenta;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 4;
-          g.beginPath();
-          g.arc(gx, canopyY, canopyR, Math.PI, 0);
-          g.closePath();
-          g.fill();
-          g.stroke();
-
-          // Center yellow canopy panel stripe
+          g.beginPath(); g.arc(gx, canopyY, canopyR, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
           g.fillStyle = ctx.palette.yellow;
           g.beginPath();
           g.moveTo(gx, canopyY - canopyR);
@@ -389,25 +543,41 @@ export const bossStuntSpectacular = {
           g.lineTo(gx + canopyR * 0.36, canopyY);
           g.lineTo(gx - canopyR * 0.36, canopyY);
           g.closePath();
-          g.fill();
-          g.stroke();
+          g.fill(); g.stroke();
           g.restore();
 
-          ctx.drawPuppet(g, 'goat', won ? 'hyped' : p3LockoutT > 0 ? 'shocked' : 'happy', gx, roccoY, Math.min(92, w * 0.22), {
-            sticker: true,
+          ctx.drawPuppet(g, 'goat', won ? 'hyped' : p3LockoutT > 0 ? 'shocked' : 'happy', gx, roccoY, Math.min(96, w * 0.23), {
+            sticker: false,
             rot: Math.cos(chutePhase) * 0.12,
           });
-          ctx.scenes.drawComicPill(
-            g,
-            p3LockoutT > 0 ? 'WAIT FOR BULLSEYE!!' : hot ? '⚡ DROP INTO PIE NOW!! ⚡' : 'TAP WHEN OVER GIANT PIE!',
-            w * 0.5,
-            h - 30,
-            p3LockoutT > 0 ? ctx.palette.magenta : hot ? ctx.palette.mint : ctx.palette.yellow,
-            p3LockoutT > 0 ? ctx.palette.cream : ctx.palette.ink,
-            15,
-            0
-          );
         }
+
+        // Integrated Circus Stunt Telemetry Header (with Phase 2 hearts built in!)
+        g.save();
+        g.fillStyle = 'rgba(18, 12, 32, 0.88)';
+        g.fillRect(0, 0, w, 52);
+        g.strokeStyle = '#FACC15';
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(0, 52); g.lineTo(w, 52); g.stroke();
+
+        const hpW = phase === 2 ? Math.min(250, w - 110) : Math.min(352, w - 32);
+        const hpX = phase === 2 ? 14 : (w - hpW) / 2;
+        g.fillStyle = '#0F172A';
+        g.strokeStyle = '#FACC15';
+        g.lineWidth = 3;
+        g.beginPath(); g.roundRect(hpX, 11, hpW, 28, 10); g.fill(); g.stroke();
+        g.fillStyle = won ? ctx.palette.mintDark : ctx.palette.tangerine;
+        const pct = overallPct();
+        if (pct > 0) {
+          g.beginPath(); g.roundRect(hpX + 4, 15, Math.max(8, (hpW - 8) * (pct / 100)), 20, 7); g.fill();
+        }
+        ctx.scenes.drawCelText(g, `MEGA STUNT • P${phase}/3`, hpX + hpW * 0.5, 26, 12.5, ctx.palette.cream);
+
+        if (phase === 2) {
+          const hearts = '❤️'.repeat(Math.max(0, hp)) + '🖤'.repeat(Math.max(0, maxHp - hp));
+          ctx.scenes.drawCelText(g, hearts, w - 50, 26, 14, ctx.palette.cream);
+        }
+        g.restore();
       },
       onTimeout() {
         if (!done) {
