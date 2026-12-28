@@ -1053,7 +1053,53 @@ check('Batches 14 & 15 Bosses (17, 18, 19, 28, 57, 58, 59, 60) render cleanly on
     assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
   }
   const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.ok(htmlSrc.includes('✨ REBUILT (60)'), 'index.html must display ✨ REBUILT (60)');
+  assert.match(htmlSrc, /✨ REBUILT \(\d+\)/, 'index.html must display ✨ REBUILT (N)');
+});
+
+// 31. Batches 16 & 17 (ALL 10 Super BONK Party PvP): headless 390×560 mobile render & REBUILT_SHOWCASE (70) parity
+import { renderBonkPartyCanvas } from '../public/js/party/bonkPartyRenderers.js';
+
+check('Batches 16 & 17 Super BONK Party (10 PvP games) render cleanly on mobile & list in REBUILT (70)', () => {
+  const partyIds = [
+    'slaparazzi-live',
+    'bumper-studio',
+    'hex-drop-panic',
+    'shell-shocked-studio',
+    'snowball-ramen',
+    'bomb-roulette',
+    'spotlight-tag-lava',
+    'paths-of-peril-tv',
+    'look-away-camera',
+    'sneak-n-snore-olga',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      if (prop === 'measureText') return (s) => ({ width: String(s || '').length * 8 });
+      return () => {};
+    },
+  });
+  const players = [
+    { id: 'p1', name: 'Star', castId: 'alpaca', isBot: false, score: 120 },
+    { id: 'p2', name: 'Mochi', castId: 'capybara', isBot: true, score: 90 },
+    { id: 'p3', name: 'Banzai', castId: 'shiba', isBot: true, score: 150 },
+    { id: 'p4', name: 'Croak', castId: 'frog', isBot: true, score: 60 },
+  ];
+  for (const id of partyIds) {
+    const factory = ALL_PARTY_FACTORIES[id];
+    assert.ok(factory, `ALL_PARTY_FACTORIES must include ${id}`);
+    const inst = factory(makePartyCtx(players));
+    inst.tick(0.05, 0.5);
+    const snap = inst.getSnapshot('p1');
+    renderBonkPartyCanvas(noopG, 390, 560, 0.5, snap, PARTY_BY_ID[id], 'p1', {});
+  }
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  for (const id of partyIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('✨ REBUILT (70)'), 'index.html must display ✨ REBUILT (70)');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

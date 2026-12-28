@@ -382,6 +382,66 @@ const REBUILT_SHOWCASE = [
     badge: '🎼 CONDUCTOR POV',
     note: 'First-person conductor POV behind velvet sheet-music stand with gloved ivory baton, crystal sconces, pipe organs & crimson-arch Mega Gong.',
   },
+  {
+    id: 'slaparazzi-live',
+    num: 'P01',
+    badge: '📸 DSLR VIEWFINDER',
+    note: 'Paparazzi DSLR viewfinder framing a stepped Hollywood premiere red carpet with bulb marquee, brass stanchions, rule-of-thirds AF zone & press pit.',
+  },
+  {
+    id: 'bumper-studio',
+    num: 'P02',
+    badge: '🏝️ SKY-MESA DIORAMA',
+    note: '3/4 floating rocky sky-island mesa with deep faceted crags, swaying vines, spinning timber boardwalk & grass-capped clouds-sea islands.',
+  },
+  {
+    id: 'hex-drop-panic',
+    num: 'P03',
+    badge: '🌊 LAGOON DIORAMA',
+    note: 'Tall 3D extruded hexagonal stone pillars rising from a foaming turquoise lagoon with palm-frond sandbars, swimming fish & Alfonso on his cedar raft.',
+  },
+  {
+    id: 'shell-shocked-studio',
+    num: 'P04',
+    badge: '🧸 TOYBOX DIORAMA',
+    note: 'Sunlit hardwood playroom floor with alphabet blocks, crayon & marbles surrounding a raised brass-riveted wooden toybox, 3D crates & armored toy tanks.',
+  },
+  {
+    id: 'snowball-ramen',
+    num: 'P05',
+    badge: '🏔️ GLACIER DIORAMA',
+    note: '3/4 floating alpine ice-cap summit with craggy dark-granite cliff skirt, crystalline icicles, ski slalom flags, pine groves & snowy valley foothills.',
+  },
+  {
+    id: 'bomb-roulette',
+    num: 'P06',
+    badge: '🎪 CARNIVAL DIORAMA',
+    note: 'Sunlit carnival midway with Ferris wheel & Big-Top tent skyline, striped booth awning, extruded terracotta plaza, 3D bullseye bumpers & festoon lights.',
+  },
+  {
+    id: 'spotlight-tag-lava',
+    num: 'P07',
+    badge: '👑 CASTLE COURTYARD',
+    note: '3/4 royal palace courtyard with crenellated castle wall, arched gate, flanking blue turrets, 3D stalked polka-dot toadstools, rose hedges & golden beam.',
+  },
+  {
+    id: 'paths-of-peril-tv',
+    num: 'P08',
+    badge: '🏴‍☠️ PIRATE SANDBAR',
+    note: 'Tropical lagoon cove with rocky islet, Jolly Roger galleon, foaming surf sandbar, beach starfish, swaying palms & 3D hinged pirate treasure chests.',
+  },
+  {
+    id: 'look-away-camera',
+    num: 'P09',
+    badge: '🎥 STUDIO PROSCENIUM',
+    note: 'Prime-time TV studio proscenium with Art-Deco sunburst wall, truss spotlights, overhead boom camera crane, perspective floor & LED contestant podiums.',
+  },
+  {
+    id: 'sneak-n-snore-olga',
+    num: 'P10',
+    badge: '🍪 BAKERY PERSPECTIVE',
+    note: '1-point perspective cream-and-mint bakery aisle converging to Grandma Olga behind her marble counter & cookie jar with awning, shelves & 3D hiding boxes.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 
@@ -1027,13 +1087,17 @@ function renderArcade() {
 
   if (isShowcase) {
     updateArcadeHeading();
-    $('arcade-party-note').textContent = '✨ Calibration Batch 1: 4 rebuilt perspectives (Hyper-Zoom Macro, First-Person POV, Dollhouse Cutaway, 1970s Curved CRT). Tap any card — or use ◀ / ▶ on stage to step straight through all 4!';
+    $('arcade-party-note').textContent = `✨ ${REBUILT_SHOWCASE.length} Rebuilt Perspectives (Hyper-Zoom Macro, First-Person POV, Dollhouse Cutaway, Isometric Diorama, 3rd-Person Chase & Diegetic Hardware). Tap any card to jump straight in!`;
     const byId = Object.fromEntries((state.catalog || []).map((g) => [g.id, g]));
-    state.practiceQueue = REBUILT_SHOWCASE.map((r) => r.id);
+    const partyById = Object.fromEntries((state.partyGames || []).map((g) => [g.id, g]));
+    state.practiceQueue = REBUILT_SHOWCASE.filter((r) => byId[r.id]).map((r) => r.id);
     grid.innerHTML = REBUILT_SHOWCASE.map((item) => {
-      const g = byId[item.id] || { id: item.id, title: item.id, star: 'alpaca', prompt: 'PLAY!', control: 'micro' };
+      const pm = partyById[item.id];
+      const g = byId[item.id] || (pm
+        ? { id: pm.id, title: pm.title, star: pm.star, prompt: pm.controlsIcon || pm.category, control: pm.mode === 'latenight' ? 'late night' : 'party' }
+        : { id: item.id, title: item.id, star: 'alpaca', prompt: 'PLAY!', control: 'micro' });
       return `
-        <button class="arcade-item showcase-item" data-gid="${g.id}">
+        <button class="arcade-item showcase-item ${pm ? (pm.mode === 'latenight' ? 'boss' : 'party-item') : ''}" data-gid="${g.id}" data-party="${pm ? '1' : ''}">
           <div class="ai-ava">${renderCastSVG(g.star, 'hyped')}</div>
           <div>
             <div class="ai-persp-badge">${escapeHtml(item.badge)}</div>
@@ -1049,7 +1113,11 @@ function renderArcade() {
 
     grid.querySelectorAll('.arcade-item').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.practiceQueue = REBUILT_SHOWCASE.map((r) => r.id);
+        if (btn.dataset.party === '1') {
+          launchPractice(btn.dataset.gid, state.practiceLevel);
+          return;
+        }
+        state.practiceQueue = REBUILT_SHOWCASE.filter((r) => byId[r.id]).map((r) => r.id);
         launchPractice(btn.dataset.gid, state.practiceLevel);
       });
     });
@@ -1177,7 +1245,21 @@ function updateMutatorChip(mutator) {
 
 function launchPractice(gameId, level = state.practiceLevel, overclock = state.practiceOverclock, mutKey = state.practiceMutator) {
   const meta = state.catalog.find((g) => g.id === gameId);
-  if (!meta) return;
+  if (!meta) {
+    const partyMeta = (state.partyGames || []).find((g) => g.id === gameId);
+    if (!partyMeta) return;
+    soundEngine.unlock();
+    const name = $('input-name')?.value.trim().slice(0, 14) || state.myName || 'Star';
+    const sendStart = (tries = 0) => {
+      if (socket.ws && socket.ws.readyState === WebSocket.OPEN) {
+        socket.send({ type: 'start_arcade_party', gameId, name, castId: state.myCastId });
+      } else if (tries < 25) {
+        setTimeout(() => sendStart(tries + 1), 150);
+      }
+    };
+    sendStart();
+    return;
+  }
   partyHost.stop();
   state.inPartySession = false;
   const lvl = Math.max(1, Math.min(10, Number(level) || 1));
