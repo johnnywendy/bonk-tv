@@ -1,9 +1,12 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
- * GAME 23: PIÑATA BASH! ("SWING IT!") — Pendulum Arc Timing Bash
- * A bright fiesta llama piñata swings wildly on a rope!
- * Tap right as it crosses the glowing center strike reticle to bash it open!
+ * GAME 23: PIÑATA BASH! ("SWING IT!")
+ * PERSPECTIVE: FIRST-PERSON POV (Fiesta Courtyard & Foreground Slugger Bat!)
+ * Peer past a colorful serape fiesta blindfold trim into a sunlit adobe fiesta courtyard
+ * strung with papel-picado banners! A 3D-arcing llama piñata looms LARGEST as it sweeps
+ * through the center bullseye while your foreground POV slugger bat whips across to smash it!
  */
 const scalingSpec = {
   id: 'pinata-whack',
@@ -30,7 +33,7 @@ export const pinataWhack = {
     const pCfg = scalingSpec.params(ctx.difficulty);
     const goal = pCfg.goal;
     let hits = 0;
-    let swingPhase = Math.PI * 0.5; // Start at the side, NEVER inside the strike zone!
+    let swingPhase = Math.PI * 0.5;
     const swingSpeed = pCfg.swingSpeed;
     const hitTol = pCfg.hitTol;
     let hitUsedThisPass = false;
@@ -150,68 +153,163 @@ export const pinataWhack = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawVarietyStudio(g, w, h, t, { fever: won });
 
         const ang = Math.sin(swingPhase) * 0.9;
         const locked = whiffLockout > 0;
         const inZone = !done && !hitUsedThisPass && !locked && Math.abs(ang) <= hitTol;
         const inCrit = inZone && Math.abs(ang) <= hitTol * 0.36;
+        const patioY = Math.round(h * 0.68);
 
-        ctx.scenes.drawComicPill(
-          g,
-          won ? 'FIESTA JACKPOT!! 🍬' : inCrit ? '⚡ DEAD-CENTER ×2!! ⚡' : `BASH PIÑATA: ${hits} / ${goal}`,
-          w * 0.5,
-          30,
-          won ? ctx.palette.mint : inZone ? ctx.palette.mint : ctx.palette.yellow,
-          ctx.palette.ink,
-          15
-        );
-
-        // Glowing center strike reticle — outer hitTol + inner golden CRIT bullseye!
-        const pivotX = w * 0.5;
-        const pivotY = 54;
-        const ropeLen = Math.min(220, h * 0.44);
-        const targetY = pivotY + ropeLen;
-        const reticleR = Math.max(36, Math.min(96, Math.sin(hitTol) * ropeLen));
-
+        // 1. SUNLIT MEXICAN FIESTA COURTYARD: Adobe Wall, Potted Cacti, Papel-Picado & Terracotta Patio!
         g.save();
-        g.strokeStyle = locked ? 'rgba(255, 46, 136, 0.65)' : inZone ? ctx.palette.mint : ctx.palette.yellow;
-        g.lineWidth = inZone ? 7 : 4;
-        g.setLineDash([10, 8]);
-        g.beginPath();
-        g.arc(pivotX, targetY, reticleR, 0, Math.PI * 2);
-        g.stroke();
-        g.setLineDash([]);
-        // Inner golden sweet-spot bullseye ring
-        g.strokeStyle = inCrit ? ctx.palette.yellow : 'rgba(255, 224, 51, 0.45)';
-        g.lineWidth = inCrit ? 5 : 2.5;
-        g.beginPath();
-        g.arc(pivotX, targetY, reticleR * 0.38, 0, Math.PI * 2);
-        g.stroke();
+        const skyGrad = g.createLinearGradient(0, 0, 0, patioY);
+        skyGrad.addColorStop(0, '#312E81');
+        skyGrad.addColorStop(0.45, '#DB2777');
+        skyGrad.addColorStop(1, '#FB923C');
+        g.fillStyle = skyGrad;
+        g.fillRect(0, 0, w, patioY);
+
+        // Warm ochre adobe courtyard garden wall + twin arched alcoves!
+        const wallTop = Math.round(h * 0.38);
+        g.fillStyle = '#F59E0B';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.fillRect(0, wallTop, w, patioY - wallTop);
+        g.beginPath(); g.moveTo(0, wallTop); g.lineTo(w, wallTop); g.stroke();
+        // Terracotta roof coping tiles along top of adobe wall
+        for (let tx = -6; tx < w; tx += 30) {
+          g.fillStyle = '#C2410C';
+          g.beginPath(); g.roundRect(tx, wallTop - 10, 28, 14, [6, 6, 2, 2]); g.fill(); g.stroke();
+        }
+        // Recessed arched fiesta wall alcoves flanking the courtyard!
+        for (const ax of [w * 0.16, w * 0.84]) {
+          g.fillStyle = '#B45309';
+          g.beginPath();
+          g.arc(ax, wallTop + 56, 36, Math.PI, 0);
+          g.lineTo(ax + 36, patioY); g.lineTo(ax - 36, patioY);
+          g.closePath();
+          g.fill(); g.stroke();
+          // Cute potted green saguaro cactus with twin side arms inside alcove!
+          g.fillStyle = '#16A34A';
+          g.beginPath(); g.roundRect(ax - 22, patioY - 46, 14, 9, 4); g.fill(); g.stroke();
+          g.beginPath(); g.roundRect(ax - 22, patioY - 56, 9, 16, 4); g.fill(); g.stroke();
+          g.beginPath(); g.roundRect(ax + 8, patioY - 42, 14, 9, 4); g.fill(); g.stroke();
+          g.beginPath(); g.roundRect(ax + 13, patioY - 52, 9, 16, 4); g.fill(); g.stroke();
+          g.beginPath(); g.roundRect(ax - 9, patioY - 62, 18, 46, 9); g.fill(); g.stroke();
+          g.fillStyle = '#EA580C';
+          g.beginPath(); g.roundRect(ax - 16, patioY - 22, 32, 22, 4); g.fill(); g.stroke();
+        }
+
+        // 1-Point Perspective Sunlit Terracotta Courtyard Patio Tiles (Clean wall-to-wall fill!)
+        g.fillStyle = '#9A3412';
+        g.fillRect(0, patioY, w, h - patioY);
+        CINE.drawPerspectiveFloor(g, {
+          x0: -60,
+          x1: w + 60,
+          topY: patioY,
+          botY: h,
+          topInset: 48,
+          vx: w * 0.5,
+          vy: patioY - h * 0.44,
+          cols: 6,
+          rows: 5,
+          topColor: '#EA580C',
+          botColor: '#9A3412',
+          seamColor: 'rgba(255, 247, 237, 0.25)',
+          checkerColors: ['#F97316', '#C2410C'],
+        });
+
+        // Layered Overhead Papel-Picado Fiesta Pennant Strings & Wooden Suspension Beam!
+        const bannerCols = ['#FF2E88', '#22D3EE', '#FFE033', '#2EE89E', '#A855F7'];
+        for (let row = 0; row < 2; row++) {
+          const y0 = 32 + row * 28;
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 2.5;
+          g.beginPath(); g.moveTo(0, y0); g.quadraticCurveTo(w * 0.5, y0 + 26, w, y0); g.stroke();
+          for (let f = 0; f < 7; f++) {
+            const u = (f + 0.5) / 7;
+            const fx = u * w;
+            const fy = y0 + Math.sin(u * Math.PI) * 14;
+            g.fillStyle = bannerCols[(f + row * 2) % bannerCols.length];
+            g.strokeStyle = ctx.palette.ink;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.moveTo(fx - 18, fy); g.lineTo(fx + 18, fy); g.lineTo(fx, fy + 24);
+            g.closePath();
+            g.fill(); g.stroke();
+          }
+        }
+
+        // Overhead Timber Suspension Beam + Crisp Dark-Gold Candy-Star Hit Plaque!
+        CINE.drawCutawaySlab(g, 0, 0, w, 30, {
+          topColor: '#78350F',
+          faceColor: '#451A03',
+          trimColor: '#F59E0B',
+          rivets: false,
+        });
+        const pipGap = 30;
+        const plW = Math.max(88, goal * pipGap + 24);
+        g.fillStyle = '#1E1B2E';
+        g.strokeStyle = '#FACC15';
+        g.lineWidth = 3;
+        g.beginPath(); g.roundRect(w * 0.5 - plW * 0.5, 3, plW, 24, 8); g.fill(); g.stroke();
+        const pipStartX = w * 0.5 - ((goal - 1) * pipGap) * 0.5;
+        for (let i = 0; i < goal; i++) {
+          const smashed = i < hits;
+          const px = pipStartX + i * pipGap;
+          g.fillStyle = smashed ? '#FFE033' : '#3B234A';
+          g.strokeStyle = smashed ? ctx.palette.ink : '#FDE68A';
+          g.lineWidth = 2.4;
+          g.beginPath(); g.arc(px, 15, 8.5, 0, Math.PI * 2); g.fill(); g.stroke();
+          if (smashed) ctx.scenes.drawCelText(g, '★', px, 15.5, 11, '#DC2626');
+        }
         g.restore();
 
-        // Swinging Rope + Fiesta Llama Piñata with progressive cracks!
+        // 2. GLOWING CENTER SWEET-SPOT STRIKE BULLSEYE!
+        const pivotX = w * 0.5;
+        const pivotY = 30;
+        const ropeLen = Math.min(230, h * 0.44);
+        const targetY = pivotY + ropeLen;
+        const reticleR = Math.max(38, Math.min(96, Math.sin(hitTol) * ropeLen));
+
+        g.save();
+        g.strokeStyle = locked ? 'rgba(255, 46, 136, 0.72)' : inZone ? ctx.palette.mint : ctx.palette.yellow;
+        g.lineWidth = inZone ? 7.5 : 4.5;
+        g.setLineDash([10, 8]);
+        g.beginPath(); g.arc(pivotX, targetY, reticleR, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
+        g.strokeStyle = inCrit ? '#FFE033' : 'rgba(255, 224, 51, 0.55)';
+        g.lineWidth = inCrit ? 5.5 : 2.8;
+        g.beginPath(); g.arc(pivotX, targetY, reticleR * 0.38, 0, Math.PI * 2); g.stroke();
+        g.restore();
+
+        // 3. 3D-ARCING FIESTA LLAMA PIÑATA (Scales LARGEST as it looms into center sweet spot!)
         if (!won) {
           const px = pivotX + Math.sin(ang) * ropeLen;
           const py = pivotY + Math.cos(ang) * ropeLen;
+          const depthScale = 1.18 - Math.abs(ang) * 0.28;
+
+          CINE.drawGroundedShadow(g, px, patioY + 34, 48 * depthScale, 12 * depthScale, 0.36);
+
           g.save();
-          g.strokeStyle = ctx.palette.cream;
-          g.lineWidth = 5;
-          g.beginPath();
-          g.moveTo(pivotX, pivotY);
-          g.lineTo(px, py - 40);
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 8;
+          g.beginPath(); g.moveTo(pivotX, pivotY); g.lineTo(px, py - 42 * depthScale); g.stroke();
+          g.strokeStyle = '#FDE68A';
+          g.lineWidth = 4;
           g.stroke();
           g.restore();
 
           const ps = pinataSpring.v;
           const pRot = -ang * 0.85;
-          ctx.drawProp(g, 'pinata', px, py, 134 * (1 + (ps - 1) * 0.14), 134 * (1 - (ps - 1) * 0.12), pRot);
+          const pSz = 136 * depthScale;
+          ctx.drawProp(g, 'pinata', px, py, pSz * (1 + (ps - 1) * 0.14), pSz * (1 - (ps - 1) * 0.12), pRot);
 
-          // Progressive crack lines across piñata body!
           if (hits > 0) {
             g.save();
             g.translate(px, py);
             g.rotate(pRot);
+            g.scale(depthScale, depthScale);
             const crackPaths = [
               [[-24, -12], [-8, -2], [-14, 14], [2, 24]],
               [[22, -16], [8, -4], [16, 10], [4, 22]],
@@ -236,7 +334,7 @@ export const pinataWhack = {
           }
         }
 
-        // Wrapped Candy Burst Pieces!
+        // Wrapped Fiesta Candy Burst Pieces flying toward the camera!
         for (const c of candies) {
           g.save();
           g.translate(c.x, c.y);
@@ -244,55 +342,101 @@ export const pinataWhack = {
           g.fillStyle = c.col;
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 2.5;
-          // Candy wrapper tails
           g.beginPath();
-          g.moveTo(-13, -5);
-          g.lineTo(-7, 0);
-          g.lineTo(-13, 5);
-          g.moveTo(13, -5);
-          g.lineTo(7, 0);
-          g.lineTo(13, 5);
+          g.moveTo(-13, -5); g.lineTo(-7, 0); g.lineTo(-13, 5);
+          g.moveTo(13, -5); g.lineTo(7, 0); g.lineTo(13, 5);
           g.stroke();
-          // Candy center
-          g.beginPath();
-          g.roundRect(-8, -5, 16, 10, 4);
-          g.fill();
-          g.stroke();
+          g.beginPath(); g.roundRect(-8, -5, 16, 10, 4); g.fill(); g.stroke();
           g.restore();
         }
 
-        // Banzai the Shiba & Foam Bat anchored cleanly beside targetY (works on portrait phones & desktop!)
-        const bx = w < 480 ? Math.max(54, pivotX - reticleR - 56) : w * 0.22;
-        const by = Math.min(h * 0.78, targetY + 52);
-        ctx.drawPuppet(g, 'shiba', won ? 'hyped' : locked ? 'shocked' : 'smug', bx, by, Math.min(126, w * 0.27), {
-          armWave: won ? t * 14 : 0,
-        });
-
-        // Foam Bat swing arc aimed right through (pivotX, targetY)
-        const batPivotX = bx + 26;
-        const batPivotY = targetY + 8;
-        const batLen = Math.min(108, Math.max(70, pivotX - batPivotX + 16));
+        // 4. FOREGROUND FIRST-PERSON POV FIESTA SLUGGER BAT & CONNECTED ARMS EXTENDING OFF BOTTOM-RIGHT!
         g.save();
+        const batPivotX = w * 0.80;
+        const batPivotY = h - 32;
+        const swingAng = -2.25 - batAnim * 1.45;
         g.translate(batPivotX, batPivotY);
-        g.rotate(-1.05 + batAnim * 2.0);
-        g.fillStyle = locked ? ctx.palette.magenta : ctx.palette.cyan;
+        g.rotate(swingAng);
+
+        if (batAnim > 0.15) {
+          g.strokeStyle = 'rgba(255, 224, 51, 0.55)';
+          g.lineWidth = 24;
+          g.lineCap = 'round';
+          g.beginPath(); g.arc(0, 0, h * 0.34, 0.15, 0.72); g.stroke();
+        }
+
+        // Connected Cel-Shaded Forearms extending cleanly OFF the bottom-right edge into gloved fists!
+        for (const [hx, offY] of [[8, 155], [34, 155]]) {
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 28;
+          g.lineCap = 'round';
+          g.beginPath(); g.moveTo(hx - 18, offY); g.lineTo(hx, 8); g.stroke();
+          g.strokeStyle = '#7C3AED';
+          g.lineWidth = 19;
+          g.stroke();
+        }
+
+        // Chunky Cel-Shaded Fiesta Wooden Slugger Bat with Vibrant Painted Barrel Stripes!
+        const batLen = Math.min(265, h * 0.44);
+        const batGrad = g.createLinearGradient(0, -18, 0, 18);
+        batGrad.addColorStop(0, '#FDE68A');
+        batGrad.addColorStop(0.5, '#D97706');
+        batGrad.addColorStop(1, '#92400E');
+        g.fillStyle = locked ? '#F43F5E' : batGrad;
         g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 4.5;
+        g.lineWidth = 5;
         g.beginPath();
-        g.roundRect(0, -10, batLen, 20, 10);
-        g.fill();
+        g.moveTo(-18, -9);
+        g.lineTo(batLen * 0.45, -13);
+        g.quadraticCurveTo(batLen, -24, batLen, 0);
+        g.quadraticCurveTo(batLen, 24, batLen * 0.45, 13);
+        g.lineTo(-18, 9);
+        g.closePath();
+        g.fill(); g.stroke();
+
+        g.fillStyle = '#22D3EE';
+        g.fillRect(batLen * 0.62, -16, 16, 32);
+        g.fillStyle = '#FF2E88';
+        g.fillRect(batLen * 0.72, -17, 12, 34);
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.strokeRect(batLen * 0.62, -16, 16, 32);
+        g.strokeRect(batLen * 0.72, -17, 12, 34);
+
+        // Twin sculpted white gloved fists gripping the bat handle with pink cuffs & knuckle creases!
+        g.fillStyle = '#FF2E88';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath(); g.roundRect(-6, 14, 24, 10, 4); g.fill(); g.stroke();
+        g.beginPath(); g.roundRect(22, 14, 24, 10, 4); g.fill(); g.stroke();
+        g.fillStyle = '#FFFDF7';
+        g.lineWidth = 4;
+        g.beginPath(); g.roundRect(-6, -18, 26, 34, 10); g.fill(); g.stroke();
+        g.beginPath(); g.roundRect(22, -17, 25, 32, 10); g.fill(); g.stroke();
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.moveTo(-2, -6); g.lineTo(14, -6);
+        g.moveTo(-2, 4); g.lineTo(14, 4);
+        g.moveTo(26, -5); g.lineTo(42, -5);
+        g.moveTo(26, 5); g.lineTo(42, 5);
         g.stroke();
         g.restore();
 
-        if (!done) {
-          ctx.scenes.drawCelText(
-            g,
-            locked ? 'WAIT FOR RECOVER...' : inZone ? '⚡ TAP TO SWING NOW!! ⚡' : 'TIME YOUR TAP IN THE GOLD CIRCLE!',
-            w * 0.5,
-            h * 0.93,
-            15,
-            locked ? ctx.palette.magenta : inZone ? ctx.palette.mint : ctx.palette.cream
-          );
+        // 5. SUBTLE WOVEN SERAPE FIESTA BLINDFOLD CORNER VIGNETTE (Sells POV without blocking sight!)
+        g.save();
+        for (const side of [-1, 1]) {
+          g.fillStyle = side < 0 ? 'rgba(255, 46, 136, 0.22)' : 'rgba(29, 233, 233, 0.20)';
+          g.beginPath();
+          g.moveTo(side < 0 ? 0 : w, h);
+          g.lineTo(side < 0 ? 74 : w - 74, h);
+          g.lineTo(side < 0 ? 0 : w, h - 74);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+
+        if (locked) {
+          CINE.drawDangerVignette(g, w, h, 0.35);
         }
       },
       onTimeout() {

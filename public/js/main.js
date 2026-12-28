@@ -142,6 +142,54 @@ const REBUILT_SHOWCASE = [
     badge: '📸 DSLR VIEWFINDER',
     note: 'Full-bleed paparazzi DSLR optical viewfinder with studio softboxes, live exposure telemetry, grounded Camo & 3D open paint cans.',
   },
+  {
+    id: 'toast-catch',
+    num: '#11',
+    badge: '🍞 DOLLHOUSE CUTAWAY',
+    note: 'Rooftop kitchen skylight cutaway over sunset Tokyo Tower, chrome twin-slot volcano toaster & foreground Shiba waiter platter.',
+  },
+  {
+    id: 'pigeon-mail',
+    num: '#12',
+    badge: '✉️ FIRST-PERSON POV',
+    note: 'Golden-hour skyscraper rooftop POV with cast-iron postbox, foreshortened sky-depth mail fling & swirling rooftop pigeons.',
+  },
+  {
+    id: 'balloon-popstar',
+    num: '#13',
+    badge: '🎈 HYPER-ZOOM MACRO',
+    note: 'Full-bleed glittery star-studded balloon filling the studio frame with brass PSI dial gauge, red valve & POV pumping gloves.',
+  },
+  {
+    id: 'dj-hamster',
+    num: '#16',
+    badge: '🎧 FIRST-PERSON POV',
+    note: 'Foreshortened Technics turntable platter, sweeping tonearm, twin club LED equalizer stacks & POV paw scratching golden vinyl.',
+  },
+  {
+    id: 'pizza-spin',
+    num: '#20',
+    badge: '🍕 FIRST-PERSON POV',
+    note: 'Worm’s-eye POV staring up at a vaulted brick pizzeria ceiling & warm brass pendant while spinning flying dough with POV Tako tentacles.',
+  },
+  {
+    id: 'photo-bomb',
+    num: '#21',
+    badge: '📷 PRESS CAMERA FRAME',
+    note: 'Vintage Graflex press viewfinder framing CH 88 PREMIERE velvet carpet, paparazzi strobes, golden framing reticles & mechanical shutter.',
+  },
+  {
+    id: 'pinata-whack',
+    num: '#23',
+    badge: '🪅 FIRST-PERSON POV',
+    note: 'Festive twilight fiesta courtyard with scalloped papel picado, swinging tissue-fringe piñata & foreground wooden slugger bat.',
+  },
+  {
+    id: 'ghost-flashlight',
+    num: '#25',
+    badge: '🔦 FIRST-PERSON POV',
+    note: 'Converging 1-point perspective studio basement shelves illuminated by a foreground chrome flashlight barrel sweeping volumetric beam.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 
