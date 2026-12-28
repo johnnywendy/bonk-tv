@@ -451,7 +451,9 @@ check('30-curtain-rope top-touch, 01-alpaca-trim hidden_clock, and 37-plate-spin
     get: (_t, prop) => (...args) => { if (prop === 'drawComicPill') pills.push(args[1]); },
   });
   const alp = GAME_REGISTRY['alpaca-trim'].create(alpCtx);
-  const dummyG = new Proxy({}, { get: () => () => {} });
+  const dummyG = new Proxy({}, {
+    get: (_t, prop) => (..._a) => (prop === 'createLinearGradient' || prop === 'createRadialGradient' ? { addColorStop() {} } : undefined),
+  });
   alp.render(dummyG, 390, 560, 0.1);
   assert.ok(!pills.some((txt) => /LIVE IN \d+s/.test(String(txt))), '01-alpaca-trim must not leak seconds under hidden_clock');
 
@@ -799,6 +801,26 @@ check('Visual Readability Overhaul: Vaudeville Hook, Wave 1 Micro-Blitz & Wave 2
   assert.ok(lnSrc.includes('data-ba-bar') && lnSrc.includes('LOCKED OUT'), 'lateNightRenderers must render live Bonk Attack timer bar and Gibberish locked-out state');
   const cssSrc = fs.readFileSync(new URL('../public/css/bonk.css', import.meta.url), 'utf8');
   assert.ok(cssSrc.includes('.ln-toast-word') && /\.latenight-layer[\s\S]*?justify-content:\s*flex-start/.test(cssSrc), 'bonk.css must use flex-start on .latenight-layer and style .ln-toast-word');
+});
+
+check('Perspective Overhaul Calibration Batch 1: cinematography kit, 4 rebuilt perspectives & Rebuilt Showcase menu', () => {
+  const cineSrc = fs.readFileSync(new URL('../public/js/art/cinematography.js', import.meta.url), 'utf8');
+  for (const fn of ['drawPerspectiveFloor', 'drawMacroBokehBackdrop', 'traceCurvedCRTScreen', 'drawCRTGlassOverlay', 'drawAnalogVUMeter', 'drawRotaryKnob', 'drawCutawaySlab', 'drawCoilSpring', 'drawPOVGlove']) {
+    assert.ok(cineSrc.includes(`${fn}(`), `cinematography.js must export ${fn}`);
+  }
+  const g01 = fs.readFileSync(new URL('../public/js/games/01-alpaca-trim.js', import.meta.url), 'utf8');
+  const g07 = fs.readFileSync(new URL('../public/js/games/07-bear-sneak.js', import.meta.url), 'utf8');
+  const g35 = fs.readFileSync(new URL('../public/js/games/35-trapdoor-save.js', import.meta.url), 'utf8');
+  const g55 = fs.readFileSync(new URL('../public/js/games/55-static-antenna.js', import.meta.url), 'utf8');
+  assert.ok(g01.includes('drawMacroBokehBackdrop') && g01.includes('drawFluffyWoolPuff'), '01-alpaca-trim must use Hyper-Zoom Macro cinematography');
+  assert.ok(g07.includes('drawPerspectiveFloor') && g07.includes('drawPOVGlove'), '07-bear-sneak must use First-Person POV cinematography');
+  assert.ok(g35.includes('drawCutawaySlab') && g35.includes('drawCoilSpring'), '35-trapdoor-save must use Dollhouse Cutaway cinematography');
+  assert.ok(g55.includes('traceCurvedCRTScreen') && g55.includes('drawAnalogVUMeter') && g55.includes('drawRotaryKnob'), '55-static-antenna must use 1970s Curved CRT hardware frame');
+
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('id="btn-showcase"') && htmlSrc.includes('data-tab="showcase"') && htmlSrc.includes('id="arcade-search"'), 'index.html must include Rebuilt Showcase button, tab & micro-game search');
+  assert.ok(mainSrc.includes('REBUILT_SHOWCASE') && mainSrc.includes('stepPracticeGame'), 'main.js must wire REBUILT_SHOWCASE and Prev/Next stepper');
 });
 
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);

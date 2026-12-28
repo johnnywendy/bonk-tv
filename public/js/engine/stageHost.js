@@ -1,5 +1,6 @@
 import { PALETTE, COMIC_SFX_WORDS } from '../art/palette.js';
 import { SCENES } from '../art/sceneBackdrops.js';
+import { CINE } from '../art/cinematography.js';
 import { drawCastPuppet, drawComicSpeech } from '../art/castIllustrator.js';
 import { drawProp } from '../art/propSprites.js';
 import { JuiceEngine, createSpring } from './juice.js';
@@ -320,6 +321,7 @@ export class StageHost {
       palette: PALETTE,
       words: COMIC_SFX_WORDS,
       scenes: SCENES,
+      cine: CINE,
       juice: this.juice,
       sound: soundEngine,
       spring: createSpring,

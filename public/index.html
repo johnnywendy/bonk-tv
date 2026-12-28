@@ -66,6 +66,7 @@
           <div class="join-row">
             <input id="input-code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
             <button id="btn-join" class="btn btn-yellow">JOIN SHOW!</button>
+            <button id="btn-showcase" class="btn btn-mint">✨ REBUILT (4)</button>
             <button id="btn-arcade" class="btn btn-magenta">🕹️ ARCADE (80)</button>
             <button id="btn-modes-guide" class="btn btn-dark">📖 MODES</button>
           </div>
@@ -190,6 +191,8 @@
         <div class="hud-right">
           <span id="hud-score" class="hud-chip chip-mint">★ 0</span>
           <button id="btn-skip-intro" class="btn btn-small btn-yellow hidden">⏭️ SKIP</button>
+          <button id="btn-practice-prev" class="btn btn-small btn-cyan btn-step hidden" title="Previous game">◀</button>
+          <button id="btn-practice-next" class="btn btn-small btn-mint btn-step hidden" title="Next game">▶</button>
           <button id="btn-practice-exit" class="btn btn-small btn-dark hidden">◀ ARCADE</button>
         </div>
       </div>
@@ -270,16 +273,21 @@
           <button id="btn-arcade-back" class="btn btn-small btn-dark">◀ TITLE</button>
         </div>
 
-        <!-- Top-Level 3-Tab Arcade Switcher -->
+        <!-- Top-Level 4-Tab Arcade Switcher -->
         <div class="arcade-tabs">
-          <button class="arcade-tab active" data-tab="micro">⚡ MICRO-BLITZ (60)</button>
-          <button class="arcade-tab" data-tab="bonkparty">🎲 SUPER BONK PARTY (10)</button>
-          <button class="arcade-tab" data-tab="latenight">🎙️ LATE NIGHT BONK (10)</button>
+          <button class="arcade-tab active" data-tab="showcase">✨ REBUILT (4)</button>
+          <button class="arcade-tab" data-tab="micro">⚡ MICRO-BLITZ (60)</button>
+          <button class="arcade-tab" data-tab="bonkparty">🎲 PARTY (10)</button>
+          <button class="arcade-tab" data-tab="latenight">🎙️ LATE NIGHT (10)</button>
         </div>
 
         <div id="arcade-micro-toolbar" class="arcade-toolbar">
+          <div class="arcade-search-row">
+            <input id="arcade-search" type="search" class="arcade-search" placeholder="🔎 Filter micro-games (#01–#60, name, or tag)…" autocomplete="off" />
+          </div>
           <div class="arcade-filters">
             <button class="filter-pill active" data-filter="all">ALL (60)</button>
+            <button class="filter-pill" data-filter="rebuilt">✨ REBUILT (4)</button>
             <button class="filter-pill" data-filter="standard">MICRO-BLITZ (52)</button>
             <button class="filter-pill" data-filter="boss">BOSSES (8)</button>
           </div>

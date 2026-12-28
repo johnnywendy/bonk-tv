@@ -21,6 +21,34 @@ const FALLBACK_RANDOM_NAMES = [
   'Ramen Goblin', 'Mega Tako', 'Espresso Pidge', 'Sneaky Camo',
 ];
 
+const REBUILT_SHOWCASE = [
+  {
+    id: 'alpaca-trim',
+    num: '#01',
+    badge: '🔍 HYPER-ZOOM MACRO',
+    note: 'Screen-filling Alfonso close-up, clipper-tracking eyes, flinching pink ears & bokeh vanity bulbs.',
+  },
+  {
+    id: 'bear-sneak',
+    num: '#07',
+    badge: '👁️ FIRST-PERSON POV',
+    note: 'Deep perspective kitchen table, foreground glass cookie jar, reaching gloved paw & rocking-chair Olga.',
+  },
+  {
+    id: 'trapdoor-save',
+    num: '#35',
+    badge: '🏠 DOLLHOUSE CUTAWAY',
+    note: 'Split-level Broadway stage above + exposed timber rigging cellar, unwinding brass springs & floor levers.',
+  },
+  {
+    id: 'static-antenna',
+    num: '#55',
+    badge: '📺 1970s CURVED CRT',
+    note: 'Full-bleed walnut CRT TV cabinet, curved glass reflections, rabbit ears, analog VU needle & slide-rule tuner.',
+  },
+];
+const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
+
 const state = {
   screen: 'title',
   catalog: [],
@@ -39,11 +67,13 @@ const state = {
   isTvHost: false,
   practiceMode: false,
   practiceGameId: null,
+  practiceQueue: REBUILT_SHOWCASE.map((r) => r.id),
   practiceLevel: 1,
   practiceOverclock: 0,
   practiceMutator: 'none', // none | random | mutatorId
-  arcadeTab: 'micro', // micro | bonkparty | latenight
+  arcadeTab: 'showcase', // showcase | micro | bonkparty | latenight
   arcadeFilter: 'all',
+  arcadeSearch: '',
   feverBg: false,
   inPartySession: false,
   peekTimer: null,
@@ -636,6 +666,10 @@ function renderTvMonitor() {
 }
 
 function updateArcadeHeading() {
+  if (state.arcadeTab === 'showcase') {
+    $('arcade-heading').textContent = `✨ CALIBRATION BATCH 1 — ${REBUILT_SHOWCASE.length} REBUILT PERSPECTIVES`;
+    return;
+  }
   if (state.arcadeTab !== 'micro') return;
   const lvlStr = state.practiceOverclock > 0 ? `OC +${state.practiceOverclock} ⚡` : `LVL ${state.practiceLevel}`;
   const mutStr = state.practiceMutator && state.practiceMutator !== 'none'
@@ -644,38 +678,80 @@ function updateArcadeHeading() {
   $('arcade-heading').textContent = `60 MICRO-BLITZ STAGES (${lvlStr}${mutStr})`;
 }
 
-// Solo Practice Arcade — 3 Tabs (60 Micro-Blitz + 10 Super BONK Party + 10 Late Night BONK = 80 Games!)
+// Solo Practice Arcade — 4 Tabs (Rebuilt Showcase + 60 Micro-Blitz + 10 Super BONK Party + 10 Late Night BONK)
 function renderArcade() {
   const grid = $('arcade-grid');
+  const isShowcase = state.arcadeTab === 'showcase';
   const isMicro = state.arcadeTab === 'micro';
+  document.querySelectorAll('.arcade-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === state.arcadeTab);
+  });
   $('arcade-micro-toolbar').classList.toggle('hidden', !isMicro);
   $('arcade-party-note').classList.toggle('hidden', isMicro);
 
-  if (isMicro) {
+  if (isShowcase) {
+    updateArcadeHeading();
+    $('arcade-party-note').textContent = '✨ Calibration Batch 1: 4 rebuilt perspectives (Hyper-Zoom Macro, First-Person POV, Dollhouse Cutaway, 1970s Curved CRT). Tap any card — or use ◀ / ▶ on stage to step straight through all 4!';
+    const byId = Object.fromEntries((state.catalog || []).map((g) => [g.id, g]));
+    state.practiceQueue = REBUILT_SHOWCASE.map((r) => r.id);
+    grid.innerHTML = REBUILT_SHOWCASE.map((item) => {
+      const g = byId[item.id] || { id: item.id, title: item.id, star: 'alpaca', prompt: 'PLAY!', control: 'micro' };
+      return `
+        <button class="arcade-item showcase-item" data-gid="${g.id}">
+          <div class="ai-ava">${renderCastSVG(g.star, 'hyped')}</div>
+          <div>
+            <div class="ai-persp-badge">${escapeHtml(item.badge)}</div>
+            <strong><span class="ai-num">${item.num}</span>${escapeHtml(g.title)}</strong>
+            <div class="ai-meta-row">
+              <span class="ai-prompt">${escapeHtml(g.prompt)}</span>
+              <span class="ai-type">${escapeHtml(g.control)}</span>
+            </div>
+            <span class="ai-sub">${escapeHtml(item.note)}</span>
+          </div>
+        </button>`;
+    }).join('');
+
+    grid.querySelectorAll('.arcade-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.practiceQueue = REBUILT_SHOWCASE.map((r) => r.id);
+        launchPractice(btn.dataset.gid, state.practiceLevel);
+      });
+    });
+  } else if (isMicro) {
     document.querySelectorAll('#arcade-lvl-picker .lvl-pill').forEach((btn) => {
       const lvl = Number(btn.dataset.lvl) || 1;
       const oc = Number(btn.dataset.oc) || 0;
       btn.classList.toggle('active', lvl === state.practiceLevel && oc === (state.practiceOverclock || 0));
     });
     updateArcadeHeading();
-    const list = state.catalog.filter((g) => {
-      if (state.arcadeFilter === 'boss') return g.isBoss;
-      if (state.arcadeFilter === 'standard') return !g.isBoss;
+    const q = (state.arcadeSearch || '').trim().toLowerCase();
+    const indexed = state.catalog.map((g, idx) => ({ g, num: `#${String(idx + 1).padStart(2, '0')}` }));
+    const list = indexed.filter(({ g, num }) => {
+      if (state.arcadeFilter === 'boss' && !g.isBoss) return false;
+      if (state.arcadeFilter === 'standard' && g.isBoss) return false;
+      if (state.arcadeFilter === 'rebuilt' && !REBUILT_BY_ID[g.id]) return false;
+      if (q) {
+        const hay = `${num} ${g.id} ${g.title} ${g.prompt} ${g.control} ${g.subtitle} ${REBUILT_BY_ID[g.id]?.badge || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
+    state.practiceQueue = list.map((x) => x.g.id);
     grid.innerHTML = list
-      .map((g) => {
+      .map(({ g, num }) => {
         const implemented = Boolean(GAME_REGISTRY[g.id]);
+        const rb = REBUILT_BY_ID[g.id];
         return `
-          <button class="arcade-item ${g.isBoss ? 'boss' : ''}" data-gid="${g.id}" style="opacity:${implemented ? 1 : 0.55}">
+          <button class="arcade-item ${rb ? 'showcase-item' : g.isBoss ? 'boss' : ''}" data-gid="${g.id}" style="opacity:${implemented ? 1 : 0.55}">
             <div class="ai-ava">${renderCastSVG(g.star, g.isBoss ? 'shocked' : 'hyped')}</div>
             <div>
-              <strong>${escapeHtml(g.title)}</strong>
+              ${rb ? `<div class="ai-persp-badge">${escapeHtml(rb.badge)}</div>` : ''}
+              <strong><span class="ai-num">${num}</span>${escapeHtml(g.title)}</strong>
               <div class="ai-meta-row">
                 <span class="ai-prompt">${escapeHtml(g.prompt)}</span>
                 <span class="ai-type">${escapeHtml(g.control)}</span>
               </div>
-              <span class="ai-sub">${escapeHtml(g.subtitle)}</span>
+              <span class="ai-sub">${escapeHtml(rb ? rb.note : g.subtitle)}</span>
             </div>
           </button>`;
       })
@@ -725,6 +801,15 @@ function renderArcade() {
       });
     });
   }
+}
+
+function stepPracticeGame(delta) {
+  const queue = state.practiceQueue?.length ? state.practiceQueue : state.catalog.map((g) => g.id);
+  if (!queue.length) return;
+  const curIdx = queue.indexOf(state.practiceGameId);
+  const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + queue.length) % queue.length;
+  soundEngine.pop(delta > 0 ? 1.25 : 0.95);
+  launchPractice(queue[nextIdx], state.practiceLevel, state.practiceOverclock, state.practiceMutator);
 }
 
 function resolvePracticeMutator(mutKey) {
@@ -782,7 +867,10 @@ function launchPractice(gameId, level = state.practiceLevel, overclock = state.p
   $('tv-monitor').classList.add('hidden');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.remove('hidden');
-  $('hud-round').textContent = meta.isBoss ? 'BOSS LAB' : meta.control.toUpperCase();
+  $('btn-practice-prev')?.classList.remove('hidden');
+  $('btn-practice-next')?.classList.remove('hidden');
+  const rb = REBUILT_BY_ID[gameId];
+  $('hud-round').textContent = rb ? rb.badge.replace(/^[^\s]+\s*/, '') : meta.isBoss ? 'BOSS LAB' : meta.control.toUpperCase();
   $('hud-speed').textContent = oc > 0 ? `OC +${oc} 💀` : tier.badge;
   $('hud-speed').className = `hud-chip ${lvl >= 9 || oc > 0 ? 'chip-kaizo' : lvl >= 6 ? 'chip-magenta' : lvl >= 3 ? 'chip-yellow' : 'chip-cyan'}`;
   updateMutatorChip(mutator);
@@ -842,11 +930,13 @@ function launchPractice(gameId, level = state.practiceLevel, overclock = state.p
           : '';
       $('overlay-callouts').innerHTML = `
         <button id="btn-retry-prac" class="btn btn-small btn-yellow">🔁 RETRY ${lvlTag}</button>
+        <button id="btn-step-next-prac" class="btn btn-small btn-mint">▶ NEXT GAME</button>
         ${nextBtn}
-        <button id="btn-all-prac" class="btn btn-small btn-cyan">🕹️ ALL 80 GAMES</button>
+        <button id="btn-all-prac" class="btn btn-small btn-cyan">🕹️ SELECT GAME</button>
       `;
       $('stage-overlay').classList.remove('hidden');
       $('btn-retry-prac')?.addEventListener('click', () => launchPractice(gameId, lvl, oc, mutKey));
+      $('btn-step-next-prac')?.addEventListener('click', () => stepPracticeGame(1));
       $('btn-next-lvl')?.addEventListener('click', () => launchPractice(gameId, lvl + 1, 0, mutKey));
       $('btn-next-oc')?.addEventListener('click', () => launchPractice(gameId, 10, oc + 1, mutKey));
       $('btn-all-prac')?.addEventListener('click', () => {
@@ -940,6 +1030,8 @@ socket.on('round_start', (msg) => {
   showScreen('stage');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.add('hidden');
+  $('btn-practice-prev')?.classList.add('hidden');
+  $('btn-practice-next')?.classList.add('hidden');
   $('btn-skip-intro').classList.add('hidden');
 
   const endlessLike = state.room.mode === 'endless' || state.room.mode === 'knockout';
@@ -1105,6 +1197,8 @@ socket.on('party_intro', (msg) => {
   $('tv-monitor').classList.add('hidden');
   $('stage-overlay').classList.add('hidden');
   $('btn-practice-exit').classList.toggle('hidden', !state.room.isArcadeParty);
+  $('btn-practice-prev')?.classList.add('hidden');
+  $('btn-practice-next')?.classList.add('hidden');
   updateMutatorChip(null);
 
   const isParty = msg.meta.mode === 'bonkparty';
@@ -1346,6 +1440,14 @@ function wireUI() {
     socket.send({ type: 'toggle_ready' });
   });
 
+  $('btn-showcase')?.addEventListener('click', () => {
+    soundEngine.unlock();
+    soundEngine.pop(1.3);
+    state.arcadeTab = 'showcase';
+    renderArcade();
+    showScreen('arcade');
+  });
+
   $('btn-arcade').addEventListener('click', () => {
     soundEngine.unlock();
     soundEngine.pop(1.2);
@@ -1366,6 +1468,8 @@ function wireUI() {
   });
 
   $('btn-arcade-back').addEventListener('click', () => showScreen('title'));
+  $('btn-practice-prev')?.addEventListener('click', () => stepPracticeGame(-1));
+  $('btn-practice-next')?.addEventListener('click', () => stepPracticeGame(1));
   $('btn-practice-exit').addEventListener('click', () => {
     stageHost.stop();
     partyHost.stop();
@@ -1396,7 +1500,7 @@ function wireUI() {
     socket.send({ type: 'party_skip_intro' });
   });
 
-  // Arcade 3-Tab Switcher
+  // Arcade 4-Tab Switcher
   document.querySelectorAll('.arcade-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.arcade-tab').forEach((t) => t.classList.remove('active'));
@@ -1405,6 +1509,11 @@ function wireUI() {
       soundEngine.pop(1.15);
       renderArcade();
     });
+  });
+
+  $('arcade-search')?.addEventListener('input', (e) => {
+    state.arcadeSearch = e.target.value || '';
+    renderArcade();
   });
 
   document.querySelectorAll('.arcade-filters .filter-pill').forEach((pill) => {
@@ -1525,12 +1634,17 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   const joinCode = params.get('join');
   const practiceId = params.get('practice');
+  const arcadeTab = params.get('arcade');
   const lvlParam = Number(params.get('lvl')) || 1;
   const ocParam = Number(params.get('oc')) || 0;
   const mutParam = params.get('mut') || 'none';
 
   if (practiceId) {
     setTimeout(() => launchPractice(practiceId, lvlParam, ocParam, mutParam), 120);
+  } else if (arcadeTab && ['showcase', 'micro', 'bonkparty', 'latenight'].includes(arcadeTab)) {
+    state.arcadeTab = arcadeTab;
+    renderArcade();
+    showScreen('arcade');
   } else if (joinCode) {
     const clean = joinCode.toUpperCase().slice(0, 4);
     $('input-code').value = clean;

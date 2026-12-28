@@ -2124,3 +2124,76 @@ input[type="text"] {
   .bp-act-btn { min-width: 116px; min-height: 58px; font-size: 14px; }
 }
 
+/* =========================================================================
+   REBUILT SHOWCASE TAB, MICRO-GAME SEARCH & 1-TAP PRACTICE STEPPER
+   ========================================================================= */
+.btn-mint {
+  background: var(--mint);
+  color: var(--ink);
+}
+.arcade-tabs {
+  grid-template-columns: repeat(4, 1fr);
+}
+.arcade-tab[data-tab="showcase"] {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.arcade-tab[data-tab="showcase"].active {
+  background: var(--mint);
+  color: var(--ink);
+}
+.arcade-search-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arcade-search {
+  flex: 1 1 auto;
+  background: var(--plum950);
+  color: var(--cream);
+  border: 3px solid var(--cyan);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 700;
+  font-size: 13.5px;
+  outline: none;
+}
+.arcade-search::placeholder {
+  color: rgba(255, 246, 229, 0.55);
+}
+.arcade-item.showcase-item {
+  border-color: var(--mint);
+  background: linear-gradient(135deg, rgba(46, 232, 158, 0.14), rgba(29, 233, 233, 0.08));
+}
+.ai-persp-badge {
+  display: inline-block;
+  font-family: 'Bungee', sans-serif;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--mint);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  margin-bottom: 3px;
+}
+.ai-num {
+  display: inline-block;
+  font-family: 'Bungee', sans-serif;
+  font-size: 10px;
+  color: var(--yellow);
+  margin-right: 4px;
+}
+.btn-step {
+  padding: 4px 8px !important;
+  min-width: 30px;
+  font-size: 12px !important;
+}
+@media (max-width: 780px) {
+  .arcade-tabs {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+
