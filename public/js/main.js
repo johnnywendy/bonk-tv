@@ -46,6 +46,54 @@ const REBUILT_SHOWCASE = [
     badge: '📺 1970s CURVED CRT',
     note: 'Full-bleed walnut CRT TV cabinet, curved glass reflections, rabbit ears, analog VU needle & slide-rule tuner.',
   },
+  {
+    id: 'unicycle-wire',
+    num: '#38',
+    badge: '🎢 3RD-PERSON CHASE',
+    note: 'Vertigo big-top high-wire chase behind Rocco over sawdust rings, bunting valance & flaming balance pole.',
+  },
+  {
+    id: 'sushi-memory',
+    num: '#24',
+    badge: '🍱 TABLETOP DIORAMA',
+    note: '3/4 cedar sushi bar, ribbed izakaya lanterns, wooden geta board, ceramic bento saucers & POV chopsticks.',
+  },
+  {
+    id: 'noodle-tug',
+    num: '#14',
+    badge: '🍜 TABLETOP DIORAMA',
+    note: 'Midnight ramen yatai bar with golden kitchen pass-through, chochin lanterns, ajitama bowls & slurping noodle.',
+  },
+  {
+    id: 'dressing-room-knock',
+    num: '#34',
+    badge: '👁️ FIRST-PERSON POV',
+    note: 'Eye-level backstage corridor with warm sconces, spilling vanity light, brass star beat-rings & POV fist.',
+  },
+  {
+    id: 'octopus-spin',
+    num: '#03',
+    badge: '🔍 HYPER-ZOOM MACRO',
+    note: 'Full-bleed vintage BONK-O-MATIC 88 washer bezel, giant riveted convex glass porthole & overflowing soap suds.',
+  },
+  {
+    id: 'laser-limbo',
+    num: '#22',
+    badge: '💎 3RD-PERSON CHASE',
+    note: 'Obsidian & gold museum vault corridor chase toward vanishing-point diamond dome with wall-to-wall lasers.',
+  },
+  {
+    id: 'claw-machine',
+    num: '#27',
+    badge: '🕹️ ARCADE CABINET',
+    note: 'Neon-pink Japanese UFO Catcher hardware frame with acrylic glass glare, 3-prong claw, candy joystick & DROP deck.',
+  },
+  {
+    id: 'alpacas-in-orbit',
+    num: '#47',
+    badge: '🚀 3RD-PERSON CHASE',
+    note: 'Star-Fox octagonal orbital trench run toward ringed gas giant & CH 88 docking airlock with Arwing thrusters.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

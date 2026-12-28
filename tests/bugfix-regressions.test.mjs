@@ -823,5 +823,39 @@ check('Perspective Overhaul Calibration Batch 1: cinematography kit, 4 rebuilt p
   assert.ok(mainSrc.includes('REBUILT_SHOWCASE') && mainSrc.includes('stepPracticeGame'), 'main.js must wire REBUILT_SHOWCASE and Prev/Next stepper');
 });
 
+check('Perspective Overhaul Batches 2 & 3: 8 rebuilt perspectives render cleanly on portrait mobile & registered in Rebuilt (12)', () => {
+  const batchIds = [
+    'unicycle-wire',
+    'sushi-memory',
+    'noodle-tug',
+    'dressing-room-knock',
+    'octopus-spin',
+    'laser-limbo',
+    'claw-machine',
+    'alpacas-in-orbit',
+  ];
+  const mockGrad = { addColorStop() {} };
+  const noopG = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === 'createLinearGradient' || prop === 'createRadialGradient') return () => mockGrad;
+      return () => {};
+    },
+  });
+  for (const id of batchIds) {
+    const mod = GAME_REGISTRY[id];
+    assert.ok(mod, `GAME_REGISTRY must include ${id}`);
+    const ctx = makeMockMicroCtx({ w: 390, h: 560, difficulty: 3, seed: 42 });
+    const inst = mod.create(ctx);
+    inst.update(0.05, 0.5, 390, 560);
+    inst.render(noopG, 390, 560, 0.5);
+  }
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('✨ REBUILT (12)'), 'index.html must display ✨ REBUILT (12)');
+  for (const id of batchIds) {
+    assert.ok(mainSrc.includes(`id: '${id}'`), `REBUILT_SHOWCASE must list ${id}`);
+  }
+});
+
 console.log(`✅ All ${passed} Bug-Fix Regression Checks PASSED 100% GREEN!!\n`);
 
