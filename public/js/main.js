@@ -286,6 +286,54 @@ const REBUILT_SHOWCASE = [
     badge: '🔥 DRUMMER POV',
     note: 'Seated first-person drummer POV behind a foreshortened 4-piece chrome-lugged neon kit facing Shiba Banzai on riser with twin foreground sticks.',
   },
+  {
+    id: 'alien-translator',
+    num: '#48',
+    badge: '🛸 CONTROL BOOTH',
+    note: 'Sound-engineer broadcast booth window & curved holographic decoder CRT with analog VU meter, rotary dial, studio mics & 4 backlit switches.',
+  },
+  {
+    id: 'vaudeville-hook',
+    num: '#49',
+    badge: '🪝 STAGE PROSCENIUM',
+    note: 'Ornate crimson velvet Broadway proscenium with marquee bulb crest, glowing footlights, brass shepherd’s hook & mahogany stage-manager console.',
+  },
+  {
+    id: 'telethon-phones',
+    num: '#50',
+    badge: '☎️ PLEDGE DIORAMA',
+    note: 'High-angle 3/4 stepped mahogany telethon pledge bank below gold Channel 88 LED tote board, Calico headset operator & ringing donor phones.',
+  },
+  {
+    id: 'vet-bandaid',
+    num: '#51',
+    badge: '🩹 EXAM LAMP MACRO',
+    note: 'Clinical hyper-zoom macro onto Banzai under articulated chrome exam lamp, clipboard checklist, stainless tray & nitrile-gloved bandage hand.',
+  },
+  {
+    id: 'boomerang-fish',
+    num: '#52',
+    badge: '🐟 AUDITORIUM POV',
+    note: 'Foreground woven fish-net hoop over gilded velvet Broadway balconies, chandelier spotlight & Z-scaling boomerang studio trout.',
+  },
+  {
+    id: 'chorus-line',
+    num: '#53',
+    badge: '💃 BROADWAY DIORAMA',
+    note: 'Diagonal 3/4 Broadway wing shot with Art-Deco sunburst arch, overhead beat par-cans, bolted gold star floor-plate & receding kickline.',
+  },
+  {
+    id: 'pie-catapult',
+    num: '#54',
+    badge: '🥧 CATAPULT POV',
+    note: 'First-person POV behind a riveted spring-loaded wooden pie catapult aiming across velvet seats at 4 gilded comedy booths.',
+  },
+  {
+    id: 'rubber-chicken',
+    num: '#56',
+    badge: '🐔 CHOIR HIGHWAY',
+    note: 'Pitched 3/4 neon rhythm highway descending from Maestra Bella’s podium flanked by pipe-organs onto 4 brass-trimmed rubber-chicken pedestals.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

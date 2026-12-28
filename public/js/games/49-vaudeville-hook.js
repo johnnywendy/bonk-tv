@@ -1,11 +1,12 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * GAME 49: HOOK THE BAD ACT! ("YANK OR APPLAUD!")
- * Amateur Hour on Channel 88! Performers take center stage behind the vintage mic:
- *   - Terrible off-key flops (red BOO spotlight, sour notes, tomatoes) -> tap LEFT 🪝 YANK!
- *     A giant golden vaudeville cane shoots from the left curtain and drags them offstage!
- *   - Golden singing stars (gold spotlight, floating ♪ notes, roses) -> tap RIGHT ⭐ APPLAUD!
+ * Perspective: Diegetic Hardware — Ornate crimson Broadway proscenium arch & glowing
+ * marquee bulb crest framing a deep perspective oak vaudeville stage, giant brass
+ * shepherd's hook shooting from the left wing, and a foreground mahogany stage-manager
+ * control console with tactile LEFT YANK lever & RIGHT APPLAUD button!
  */
 const scalingSpec = {
   id: 'vaudeville-hook',
@@ -90,7 +91,7 @@ export const vaudevilleHook = {
       }
     }
 
-    function decide(action) { // 'hook' | 'keep'
+    function decide(action) {
       if (done || !act) return;
       btnSprings[action === 'hook' ? 0 : 1].impulse(10);
       const correct = act.isBad ? 'hook' : 'keep';
@@ -159,187 +160,52 @@ export const vaudevilleHook = {
       }
     }
 
-    // Draws a classic Vaudeville Wooden Stage, Footlights, Velvet Curtain Wings & Vintage Mic
-    function drawVaudevilleStage(g, w, h, t, isBadAct, isGoodAct) {
-      const stageTopY = h * 0.65;
-      const stageBotY = h * 0.80;
-
-      // Overhead Spotlight Cone focused on center stage!
-      g.save();
-      const coneGrad = g.createLinearGradient(w * 0.5, 0, w * 0.5, stageBotY);
-      if (isBadAct) {
-        const pulse = 0.24 + Math.sin(t * 14) * 0.08;
-        coneGrad.addColorStop(0, `rgba(255, 46, 136, ${pulse + 0.14})`);
-        coneGrad.addColorStop(0.65, `rgba(255, 46, 136, ${pulse})`);
-        coneGrad.addColorStop(1, 'rgba(255, 46, 136, 0.04)');
-      } else if (isGoodAct) {
-        coneGrad.addColorStop(0, 'rgba(255, 232, 92, 0.36)');
-        coneGrad.addColorStop(0.65, 'rgba(255, 224, 51, 0.20)');
-        coneGrad.addColorStop(1, 'rgba(255, 224, 51, 0.04)');
-      } else {
-        coneGrad.addColorStop(0, 'rgba(255, 246, 229, 0.22)');
-        coneGrad.addColorStop(1, 'rgba(255, 246, 229, 0.02)');
-      }
-      g.fillStyle = coneGrad;
-      g.beginPath();
-      g.moveTo(w * 0.36, 0);
-      g.lineTo(w * 0.64, 0);
-      g.lineTo(w * 0.84, stageBotY);
-      g.lineTo(w * 0.16, stageBotY);
-      g.closePath();
-      g.fill();
-      g.restore();
-
-      // Polished Golden-Oak Stage Floorboards
-      const floorGrad = g.createLinearGradient(0, stageTopY, 0, stageBotY);
-      floorGrad.addColorStop(0, '#B56326');
-      floorGrad.addColorStop(0.5, '#8F4615');
-      floorGrad.addColorStop(1, '#5D2A0C');
-      g.fillStyle = floorGrad;
-      g.fillRect(0, stageTopY, w, stageBotY - stageTopY);
-
-      // Perspective plank lines
-      g.strokeStyle = 'rgba(22, 16, 36, 0.32)';
-      g.lineWidth = 2;
-      for (let i = 1; i <= 7; i++) {
-        const bx = (w / 8) * i;
-        g.beginPath();
-        g.moveTo(w * 0.5 + (bx - w * 0.5) * 0.72, stageTopY);
-        g.lineTo(bx, stageBotY);
-        g.stroke();
-      }
-
-      // Spotlight oval pool on the stage floor
-      g.save();
-      g.fillStyle = isBadAct
-        ? 'rgba(255, 46, 136, 0.38)'
-        : isGoodAct
-          ? 'rgba(255, 232, 102, 0.42)'
-          : 'rgba(255, 255, 255, 0.18)';
-      g.beginPath();
-      g.ellipse(w * 0.5, stageTopY + (stageBotY - stageTopY) * 0.46, Math.min(132, w * 0.33), 24, 0, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-
-      // Heavy stage apron border + warm glowing footlights
-      g.fillStyle = '#3B180A';
-      g.fillRect(0, stageBotY - 6, w, 14);
-      g.strokeStyle = ctx.palette.ink;
-      g.lineWidth = 3.5;
-      g.beginPath();
-      g.moveTo(0, stageTopY); g.lineTo(w, stageTopY);
-      g.moveTo(0, stageBotY - 6); g.lineTo(w, stageBotY - 6);
-      g.stroke();
-
-      const bulbCount = 7;
-      for (let i = 0; i < bulbCount; i++) {
-        const bx = w * (0.12 + (i / (bulbCount - 1)) * 0.76);
-        const by = stageBotY - 1;
-        const glow = isBadAct ? '#FF4D6D' : '#FFE866';
-        g.fillStyle = glow;
-        g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 2.5;
-        g.beginPath();
-        g.arc(bx, by, 7, Math.PI, 0, false);
-        g.closePath();
-        g.fill();
-        g.stroke();
-      }
-    }
-
     function drawVintageMic(g, mx, stageFloorY) {
+      const INK = ctx.palette.ink;
       g.save();
-      // Weighted base
+      CINE.drawGroundedShadow(g, mx, stageFloorY + 2, 20, 6, 0.45);
       g.fillStyle = '#2B243F';
-      g.strokeStyle = ctx.palette.ink;
+      g.strokeStyle = INK;
       g.lineWidth = 3;
       g.beginPath();
       g.ellipse(mx, stageFloorY, 18, 6, 0, 0, Math.PI * 2);
       g.fill();
       g.stroke();
-      // Chrome stand pole
-      g.strokeStyle = ctx.palette.ink;
+      g.strokeStyle = INK;
       g.lineWidth = 7;
       g.beginPath();
       g.moveTo(mx, stageFloorY - 2);
-      g.lineTo(mx, stageFloorY - 76);
+      g.lineTo(mx, stageFloorY - 82);
       g.stroke();
       g.strokeStyle = '#DCE4F2';
       g.lineWidth = 3;
       g.stroke();
-      // Retro chrome capsule head
       g.fillStyle = '#EBF2FF';
-      g.strokeStyle = ctx.palette.ink;
+      g.strokeStyle = INK;
       g.lineWidth = 3;
       g.beginPath();
-      g.roundRect(mx - 9, stageFloorY - 96, 18, 24, 8);
+      g.roundRect(mx - 10, stageFloorY - 104, 20, 26, 9);
       g.fill();
       g.stroke();
-      // Grille lines
       g.strokeStyle = '#52607A';
       g.lineWidth = 1.6;
-      for (let gy = stageFloorY - 90; gy <= stageFloorY - 78; gy += 4) {
+      for (let gy = stageFloorY - 98; gy <= stageFloorY - 84; gy += 4) {
         g.beginPath();
-        g.moveTo(mx - 6, gy);
-        g.lineTo(mx + 6, gy);
+        g.moveTo(mx - 7, gy);
+        g.lineTo(mx + 7, gy);
         g.stroke();
       }
       g.restore();
     }
 
-    function drawVelvetCurtainWings(g, w, h) {
-      const wingW = Math.max(26, Math.min(48, w * 0.1));
-      const botY = h * 0.80;
-      for (const side of [-1, 1]) {
-        g.save();
-        const x0 = side < 0 ? 0 : w - wingW;
-        const grad = g.createLinearGradient(x0, 0, x0 + wingW, 0);
-        if (side < 0) {
-          grad.addColorStop(0, '#5E0922');
-          grad.addColorStop(0.65, '#A9113B');
-          grad.addColorStop(1, '#7A0B2B');
-        } else {
-          grad.addColorStop(0, '#7A0B2B');
-          grad.addColorStop(0.35, '#A9113B');
-          grad.addColorStop(1, '#5E0922');
-        }
-        g.fillStyle = grad;
-        g.beginPath();
-        g.moveTo(side < 0 ? 0 : w, 0);
-        g.lineTo(side < 0 ? wingW * 1.15 : w - wingW * 1.15, 0);
-        g.quadraticCurveTo(
-          side < 0 ? wingW * 0.72 : w - wingW * 0.72,
-          botY * 0.55,
-          side < 0 ? wingW * 0.92 : w - wingW * 0.92,
-          botY
-        );
-        g.lineTo(side < 0 ? 0 : w, botY);
-        g.closePath();
-        g.fill();
-        g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 4;
-        g.stroke();
-
-        // Gold curtain tieback sash
-        g.strokeStyle = '#FFE033';
-        g.lineWidth = 5;
-        g.beginPath();
-        g.moveTo(side < 0 ? 0 : w, botY * 0.55);
-        g.lineTo(side < 0 ? wingW * 0.88 : w - wingW * 0.88, botY * 0.59);
-        g.stroke();
-        g.restore();
-      }
-    }
-
-    // Giant unmistakable Golden Vaudeville Shepherd's Cane Hook reaching IN from the LEFT curtain!
     function drawLeftVaudevilleHook(g, tipX, tipY, w, t, grabbing = false) {
+      const INK = ctx.palette.ink;
       g.save();
       g.translate(tipX, tipY);
       const shaftLen = Math.max(260, w * 0.78);
       g.lineCap = 'round';
       g.lineJoin = 'round';
 
-      // Motion speed lines when yanking!
       if (grabbing) {
         g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
         g.lineWidth = 3;
@@ -351,22 +217,18 @@ export const vaudevilleHook = {
         }
       }
 
-      // Hook geometry: long shaft going LEFT (-shaftLen), curving into a big C-crook wrapping around the target!
       const traceCane = () => {
         g.beginPath();
         g.moveTo(-shaftLen, 8);
         g.lineTo(-10, 8);
-        // Classic curved shepherd's hook curling up & around to the right to lasso the performer's waist/neck!
         g.arc(16, -24, 34, Math.PI * 0.55, -Math.PI * 0.72, true);
       };
 
-      // Heavy comic ink outline
-      g.strokeStyle = ctx.palette.ink;
+      g.strokeStyle = INK;
       g.lineWidth = 22;
       traceCane();
       g.stroke();
 
-      // Polished brass-gold gradient fill
       const brassGrad = g.createLinearGradient(-50, -60, 50, 20);
       brassGrad.addColorStop(0, '#FFF5B8');
       brassGrad.addColorStop(0.45, '#FFE033');
@@ -376,7 +238,6 @@ export const vaudevilleHook = {
       traceCane();
       g.stroke();
 
-      // Bright specular shine stripe
       g.strokeStyle = '#FFFDF2';
       g.lineWidth = 3.2;
       g.beginPath();
@@ -384,23 +245,19 @@ export const vaudevilleHook = {
       g.lineTo(-12, 4);
       g.stroke();
 
-      // Brass ball tip at the end of the hook curl
       const endAng = -Math.PI * 0.72;
       const bx = 16 + Math.cos(endAng) * 34;
       const by = -24 + Math.sin(endAng) * 34;
       g.fillStyle = '#FFE033';
-      g.strokeStyle = ctx.palette.ink;
+      g.strokeStyle = INK;
       g.lineWidth = 3.5;
       g.beginPath();
       g.arc(bx, by, 8, 0, Math.PI * 2);
       g.fill();
       g.stroke();
 
-      // Subtle gleaming sparkle star on the idle hook so players notice it immediately!
       if (!grabbing) {
-        const sp = 0.6 + 0.4 * Math.sin(t * 7);
-        g.fillStyle = `rgba(255, 255, 255, ${sp.toFixed(2)})`;
-        ctx.scenes.drawCelText(g, '✦', 44, -28, 16, '#FFF7CC');
+        ctx.scenes.drawCelText(g, '✦', 44, -28, 16, '#FFF7CC', 'center', 0);
       }
       g.restore();
     }
@@ -408,10 +265,10 @@ export const vaudevilleHook = {
     function drawActGraphic(g, target, cx, cy, w, t, { alpha = 1, grabbed = false, cheered = false } = {}) {
       g.save();
       g.globalAlpha = alpha;
-      const sz = Math.min(134, w * 0.31);
+      const sz = Math.min(138, w * 0.34);
 
       if (target.isBad) {
-        // Sour jagged comic zig-zag burst + stink lines + flying tomatoes so BAD acts read in 0.1s!
+        // Jagged neon-red sour aura + stink notes + flying crowd tomatoes!
         g.save();
         g.translate(cx, cy - 8);
         g.fillStyle = 'rgba(255, 46, 136, 0.28)';
@@ -431,42 +288,40 @@ export const vaudevilleHook = {
         g.stroke();
         g.restore();
 
-        // Sickly green sour-note squiggles floating upward!
         const notes = ['♯', '✕', '💢'];
         for (let i = 0; i < 3; i++) {
           const ph = (t * 1.6 + i * 0.33) % 1;
-          const nx = cx + (i - 1) * (sz * 0.56) + Math.sin(t * 9 + i) * 7;
-          const ny = cy - 26 - ph * 54;
+          const nx = cx + (i - 1) * (sz * 0.54) + Math.sin(t * 9 + i) * 7;
+          const ny = cy - 28 - ph * 56;
           g.save();
           g.globalAlpha = alpha * (1 - ph * 0.8);
-          ctx.scenes.drawCelText(g, notes[i], nx, ny, 20, i === 1 ? '#FF2E88' : '#A8FF35');
+          ctx.scenes.drawCelText(g, notes[i], nx, ny, 21, i === 1 ? '#FF2E88' : '#A8FF35', 'center', 0);
           g.restore();
         }
 
         const wobble = grabbed ? -0.35 : Math.sin(t * 22) * 0.16;
         if (target.kind === 'puppet') {
           ctx.drawPuppet(g, target.castId, grabbed ? 'shocked' : 'panic', cx, cy, sz, {
-            sticker: true,
+            sticker: false,
             armWave: t * 24,
             rot: wobble,
           });
         } else {
-          ctx.drawProp(g, target.propId, cx, cy, sz * 0.92, sz * 0.94, wobble);
+          ctx.drawProp(g, target.propId, cx, cy, sz * 0.94, sz * 0.96, wobble);
         }
 
-        // Flanking tomatoes being lobbed from the crowd!
         if (!grabbed) {
-          const tomOff = Math.min(82, w * 0.22);
+          const tomOff = Math.min(84, w * 0.23);
           ctx.drawProp(g, 'tomato', cx - tomOff, cy - 12 + Math.sin(t * 8) * 8, 38, 38, t * 4.5);
           ctx.drawProp(g, 'tomato', cx + tomOff, cy - 12 - Math.sin(t * 8) * 8, 38, 38, -t * 4.5);
         }
       } else {
-        // Golden starburst aura + musical notes ♪♫ + sparkles so GOOD acts read in 0.1s!
+        // Golden Broadway stardust halo + floating music notes!
         g.save();
         g.translate(cx, cy - 8);
         g.fillStyle = 'rgba(255, 224, 51, 0.28)';
         g.strokeStyle = '#FFE033';
-        g.lineWidth = 3;
+        g.lineWidth = 3.5;
         g.beginPath();
         g.arc(0, 0, sz * 0.62 + Math.sin(t * 6) * 4, 0, Math.PI * 2);
         g.fill();
@@ -476,16 +331,16 @@ export const vaudevilleHook = {
         const notes = ['♪', '★', '♫'];
         for (let i = 0; i < 3; i++) {
           const ph = (t * 1.3 + i * 0.33) % 1;
-          const nx = cx + (i - 1) * (sz * 0.56) + Math.sin(t * 5 + i) * 6;
-          const ny = cy - 26 - ph * 56;
+          const nx = cx + (i - 1) * (sz * 0.54) + Math.sin(t * 5 + i) * 6;
+          const ny = cy - 28 - ph * 58;
           g.save();
           g.globalAlpha = alpha * (1 - ph * 0.75);
-          ctx.scenes.drawCelText(g, notes[i], nx, ny, 22, i === 1 ? '#2EE89E' : '#FFE033');
+          ctx.scenes.drawCelText(g, notes[i], nx, ny, 22, i === 1 ? '#2EE89E' : '#FFE033', 'center', 0);
           g.restore();
         }
 
         ctx.drawPuppet(g, target.castId, grabbed ? 'shocked' : 'hyped', cx, cy, sz * 1.02, {
-          sticker: true,
+          sticker: false,
           armWave: t * 14,
           bob: cheered ? -18 : -Math.abs(Math.sin(t * 8)) * 9,
           rot: grabbed ? -0.32 : 0,
@@ -527,28 +382,79 @@ export const vaudevilleHook = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawTheaterBalcony(g, w, h, t);
-
+        const INK = ctx.palette.ink;
         const activeBad = Boolean(act && act.isBad && !done);
         const activeGood = Boolean(act && !act.isBad && !done);
 
-        // 1. Real Wooden Vaudeville Stage, Spotlight Cone & Glowing Footlights
-        drawVaudevilleStage(g, w, h, t, activeBad, activeGood);
+        // 1. Deep Velvet Vaudeville Backstage Backdrop
+        const backGrad = g.createLinearGradient(0, 0, 0, h * 0.72);
+        backGrad.addColorStop(0, '#1B0718');
+        backGrad.addColorStop(0.55, '#3E0D25');
+        backGrad.addColorStop(1, '#260815');
+        g.fillStyle = backGrad;
+        g.fillRect(0, 0, w, h);
 
-        // 2. Top Progress Pill
-        ctx.scenes.drawComicPill(
-          g,
-          won ? 'AMATEUR HOUR HIT!! 🌹' : done ? 'SHOW CANCELED!! 🍅' : `YANK FLOPS • APPLAUD STARS (${cleared}/${p.goal})`,
-          w * 0.5,
-          26,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
-          done && !won ? ctx.palette.cream : ctx.palette.ink,
-          w < 400 ? 12 : 14
-        );
+        // Vertical velvet pleated backdrop folds
+        g.save();
+        for (let sx = 0; sx < w; sx += 32) {
+          g.fillStyle = (Math.floor(sx / 32) % 2 === 0) ? 'rgba(0,0,0,0.16)' : 'rgba(255, 80, 120, 0.06)';
+          g.fillRect(sx, 0, 18, h * 0.65);
+        }
+        g.restore();
+
+        // 2. Perspective Golden-Oak Vaudeville Stage Floorboards (using CINE.drawPerspectiveFloor!)
+        const stageTopY = h * 0.61;
+        const stageBotY = h * 0.77;
+        CINE.drawPerspectiveFloor(g, {
+          vx: w * 0.5,
+          vy: h * 0.25,
+          topY: stageTopY,
+          botY: stageBotY,
+          topInset: 0,
+          x0: -40,
+          x1: w + 40,
+          cols: 8,
+          rows: 4,
+          topColor: '#B86628',
+          botColor: '#693210',
+          seamColor: 'rgba(22, 12, 8, 0.42)',
+        });
+
+        // Overhead Volumetric Spotlight Cone + Floor Pool!
+        g.save();
+        const coneGrad = g.createLinearGradient(w * 0.5, 48, w * 0.5, stageBotY);
+        if (activeBad) {
+          const pulse = 0.28 + Math.sin(t * 14) * 0.08;
+          coneGrad.addColorStop(0, `rgba(255, 46, 136, ${pulse + 0.16})`);
+          coneGrad.addColorStop(0.65, `rgba(255, 46, 136, ${pulse})`);
+          coneGrad.addColorStop(1, 'rgba(255, 46, 136, 0.04)');
+        } else if (activeGood) {
+          coneGrad.addColorStop(0, 'rgba(255, 232, 92, 0.42)');
+          coneGrad.addColorStop(0.65, 'rgba(255, 224, 51, 0.20)');
+          coneGrad.addColorStop(1, 'rgba(255, 224, 51, 0.04)');
+        } else {
+          coneGrad.addColorStop(0, 'rgba(255, 246, 229, 0.22)');
+          coneGrad.addColorStop(1, 'rgba(255, 246, 229, 0.02)');
+        }
+        g.fillStyle = coneGrad;
+        g.beginPath();
+        g.moveTo(w * 0.38, 48);
+        g.lineTo(w * 0.62, 48);
+        g.lineTo(w * 0.86, stageBotY);
+        g.lineTo(w * 0.14, stageBotY);
+        g.closePath();
+        g.fill();
+
+        // Spotlight oval pool on oak floor
+        g.fillStyle = activeBad ? 'rgba(255, 46, 136, 0.40)' : activeGood ? 'rgba(255, 232, 102, 0.44)' : 'rgba(255, 255, 255, 0.18)';
+        g.beginPath();
+        g.ellipse(w * 0.5, stageTopY + (stageBotY - stageTopY) * 0.48, Math.min(132, w * 0.34), 22, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
 
         const cx = w * 0.5;
-        const stageFloorY = h * 0.71;
-        const cy = h * 0.54;
+        const stageFloorY = stageTopY + (stageBotY - stageTopY) * 0.56;
+        const cy = h * 0.51;
 
         // 3. Previously applauded star bowing off-stage RIGHT!
         if (keepT > 0 && keptAct) {
@@ -560,39 +466,25 @@ export const vaudevilleHook = {
           });
         }
 
-        // 4. Current Performer at the Center Stage Microphone (hops in from right wing!)
+        // 4. Current Performer at Center Stage Mic!
         if (act && !(done && !won && yankedAct)) {
           const slideIn = Math.max(0, 1 - enterT / 0.16);
           const curX = cx + slideIn * (w * 0.34);
           const sp = enterSpring.v;
+          CINE.drawGroundedShadow(g, curX, stageFloorY + 4, 52, 12, 0.46);
           g.save();
           g.translate(curX, cy);
           g.scale(1 + (sp - 1) * 0.1, 1 - (sp - 1) * 0.08);
           drawActGraphic(g, act, 0, 0, w, t);
           g.restore();
-
-          // Big clear BAD / GOOD verdict banner directly above spotlight!
-          ctx.scenes.drawComicPill(
-            g,
-            act.caption,
-            cx,
-            h * 0.21,
-            act.isBad ? ctx.palette.magenta : ctx.palette.mint,
-            act.isBad ? ctx.palette.cream : ctx.palette.ink,
-            14,
-            0
-          );
         }
 
-        // 5. Classic Chrome Stand Microphone right in front of center stage!
-        drawVintageMic(g, cx + Math.min(54, w * 0.14), stageFloorY);
+        // 5. Chrome Vintage Ribbon Mic right in front of performer
+        drawVintageMic(g, cx + Math.min(58, w * 0.15), stageFloorY + 2);
 
-        // 6. THE GIANT GOLDEN VAUDEVILLE HOOK — ALWAYS VISIBLE peeking from LEFT stage wing,
-        //    and physically shooting out to lasso & drag yanked flops off-stage LEFT!
+        // 6. Giant Golden Vaudeville Shepherd's Hook peeking/shooting from LEFT wing!
         if (yankT > 0 && yankedAct) {
           const prog = 1 - yankT / YANK_DUR;
-          // Phase A (0 -> 0.25): Hook shoots fast to center stage & grabs!
-          // Phase B (0.25 -> 1.0): Hook drags the flailing act straight off-stage LEFT behind the curtain!
           let hookTipX;
           let actX;
           if (prog < 0.24) {
@@ -611,44 +503,183 @@ export const vaudevilleHook = {
           });
           drawLeftVaudevilleHook(g, hookTipX, cy + 12, w, t, true);
         } else {
-          // Idle poised hook peeking from left curtain — visibly nudges inward when a BAD act is on stage!
-          const readyNudge = activeBad ? 22 + Math.sin(t * 14) * 8 : Math.sin(t * 3.5) * 4;
+          const readyNudge = activeBad ? 24 + Math.sin(t * 14) * 8 : Math.sin(t * 3.5) * 4;
           const idleTipX = Math.max(44, w * 0.13) + readyNudge;
           drawLeftVaudevilleHook(g, idleTipX, cy + 16, w, t, false);
         }
 
-        // 7. Red Velvet Stage Curtain Wings framing left & right edges (hook slides seamlessly behind left curtain!)
-        drawVelvetCurtainWings(g, w, h);
+        // 7. Bold Foreground Crimson Velvet Proscenium Wings & Ornate Golden Valance Arch!
+        const wingW = Math.max(28, Math.min(50, w * 0.11));
+        for (const side of [-1, 1]) {
+          g.save();
+          const x0 = side < 0 ? 0 : w - wingW;
+          const grad = g.createLinearGradient(x0, 0, x0 + wingW, 0);
+          grad.addColorStop(0, side < 0 ? '#5E0922' : '#7A0B2B');
+          grad.addColorStop(0.5, '#A9113B');
+          grad.addColorStop(1, side < 0 ? '#7A0B2B' : '#5E0922');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.moveTo(side < 0 ? 0 : w, 0);
+          g.lineTo(side < 0 ? wingW * 1.15 : w - wingW * 1.15, 0);
+          g.quadraticCurveTo(
+            side < 0 ? wingW * 0.68 : w - wingW * 0.68,
+            stageBotY * 0.55,
+            side < 0 ? wingW * 0.92 : w - wingW * 0.92,
+            stageBotY
+          );
+          g.lineTo(side < 0 ? 0 : w, stageBotY);
+          g.closePath();
+          g.fill();
+          g.strokeStyle = INK;
+          g.lineWidth = 4;
+          g.stroke();
+          // Gold curtain tieback tassel
+          g.strokeStyle = '#FFE033';
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(side < 0 ? 0 : w, stageBotY * 0.56);
+          g.lineTo(side < 0 ? wingW * 0.88 : w - wingW * 0.88, stageBotY * 0.60);
+          g.stroke();
+          g.restore();
+        }
+
+        // Top Crimson Scalloped Valance + Diegetic Golden Proscenium Marquee Bulb Crest!
+        g.save();
+        g.fillStyle = '#880D2F';
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
+        g.fillRect(-4, -4, w + 8, 56);
+        g.strokeRect(-4, -4, w + 8, 56);
+        // Gold scalloped trim bar
+        g.fillStyle = '#F59E0B';
+        g.fillRect(0, 48, w, 7);
+        g.strokeRect(-2, 48, w + 4, 7);
+
+        // Recessed Theater Marquee Plaque displaying cleared acts as glowing bulbs!
+        const mqW = Math.min(w * 0.66, 250);
+        const mqX = w * 0.5 - mqW * 0.5;
+        g.fillStyle = '#1E0D1B';
+        g.beginPath();
+        g.roundRect(mqX, 8, mqW, 36, 12);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = '#FBBF24';
+        g.lineWidth = 2.5;
+        g.stroke();
+        const bulbGap = Math.min(28, (mqW - 34) / Math.max(1, p.goal));
+        const bStart = w * 0.5 - ((p.goal - 1) * bulbGap) * 0.5;
+        for (let k = 0; k < p.goal; k++) {
+          const bx = bStart + k * bulbGap;
+          const lit = k < cleared;
+          g.fillStyle = lit ? (won ? ctx.palette.mint : '#FFE033') : '#3B182E';
+          g.strokeStyle = lit ? INK : 'rgba(255, 224, 150, 0.30)';
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(bx, 26, lit ? 9 : 7, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          if (lit) {
+            g.fillStyle = '#FFFFFF';
+            g.beginPath();
+            g.arc(bx - 2.5, 23.5, 2.5, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        g.restore();
+
+        // Warm Brass Shell Footlights along Stage Apron Edge!
+        g.save();
+        g.fillStyle = '#3B180A';
+        g.fillRect(0, stageBotY - 6, w, 14);
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.moveTo(0, stageBotY - 6);
+        g.lineTo(w, stageBotY - 6);
+        g.stroke();
+        for (let i = 0; i < 7; i++) {
+          const bx = w * (0.12 + (i / 6) * 0.76);
+          const halo = g.createRadialGradient(bx, stageBotY - 4, 2, bx, stageBotY - 12, 26);
+          halo.addColorStop(0, activeBad ? 'rgba(255, 77, 109, 0.45)' : 'rgba(255, 232, 102, 0.45)');
+          halo.addColorStop(1, 'rgba(255, 232, 102, 0)');
+          g.fillStyle = halo;
+          g.beginPath();
+          g.arc(bx, stageBotY - 10, 26, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = activeBad ? '#FF4D6D' : '#FFE866';
+          g.strokeStyle = INK;
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.arc(bx, stageBotY, 8, Math.PI, 0, false);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+        g.restore();
 
         // 8. Flying audience roses & tomatoes arcing onto stage!
         for (const ap of audienceProps) {
           g.save();
           g.translate(ap.x, ap.y);
           g.rotate(ap.rot);
-          ctx.scenes.drawCelText(g, ap.emoji, 0, 0, 24, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, ap.emoji, 0, 0, 24, ctx.palette.yellow, 'center', 0);
           g.restore();
         }
 
-        // 9. Bold Left (HOOK) & Right (APPLAUD) Touch Buttons aligned directly under Hook Wing & Encore Side!
+        // 9. Foreground Mahogany Stage-Manager Control Deck (Tactile Left YANK & Right APPLAUD switches!)
+        const deckY = stageBotY + 8;
+        g.save();
+        const deckGrad = g.createLinearGradient(0, deckY, 0, h);
+        deckGrad.addColorStop(0, '#3D1712');
+        deckGrad.addColorStop(0.3, '#250D0B');
+        deckGrad.addColorStop(1, '#140706');
+        g.fillStyle = deckGrad;
+        g.fillRect(0, deckY, w, h - deckY);
+        g.strokeStyle = '#F59E0B';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(0, deckY + 2);
+        g.lineTo(w, deckY + 2);
+        g.stroke();
+        // Brass console corner studs
+        g.fillStyle = '#FBBF24';
+        g.strokeStyle = INK;
+        g.lineWidth = 2;
+        for (const [rx, ry] of [[10, deckY + 12], [w - 10, deckY + 12], [10, h - 10], [w - 10, h - 10]]) {
+          g.beginPath();
+          g.arc(rx, ry, 3.5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+        g.restore();
+
         const pad = 12;
-        const bh = 72;
+        const bh = Math.min(82, Math.max(66, h - deckY - 22));
         const bw = (w - pad * 3) / 2;
-        const by = h - bh - 10;
+        const by = deckY + (h - deckY - bh) * 0.5;
         const buttons = [
-          [pad, ctx.palette.magenta, '🪝 YANK OFF!', 'BAD ACT (🍅)', ctx.palette.cream, btnSprings[0].v, activeBad],
-          [pad * 2 + bw, ctx.palette.mint, '⭐ APPLAUD!', 'GOOD ACT (♪)', ctx.palette.cream, btnSprings[1].v, activeGood],
+          [pad, '#E11D48', '#FB7185', '🪝 YANK OFF!', '🍅 FLOP', ctx.palette.cream, btnSprings[0].v, activeBad],
+          [pad * 2 + bw, '#059669', '#34D399', '⭐ APPLAUD!', '♪ STAR', ctx.palette.cream, btnSprings[1].v, activeGood],
         ];
-        for (const [bx, col, txt, sub, tc, sp, pulse] of buttons) {
+        for (const [bx, col, topHi, txt, sub, tc, sp, pulse] of buttons) {
           g.save();
           g.translate(bx + bw / 2, by + bh / 2);
-          const sc = (1 + (sp - 1) * 0.1) * (pulse ? 1 + Math.sin(t * 10) * 0.025 : 1);
+          const sc = (1 + (sp - 1) * 0.1) * (pulse ? 1 + Math.sin(t * 10) * 0.028 : 1);
           g.scale(sc, sc);
-          g.fillStyle = ctx.palette.ink;
-          g.beginPath(); g.roundRect(-bw / 2 + 4, -bh / 2 + 4, bw, bh, 14); g.fill();
-          g.fillStyle = col; g.strokeStyle = ctx.palette.ink; g.lineWidth = 4.5;
-          g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 14); g.fill(); g.stroke();
-          ctx.scenes.drawCelText(g, txt, 0, -9, w < 420 ? 17 : 20, tc);
-          ctx.scenes.drawCelText(g, sub, 0, 14, 11.5, '#FFFFFF');
+          // Recessed brass bezel socket
+          g.fillStyle = '#0F080A';
+          g.beginPath(); g.roundRect(-bw / 2 - 2, -bh / 2 - 2, bw + 4, bh + 6, 15); g.fill();
+          g.fillStyle = col;
+          g.strokeStyle = pulse ? '#FFE033' : INK;
+          g.lineWidth = pulse ? 5 : 4;
+          g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh - 2, 13); g.fill(); g.stroke();
+          // Glossy top bevel highlight
+          g.fillStyle = topHi;
+          g.globalAlpha = 0.4;
+          g.beginPath(); g.roundRect(-bw / 2 + 8, -bh / 2 + 5, bw - 16, 12, 6); g.fill();
+          g.globalAlpha = 1;
+          ctx.scenes.drawCelText(g, txt, 0, -9, w < 420 ? 17 : 20, tc, 'center', 0);
+          ctx.scenes.drawCelText(g, sub, 0, 15, 12, '#FFFBEB', 'center', 0);
           g.restore();
         }
       },

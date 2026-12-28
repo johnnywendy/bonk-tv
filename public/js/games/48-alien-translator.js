@@ -1,9 +1,11 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * GAME 48: ALIEN INTERVIEW! ("TRANSLATE!")
- * A goofy neon space visitor speaks in glowing alien glyphs on Alfonso's live show!
- * Tap the matching translation switches in order to keep intergalactic peace!
+ * Perspective: Diegetic Hardware — Sound-engineer's glowing translator desk & recessed
+ * holographic decoder CRT peering through angled control-room booth glass at Alfonso
+ * and the neon Alien guest on the live space-bridge set!
  */
 const scalingSpec = {
   id: 'alien-translator',
@@ -112,7 +114,6 @@ export const alienTranslator = {
           ctx.juice.popWord('SPACE TACOS!! 🌮🛸', ctx.w * 0.5, ctx.h * 0.44, ctx.palette.yellow, 34);
           ctx.complete(true, 145);
         } else if (ctx.difficulty >= 7 && !sneezeDone && idx === 2) {
-          // LVL 7+: Alien sneezes mid-interview — tap BLESS YOU before translating!
           sneezeActive = true;
           ctx.sound.boing();
           ctx.juice.popWord('🤧 ACHOO!! SAY BLESS YOU!', ctx.w * 0.5, ctx.h * 0.36, ctx.palette.yellow, 26);
@@ -180,222 +181,385 @@ export const alienTranslator = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawSpaceBridge(g, w, h, t);
+        const INK = ctx.palette.ink;
 
-        ctx.scenes.drawComicPill(
-          g,
-          won
-            ? 'SPACE TACO TREATY!! 🌮'
-            : done
-            ? 'TRACTOR BEAMED!! 🛸'
-            : sneezeActive
-            ? '🤧 ALIEN SNEEZED — TAP BLESS YOU!!'
-            : shuffleT > 0
-            ? '🔀 KEYS SHUFFLING!'
-            : `TRANSLATE SYMBOL ${idx + 1} / ${p.len}`,
-          w * 0.5,
-          28,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : sneezeActive ? ctx.palette.mint : shuffleT > 0 ? ctx.palette.cyan : ctx.palette.yellow,
-          done && !won ? ctx.palette.cream : ctx.palette.ink,
-          13.5
-        );
+        // 1. Control-Room Steel Chassis Backdrop
+        const chassisGrad = g.createLinearGradient(0, 0, 0, h);
+        chassisGrad.addColorStop(0, '#1E293B');
+        chassisGrad.addColorStop(0.55, '#172033');
+        chassisGrad.addColorStop(1, '#0F172A');
+        g.fillStyle = chassisGrad;
+        g.fillRect(0, 0, w, h);
 
-        const pupSize = Math.min(118, w * 0.27);
-        const alienSize = Math.min(116, w * 0.27);
+        // 2. Angled Broadcast Studio Booth Window (upper-mid 48% showing live space set!)
+        const winX = 14;
+        const winY = 112;
+        const winW = w - 28;
+        const winH = h * 0.49;
+
+        g.save();
+        g.beginPath();
+        g.roundRect(winX, winY, winW, winH, 16);
+        g.clip();
+
+        // Deep cosmic space-bridge studio backdrop inside window
+        const spaceGrad = g.createLinearGradient(0, winY, 0, winY + winH);
+        spaceGrad.addColorStop(0, '#070B1E');
+        spaceGrad.addColorStop(0.52, '#1A1344');
+        spaceGrad.addColorStop(1, '#2D1A5B');
+        g.fillStyle = spaceGrad;
+        g.fillRect(winX, winY, winW, winH);
+
+        // Distant twinkling starfield & ringed planet behind studio window
+        for (let s = 0; s < 22; s++) {
+          const sx = winX + ((s * 67 + 19) % 100) * 0.01 * winW;
+          const sy = winY + ((s * 41 + 11) % 58) * 0.01 * winH;
+          const sr = s % 4 === 0 ? 2.4 : 1.4;
+          g.fillStyle = `rgba(255, 250, 220, ${(0.45 + 0.4 * Math.sin(t * 3 + s)).toFixed(2)})`;
+          g.beginPath();
+          g.arc(sx, sy, sr, 0, Math.PI * 2);
+          g.fill();
+        }
+        // Glowing ringed planet center-top of studio set
+        const plX = w * 0.5;
+        const plY = winY + winH * 0.24;
+        g.fillStyle = '#38BDF8';
+        g.strokeStyle = INK;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(plX, plY, 24, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = '#FDE047';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(plX, plY, 42, 10, -0.22, 0, Math.PI * 2);
+        g.stroke();
+
+        // Perspective studio set floor behind interview desk
+        const setFloorY = winY + winH * 0.68;
+        CINE.drawPerspectiveFloor(g, {
+          vx: w * 0.5,
+          vy: winY + winH * 0.35,
+          topY: setFloorY,
+          botY: winY + winH + 10,
+          topInset: 0,
+          x0: winX - 20,
+          x1: winX + winW + 20,
+          cols: 6,
+          rows: 3,
+          topColor: '#2E1C5A',
+          botColor: '#190F36',
+          seamColor: 'rgba(29, 233, 233, 0.22)',
+        });
 
         // UFO Tractor Beam lifting Alfonso on fail!
         if (done && !won) {
-          g.save();
-          const beam = g.createLinearGradient(0, 0, 0, h * 0.72);
-          beam.addColorStop(0, 'rgba(46, 232, 158, 0.65)');
+          const beam = g.createLinearGradient(0, winY, 0, winY + winH);
+          beam.addColorStop(0, 'rgba(46, 232, 158, 0.70)');
           beam.addColorStop(1, 'rgba(46, 232, 158, 0.12)');
           g.fillStyle = beam;
           g.beginPath();
-          g.moveTo(w * 0.22 - 22, 0);
-          g.lineTo(w * 0.22 + 22, 0);
-          g.lineTo(w * 0.22 + 78, h * 0.72);
-          g.lineTo(w * 0.22 - 78, h * 0.72);
+          g.moveTo(w * 0.26 - 18, winY);
+          g.lineTo(w * 0.26 + 18, winY);
+          g.lineTo(w * 0.26 + 72, winY + winH);
+          g.lineTo(w * 0.26 - 72, winY + winH);
           g.closePath();
           g.fill();
-          g.restore();
         }
 
-        const liftY = done && !won ? -28 : 0;
-        // Space Talk-Show Interview Desk & Twin Broadcast Mics!
-        const deskY = h * 0.63;
-        g.save();
-        g.fillStyle = '#2B1F4D';
-        g.strokeStyle = ctx.palette.ink;
-        g.lineWidth = 4;
-        g.beginPath();
-        g.roundRect(w * 0.08, deskY, w * 0.84, 34, 12);
-        g.fill();
-        g.stroke();
-        g.fillStyle = ctx.palette.cyan;
-        g.fillRect(w * 0.14, deskY + 8, w * 0.72, 5);
-        // Animated neon soundwave translating Alfonso <-> Alien!
-        if (!done && !sneezeActive) {
-          g.strokeStyle = 'rgba(29, 233, 233, 0.78)';
-          g.lineWidth = 3.5;
-          g.beginPath();
-          for (let sx = w * 0.34; sx <= w * 0.66; sx += 6) {
-            const frac = (sx - w * 0.34) / (w * 0.32);
-            const wy = h * 0.54 + Math.sin(frac * 14 - t * 14) * (10 * Math.sin(frac * Math.PI));
-            if (sx === w * 0.34) g.moveTo(sx, wy);
-            else g.lineTo(sx, wy);
-          }
-          g.stroke();
-        }
-        g.restore();
+        const pupSize = Math.min(116, w * 0.28);
+        const alienSize = Math.min(114, w * 0.28);
+        const charY = winY + winH * 0.61;
+        const liftY = done && !won ? -30 : 0;
 
-        ctx.drawPuppet(g, 'alpaca', won ? 'hyped' : done ? 'shocked' : 'panic', w * 0.22, h * 0.54 + liftY, pupSize, {
-          sticker: true,
+        // Alfonso seated at space talk-show desk (sticker: false!)
+        ctx.drawPuppet(g, 'alpaca', won ? 'hyped' : done ? 'shocked' : 'panic', w * 0.25, charY + liftY, pupSize, {
+          sticker: false,
           armWave: t * 8,
           rot: done && !won ? Math.sin(t * 20) * 0.2 : 0,
         });
-        if (won) {
-          ctx.scenes.drawCelText(g, '🌮', w * 0.5, h * 0.52, 46, ctx.palette.yellow);
-        }
 
-        // Alien Guest with bobbing glowing antennae & glass space-helmet collar!
-        const ax = w * 0.78;
-        const ay = h * 0.54;
-        g.save();
-        // Twin bobbing antennae with glowing bulbs
+        // Alien Guest with glowing bobbing antennae & space collar!
+        const ax = w * 0.76;
+        const ay = charY;
         for (const side of [-1, 1]) {
-          const tipX = ax + side * 22 + Math.sin(t * 9 + side) * 5;
+          const tipX = ax + side * 20 + Math.sin(t * 9 + side) * 5;
           const tipY = ay - alienSize * 0.58;
-          g.strokeStyle = ctx.palette.ink;
+          g.strokeStyle = INK;
           g.lineWidth = 6;
-          g.beginPath(); g.moveTo(ax + side * 12, ay - alienSize * 0.32); g.lineTo(tipX, tipY); g.stroke();
+          g.beginPath(); g.moveTo(ax + side * 12, ay - alienSize * 0.30); g.lineTo(tipX, tipY); g.stroke();
           g.strokeStyle = '#2EE89E';
           g.lineWidth = 2.5;
           g.stroke();
           g.fillStyle = sneezeActive ? '#FF2E88' : '#FFE033';
-          g.strokeStyle = ctx.palette.ink;
+          g.strokeStyle = INK;
           g.lineWidth = 2.5;
           g.beginPath(); g.arc(tipX, tipY, 6, 0, Math.PI * 2); g.fill(); g.stroke();
         }
-        g.restore();
-        ctx.drawProp(g, 'mutantBlob', ax, ay, alienSize, alienSize * 0.93, sneezeActive ? Math.sin(t * 40) * 0.2 : Math.sin(t * 7) * 0.1);
-        // Glossy space-helmet neck collar
-        g.save();
+        ctx.drawProp(g, 'mutantBlob', ax, ay, alienSize, alienSize * 0.92, sneezeActive ? Math.sin(t * 40) * 0.2 : Math.sin(t * 7) * 0.1);
         g.fillStyle = '#CBD5E1';
-        g.strokeStyle = ctx.palette.ink;
+        g.strokeStyle = INK;
         g.lineWidth = 3;
         g.beginPath();
-        g.ellipse(ax, ay + alienSize * 0.34, alienSize * 0.34, 8, 0, 0, Math.PI * 2);
+        g.ellipse(ax, ay + alienSize * 0.32, alienSize * 0.33, 7, 0, 0, Math.PI * 2);
         g.fill();
         g.stroke();
-        g.restore();
 
-        const sw = Math.min(440, w - 28);
-        const sh = 70;
-        const sx = w * 0.5 - sw / 2;
-        const sy = h * 0.15;
-        const tailBaseX = sx + sw * 0.72;
-        const tailTipX = Math.min(w - 30, w * 0.76);
-        const tailTipY = h * 0.38;
-
-        g.save();
-        g.fillStyle = ctx.palette.ink;
+        // Curved Space Talk-Show Interview Desk layered IN FRONT of seated hosts!
+        const deskY = winY + winH * 0.76;
+        const deskGrad = g.createLinearGradient(0, deskY, 0, winY + winH);
+        deskGrad.addColorStop(0, '#3B2866');
+        deskGrad.addColorStop(1, '#1E133B');
+        g.fillStyle = deskGrad;
+        g.strokeStyle = INK;
+        g.lineWidth = 4;
         g.beginPath();
-        g.roundRect(sx + 5, sy + 5, sw, sh, 16);
+        g.roundRect(winX + 12, deskY, winW - 24, winH * 0.32, [16, 16, 0, 0]);
         g.fill();
-        g.fillStyle = '#12101A';
-        g.strokeStyle = sneezeActive ? ctx.palette.mint : ctx.palette.cyan;
-        g.lineWidth = 4.5;
+        g.stroke();
+        // Glowing cyan LED desk edge strip + twin broadcast gooseneck studio mics!
+        g.fillStyle = ctx.palette.cyan;
+        g.fillRect(winX + 26, deskY + 8, winW - 52, 5);
+        for (const [mx, dir] of [[w * 0.36, -1], [w * 0.64, 1]]) {
+          g.strokeStyle = INK;
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(mx, deskY + 4);
+          g.quadraticCurveTo(mx, deskY - 14, mx + dir * 10, deskY - 20);
+          g.stroke();
+          g.fillStyle = '#CBD5E1';
+          g.lineWidth = 2.5;
+          g.beginPath();
+          g.ellipse(mx + dir * 12, deskY - 21, 7, 5, dir * 0.4, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        }
+
+        // Live translating neon oscilloscope wave bridging Alien -> Alfonso!
+        if (!done && !sneezeActive) {
+          g.strokeStyle = 'rgba(29, 233, 233, 0.85)';
+          g.lineWidth = 3.5;
+          g.beginPath();
+          for (let sx = w * 0.36; sx <= w * 0.64; sx += 5) {
+            const frac = (sx - w * 0.36) / (w * 0.28);
+            const wy = charY - 6 + Math.sin(frac * 15 - t * 14) * (11 * Math.sin(frac * Math.PI));
+            if (sx === w * 0.36) g.moveTo(sx, wy);
+            else g.lineTo(sx, wy);
+          }
+          g.stroke();
+        }
+        if (won) {
+          ctx.scenes.drawCelText(g, '🌮', w * 0.5, charY - 12, 46, ctx.palette.yellow, 'center', 0);
+        }
+
+        // Angled Booth Glass Diagonal Specular Reflection Streak!
+        g.fillStyle = 'rgba(255, 255, 255, 0.08)';
         g.beginPath();
-        g.moveTo(tailBaseX - 10, sy + sh - 2);
-        g.lineTo(tailTipX, tailTipY);
-        g.lineTo(tailBaseX + 18, sy + sh - 2);
+        g.moveTo(winX + winW * 0.08, winY);
+        g.lineTo(winX + winW * 0.24, winY);
+        g.lineTo(winX + winW * 0.06, winY + winH);
+        g.lineTo(winX - winW * 0.08, winY + winH);
         g.closePath();
         g.fill();
-        g.stroke();
+        g.restore();
+
+        // Heavy steel window gasket bezel + ON-AIR blinking booth tally!
+        g.save();
+        g.strokeStyle = '#475569';
+        g.lineWidth = 7;
         g.beginPath();
-        g.roundRect(sx, sy, sw, sh, 16);
+        g.roundRect(winX, winY, winW, winH, 16);
+        g.stroke();
+        g.strokeStyle = INK;
+        g.lineWidth = 3.5;
+        g.stroke();
+        // Blinking ON AIR indicator on upper-left window corner
+        const blink = Math.sin(t * 7) > -0.2;
+        g.fillStyle = '#0F172A';
+        g.beginPath();
+        g.roundRect(winX + 10, winY + 10, 74, 22, 6);
         g.fill();
         g.stroke();
-        g.fillStyle = '#12101A';
-        g.fillRect(tailBaseX - 8, sy + sh - 6, 24, 9);
+        g.fillStyle = blink ? '#FF2E54' : '#5C1124';
+        g.beginPath();
+        g.arc(winX + 22, winY + 21, 5, 0, Math.PI * 2);
+        g.fill();
+        ctx.scenes.drawCelText(g, 'ON AIR', winX + 53, winY + 22, 10, '#FFF8E7', 'center', 0);
+        g.restore();
 
+        // 3. Top Recessed Holographic Speech-Decoder CRT (replaces floating top comic pill!)
+        const crtX = 16;
+        const crtY = 14;
+        const crtW = w - 32;
+        const crtH = 84;
+        g.save();
+        // Outer metallic monitor housing
+        g.fillStyle = '#334155';
+        g.strokeStyle = INK;
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.roundRect(crtX - 4, crtY - 4, crtW + 8, crtH + 8, 16);
+        g.fill();
+        g.stroke();
+
+        // Curved CRT phosphor glass screen
+        CINE.traceCurvedCRTScreen(g, crtX + 2, crtY + 2, crtW - 4, crtH - 4, 5);
+        g.fillStyle = '#071324';
+        g.fill();
+        g.save();
+        g.clip();
         if (sneezeActive) {
-          ctx.scenes.drawCelText(g, '🤧 ACHOOOOO!! 🤧', w * 0.5, sy + sh * 0.5 + 1, 24, ctx.palette.yellow);
+          ctx.scenes.drawCelText(g, '🤧 ACHOOOOO!! 🤧', w * 0.5, crtY + crtH * 0.52, 23, ctx.palette.yellow, 'center', 0);
         } else {
-          const stepW = sw / seq.length;
-          const badgeR = Math.min(23, stepW * 0.41);
+          const stepW = (crtW - 24) / seq.length;
+          const badgeR = Math.min(23, stepW * 0.40);
           for (let i = 0; i < seq.length; i++) {
-            const cx = sx + stepW * (i + 0.5);
-            const cy = sy + sh * 0.5;
+            const cx = crtX + 12 + stepW * (i + 0.5);
+            const cy = crtY + crtH * 0.52;
             const gl = GLYPHS[seq[i]];
             if (i === idx && !done) {
               const pulse = badgeR + Math.sin(t * 16) * 2.5;
               g.fillStyle = gl.col;
               g.strokeStyle = ctx.palette.cream;
-              g.lineWidth = 2.5;
+              g.lineWidth = 3;
               g.beginPath();
               g.arc(cx, cy, pulse, 0, Math.PI * 2);
               g.fill();
               g.stroke();
+            } else if (i < idx) {
+              g.fillStyle = 'rgba(46, 232, 158, 0.20)';
+              g.strokeStyle = ctx.palette.mint;
+              g.lineWidth = 2.5;
+              g.beginPath();
+              g.arc(cx, cy, badgeR * 0.86, 0, Math.PI * 2);
+              g.fill();
+              g.stroke();
+            } else {
+              g.fillStyle = 'rgba(255, 255, 255, 0.08)';
+              g.beginPath();
+              g.arc(cx, cy, badgeR * 0.82, 0, Math.PI * 2);
+              g.fill();
             }
             const symSize = i === idx ? Math.min(24, stepW * 0.44) : Math.min(19, stepW * 0.36);
-            ctx.scenes.drawCelText(g, i < idx ? '✔' : gl.sym, cx, cy + 1, symSize, i < idx ? ctx.palette.mint : ctx.palette.cream);
+            ctx.scenes.drawCelText(g, i < idx ? '✔' : gl.sym, cx, cy + 1, symSize, i < idx ? ctx.palette.mint : ctx.palette.cream, 'center', 0);
           }
+        }
+        CINE.drawCRTGlassOverlay(g, crtX + 2, crtY + 2, crtW - 4, crtH - 4, { scanlineAlpha: 0.16, glareAlpha: 0.18 });
+        g.restore();
+        CINE.traceCurvedCRTScreen(g, crtX + 2, crtY + 2, crtW - 4, crtH - 4, 5);
+        g.strokeStyle = sneezeActive ? ctx.palette.mint : shuffleT > 0 ? ctx.palette.yellow : ctx.palette.cyan;
+        g.lineWidth = 3.5;
+        g.stroke();
+        g.restore();
+
+        // 4. Lower Foreground Sound-Engineer's Slanted Translator Console Deck!
+        const consoleY = winY + winH + 14;
+        g.save();
+        const deckGrad = g.createLinearGradient(0, consoleY, 0, h);
+        deckGrad.addColorStop(0, '#334155');
+        deckGrad.addColorStop(0.25, '#1E293B');
+        deckGrad.addColorStop(1, '#0F172A');
+        g.fillStyle = deckGrad;
+        g.strokeStyle = INK;
+        g.lineWidth = 4.5;
+        g.beginPath();
+        g.moveTo(8, consoleY);
+        g.lineTo(w - 8, consoleY);
+        g.lineTo(w + 6, h + 6);
+        g.lineTo(-6, h + 6);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Upper console hardware strip: VU meter + signal LEDs + rotary dial!
+        const stripY = consoleY + 12;
+        const meterH = Math.max(30, h - consoleY - 118);
+        if (meterH >= 28) {
+          CINE.drawAnalogVUMeter(g, 20, stripY, Math.min(112, w * 0.30), Math.min(46, meterH), 0.35 + Math.abs(Math.sin(t * 7)) * 0.5, {
+            label: 'ALIEN-DB',
+            hot: sneezeActive || (done && !won),
+          });
+          // Center progress LED status strip
+          const ledX = w * 0.5;
+          const ledY = stripY + Math.min(24, meterH * 0.5);
+          const ledGap = 20;
+          const ledStart = ledX - ((p.len - 1) * ledGap) * 0.5;
+          for (let k = 0; k < p.len; k++) {
+            const on = k < idx;
+            g.fillStyle = on ? ctx.palette.mint : k === idx ? ctx.palette.yellow : '#0F172A';
+            g.strokeStyle = INK;
+            g.lineWidth = 2.5;
+            g.beginPath();
+            g.arc(ledStart + k * ledGap, ledY, 6.5, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+          }
+          // Right-side rotary frequency dial
+          CINE.drawRotaryKnob(g, w - 46, stripY + Math.min(24, meterH * 0.5), 18, t * 0.6 + idx * 0.9, {
+            accent: shuffleT > 0 ? ctx.palette.yellow : ctx.palette.cyan,
+          });
         }
         g.restore();
 
-        // Giant pulsing BLESS YOU!! reflex button when alien sneezes!
+        // Giant spring-loaded BLESS YOU!! emergency tissue button when alien sneezes!
         if (sneezeActive && !done) {
           const br = getBlessRect(w, h);
           const pulse = 1 + Math.sin(t * 18) * 0.04;
           g.save();
           g.translate(br.x + br.w / 2, br.y + br.h / 2);
           g.scale(pulse, pulse);
-          g.fillStyle = ctx.palette.ink;
+          g.fillStyle = INK;
           g.beginPath();
           g.roundRect(-br.w / 2 + 4, -br.h / 2 + 4, br.w, br.h, 16);
           g.fill();
           g.fillStyle = ctx.palette.mint;
-          g.strokeStyle = ctx.palette.ink;
+          g.strokeStyle = INK;
           g.lineWidth = 4.5;
           g.beginPath();
           g.roundRect(-br.w / 2, -br.h / 2, br.w, br.h, 16);
           g.fill();
           g.stroke();
-          ctx.scenes.drawCelText(g, '🤧 BLESS YOU!!', 0, 1, 22, ctx.palette.ink);
+          ctx.scenes.drawCelText(g, '🤧 BLESS YOU!!', 0, 1, 22, INK, 'center', 0);
           g.restore();
         }
 
+        // 5. Four Chunky Backlit Broadcast Translator Push-Switches!
         for (const r of getBtnRects(w, h)) {
           const sp = btnSprings[r.gIdx].v;
           const cx = r.x + r.w / 2;
           const cy = r.y + r.h / 2;
-          const textCol = r.glyph.darkText ? ctx.palette.ink : ctx.palette.cream;
+          const textCol = r.glyph.darkText ? INK : ctx.palette.cream;
           g.save();
           g.translate(cx, cy);
           g.scale(1 + (sp - 1) * 0.14, 1 - (sp - 1) * 0.12);
           if (shuffleT > 0) g.rotate(Math.sin(t * 50 + r.gIdx) * 0.08);
-          if (sneezeActive) g.globalAlpha = 0.55;
-          g.fillStyle = ctx.palette.ink;
+          if (sneezeActive) g.globalAlpha = 0.5;
+          // Recessed switch socket
+          g.fillStyle = '#090D18';
           g.beginPath();
-          g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w, r.h, 14);
+          g.roundRect(-r.w / 2 - 2, -r.h / 2 - 2, r.w + 4, r.h + 6, 15);
           g.fill();
+          // Illuminated tactile keycap
           g.fillStyle = r.glyph.col;
-          g.strokeStyle = shuffleT > 0 ? ctx.palette.cream : ctx.palette.ink;
+          g.strokeStyle = shuffleT > 0 ? ctx.palette.cream : INK;
           g.lineWidth = shuffleT > 0 ? 5 : 4;
           g.beginPath();
-          g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 14);
+          g.roundRect(-r.w / 2, -r.h / 2, r.w, r.h - 4, 13);
           g.fill();
           g.stroke();
-          if (shuffleT > 0) {
-            g.fillStyle = 'rgba(255, 255, 255, 0.38)';
-            g.beginPath();
-            g.roundRect(-r.w / 2 + 4, -r.h / 2 + 4, r.w - 8, r.h - 8, 10);
-            g.fill();
-          }
-          ctx.scenes.drawCelText(g, r.glyph.sym, 0, -r.h * 0.08, 27, textCol);
-          ctx.scenes.drawCelText(g, r.glyph.name, 0, r.h * 0.31, 12, textCol);
+          // Top keycap glossy highlight strip
+          g.fillStyle = 'rgba(255, 255, 255, 0.30)';
+          g.beginPath();
+          g.roundRect(-r.w / 2 + 6, -r.h / 2 + 5, r.w - 12, 12, 6);
+          g.fill();
+          ctx.scenes.drawCelText(g, r.glyph.sym, 0, -r.h * 0.10, 26, textCol, 'center', 0);
+          ctx.scenes.drawCelText(g, r.glyph.name, 0, r.h * 0.28, 12, textCol, 'center', 0);
           g.restore();
+        }
+
+        if (done && !won) {
+          CINE.drawDangerVignette(g, w, h, 0.72, '#FF2E88');
         }
       },
       onTimeout() {
