@@ -94,6 +94,54 @@ const REBUILT_SHOWCASE = [
     badge: '🚀 3RD-PERSON CHASE',
     note: 'Star-Fox octagonal orbital trench run toward ringed gas giant & CH 88 docking airlock with Arwing thrusters.',
   },
+  {
+    id: 'sushi-slap',
+    num: '#02',
+    badge: '🍣 TABLETOP DIORAMA',
+    note: '3/4 angled curved kaiten sushi bar with recessed wooden conveyor track, lacquer plate & slamming overhead POV slap glove.',
+  },
+  {
+    id: 'frog-choir',
+    num: '#04',
+    badge: '🎼 FIRST-PERSON POV',
+    note: 'Conductor podium & sweeping baton in foreground facing moonlit terraced lily-pad opera amphitheater under crystal chandelier.',
+  },
+  {
+    id: 'burrito-defuse',
+    num: '#06',
+    badge: '🔍 HYPER-ZOOM MACRO',
+    note: 'Full-bleed steaming microwave mesh door with Olga reflected in glass, 7-segment LED clock & chunky tactile STOP plunger.',
+  },
+  {
+    id: 'capybara-spa',
+    num: '#09',
+    badge: '♨️ DOLLHOUSE CUTAWAY',
+    note: 'Cross-section hinoki cypress onsen tub revealing warm submerged water, Mt. Fuji twilight silhouette, sakura branch & citrus gantry.',
+  },
+  {
+    id: 'scoop-tower',
+    num: '#05',
+    badge: '🍦 FIRST-PERSON POV',
+    note: 'Worm’s-eye POV looking steeply up from foreground Shiba paws & giant waffle cone toward converging parlor ceiling & spinning fan.',
+  },
+  {
+    id: 'granny-cart',
+    num: '#08',
+    badge: '🛒 3RD-PERSON CHASE',
+    note: 'High-speed supermarket Aisle 88 rocket-cart chase flanked by 3D labeled cereal shelves, fluorescent bays & glowing EXIT arch.',
+  },
+  {
+    id: 'raccoon-magic',
+    num: '#10',
+    badge: '🎩 TABLETOP DIORAMA',
+    note: 'Grand parlor 3/4 velvet magician table with crimson drapes, marquee arch, brass candelabras & sculpted white gloves swapping hats.',
+  },
+  {
+    id: 'chameleon-hide',
+    num: '#15',
+    badge: '📸 DSLR VIEWFINDER',
+    note: 'Full-bleed paparazzi DSLR optical viewfinder with studio softboxes, live exposure telemetry, grounded Camo & 3D open paint cans.',
+  },
 ];
 const REBUILT_BY_ID = Object.fromEntries(REBUILT_SHOWCASE.map((r) => [r.id, r]));
 

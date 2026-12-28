@@ -1,9 +1,13 @@
 import { DifficultyScaler as DS } from '../engine/difficultyScaler.js';
+import { CINE } from '../art/cinematography.js';
 
 /**
  * GAME 09: YUZU BALANCE! ("STACK YUZU!")
- * Drop swinging golden yuzu citrus fruits cleanly onto sleepy Capybara Mochi's head
- * in the steaming Mount Fuji hot spring!
+ * PERSPECTIVE: DOLLHOUSE / ARCHITECTURAL CUTAWAY (Hinoki Cypress Onsen Tub Cross-Section!)
+ * Upper view shows snow-capped Mt. Fuji, cherry blossoms, steam clouds, and an overhead
+ * timber gantry beam with bamboo progress lanterns + swinging bamboo crane claw.
+ * Lower architectural cutaway slices open the thick hinoki wooden tub wall to expose
+ * translucent hot-spring water, Mochi's floating submerged paws, and rising steam bubbles!
  */
 const scalingSpec = {
   id: 'capybara-spa',
@@ -32,7 +36,7 @@ export const capybaraSpa = {
     let swingPhase = 0;
     const swingSpeed = pCfg.swingSpeed;
     let dropping = null; // { x, y, vy }
-    let clawOpen = 0; // 0 = gripping yuzu, 1 = wide open after drop
+    let clawOpen = 0;
     let done = false;
     let won = false;
     let zenStreak = 0;
@@ -42,10 +46,9 @@ export const capybaraSpa = {
     function getLayout(w, h) {
       const headX = w * 0.5;
       const mochiSize = Math.min(180, w * 0.42);
-      const mochiY = h * 0.73;
+      const mochiY = h * 0.72;
       const yuzuSize = Math.min(58, mochiSize * 0.34);
       const stackStep = yuzuSize * 0.68;
-      // Anchor first yuzu directly atop Mochi's head crown
       const baseStackY = mochiY - mochiSize * 0.38;
       const splashY = mochiY + mochiSize * 0.08;
       return { headX, mochiSize, mochiY, yuzuSize, stackStep, baseStackY, splashY };
@@ -130,7 +133,6 @@ export const capybaraSpa = {
             } else if (dropping.y >= splashY) {
               done = true;
               won = false;
-              // Tumble existing stack comically into the hot spring!
               for (let i = 0; i < stacked.length; i++) {
                 tumbled.push({
                   x: headX + stacked[i].dx,
@@ -161,116 +163,291 @@ export const capybaraSpa = {
       render(g, w, h, t) {
         ctx.w = w;
         ctx.h = h;
-        ctx.scenes.drawOnsen(g, w, h, t);
 
-        ctx.scenes.drawComicPill(
-          g,
-          won ? 'ULTIMATE ZEN!! ✨' : done ? 'SOAKED!! 💦' : `STACK YUZU: ${stacked.length} / ${goal}`,
-          w * 0.5,
-          30,
-          won ? ctx.palette.mint : done ? ctx.palette.magenta : ctx.palette.yellow,
-          done && !won ? ctx.palette.cream : ctx.palette.ink,
-          15
-        );
-
-        // Sleepy Capybara Mochi soaking blissfully in the hot spring!
         const ms = mochiSpring.v;
         const { headX, mochiSize, mochiY, yuzuSize, stackStep, baseStackY } = getLayout(w, h);
+        const waterY = Math.round(h * 0.775);
+        const tubWallW = 24;
+        const beamH = 44;
+
+        // 1. Sunset Mountain Onsen Backdrop: Warm Dusk Sky, Snow-Capped Mt. Fuji & Sakura Branch!
+        g.save();
+        const skyGrad = g.createLinearGradient(0, 0, 0, waterY);
+        skyGrad.addColorStop(0, '#431C53');
+        skyGrad.addColorStop(0.5, '#BE4B6A');
+        skyGrad.addColorStop(1, '#FDBA74');
+        g.fillStyle = skyGrad;
+        g.fillRect(0, 0, w, waterY + 12);
+
+        // Glowing warm sunset sun behind Mt. Fuji
+        g.fillStyle = 'rgba(254, 240, 138, 0.72)';
+        g.beginPath(); g.arc(w * 0.5, waterY - 145, 68, 0, Math.PI * 2); g.fill();
+
+        // Iconic Snow-Capped Mt. Fuji silhouette!
+        g.fillStyle = '#4C3575';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.moveTo(-20, waterY);
+        g.quadraticCurveTo(w * 0.34, waterY - 82, w * 0.44, waterY - 172);
+        g.lineTo(w * 0.56, waterY - 172);
+        g.quadraticCurveTo(w * 0.66, waterY - 82, w + 20, waterY);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#FFFDF7';
+        g.beginPath();
+        g.moveTo(w * 0.44, waterY - 172);
+        g.lineTo(w * 0.56, waterY - 172);
+        g.lineTo(w * 0.61, waterY - 126);
+        g.lineTo(w * 0.54, waterY - 136);
+        g.lineTo(w * 0.50, waterY - 120);
+        g.lineTo(w * 0.45, waterY - 136);
+        g.lineTo(w * 0.39, waterY - 126);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Gnarled dark cherry-blossom branch with fluffy pink sakura clusters sweeping in top-left!
+        g.strokeStyle = '#3B1E1A';
+        g.lineWidth = 9;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(-10, beamH + 46);
+        g.quadraticCurveTo(56, beamH + 54, 114, beamH + 92);
+        g.stroke();
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(46, beamH + 58); g.lineTo(78, beamH + 34);
+        g.stroke();
+        const blossoms = [[34, beamH + 46, 18], [62, beamH + 52, 20], [84, beamH + 34, 16], [108, beamH + 86, 17], [86, beamH + 76, 15]];
+        g.fillStyle = ctx.palette.ink;
+        for (const [bx, by, br] of blossoms) {
+          g.beginPath(); g.arc(bx, by, br + 3, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = '#F9A8D4';
+        for (const [bx, by, br] of blossoms) {
+          g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = '#FCE7F3';
+        for (const [bx, by, br] of blossoms) {
+          g.beginPath(); g.arc(bx - 4, by - 4, br * 0.45, 0, Math.PI * 2); g.fill();
+        }
+
+        // Low garden bamboo privacy fence along back of hot spring!
+        const fenceY = waterY - 52;
+        g.fillStyle = '#8B5A2B';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 2.5;
+        for (let bx = 6; bx < w; bx += 18) {
+          g.fillRect(bx, fenceY, 14, 58);
+          g.strokeRect(bx, fenceY, 14, 58);
+        }
+        g.fillStyle = '#5B3A1D';
+        g.fillRect(0, fenceY + 14, w, 8);
+        g.strokeRect(0, fenceY + 14, w, 8);
+
+        // Rising wisps of hot-spring steam & drifting sakura petals
+        g.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+        g.lineWidth = 4;
+        g.lineCap = 'round';
+        for (const sx of [w * 0.22, w * 0.78]) {
+          g.beginPath();
+          g.moveTo(sx, waterY - 22);
+          g.quadraticCurveTo(sx + Math.sin(t * 2.5 + sx) * 14, waterY - 82, sx - 6, waterY - 134);
+          g.stroke();
+        }
+        for (let pt = 0; pt < 7; pt++) {
+          const px = ((t * 28 + pt * 83) % (w + 40)) - 20;
+          const py = 80 + ((pt * 53 + Math.sin(t * 2 + pt) * 20) % (waterY - 110));
+          g.fillStyle = '#FBCFE8';
+          g.beginPath(); g.ellipse(px, py, 6, 3.5, t + pt, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+
+        // 2. Overhead Timber Onsen Gantry Beam + Gold-Rimmed Yuzu Progress Orbs!
+        CINE.drawCutawaySlab(g, -4, 0, w + 8, beamH, {
+          fill: '#5B2E16',
+          topLip: '#8B4E2A',
+          joistCount: 6,
+        });
+        const orbGap = Math.min(34, (w * 0.55) / Math.max(1, goal));
+        const orb0 = w * 0.5 - ((goal - 1) * orbGap) * 0.5;
+        for (let i = 0; i < goal; i++) {
+          const ox = orb0 + i * orbGap;
+          const lit = i < stacked.length;
+          g.save();
+          g.fillStyle = lit ? '#FFE033' : '#2A1810';
+          g.strokeStyle = lit ? '#FFFFFF' : '#F59E0B';
+          g.lineWidth = 3;
+          g.beginPath(); g.arc(ox, beamH * 0.5, 11, 0, Math.PI * 2); g.fill(); g.stroke();
+          if (lit) {
+            g.fillStyle = '#22C55E';
+            g.beginPath(); g.ellipse(ox + 3, beamH * 0.5 - 11, 5, 2.5, -0.4, 0, Math.PI * 2); g.fill();
+          }
+          g.restore();
+        }
+
+        // 3. Radiant Golden Zen Lotus Halo behind Mochi when streaking/winning!
         const bob = Math.sin(t * 2.8) * 3;
         const expr = won ? 'hyped' : done ? 'shocked' : 'idle';
-
-        // Radiant golden Zen Lotus Halo behind Mochi when winning or streaking!
         if (won || zenStreak > 0) {
           g.save();
           g.translate(headX, mochiY - mochiSize * 0.25);
           g.rotate(t * 0.8);
-          g.strokeStyle = won ? ctx.palette.yellow : 'rgba(255, 224, 51, 0.45)';
+          g.strokeStyle = won ? ctx.palette.yellow : 'rgba(255, 224, 51, 0.5)';
           g.lineWidth = 4;
           for (let rIdx = 0; rIdx < 8; rIdx++) {
             g.rotate(Math.PI / 4);
             g.beginPath();
-            g.moveTo(mochiSize * 0.42, 0);
-            g.lineTo(mochiSize * 0.62, 0);
+            g.moveTo(mochiSize * 0.42, 0); g.lineTo(mochiSize * 0.62, 0);
             g.stroke();
           }
           g.restore();
         }
 
+        // Back rim of hinoki wooden tub (behind Mochi!)
+        g.fillStyle = '#C88D55';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.fillRect(tubWallW, waterY - 14, w - tubWallW * 2, 18);
+        g.strokeRect(tubWallW, waterY - 14, w - tubWallW * 2, 18);
+
+        // Sleepy Capybara Mochi soaking blissfully with peaceful smile ABOVE the waterline!
         ctx.drawPuppet(g, 'capybara', expr, headX, mochiY, mochiSize, {
           sx: 1 + (ms - 1) * 0.14,
           sy: 1 - (ms - 1) * 0.12,
           bob,
-          speech: won ? 'OMMMM~ 🍊' : done ? 'COLD!!' : undefined,
+          sticker: false,
         });
 
-        // Floating rubber ducky cheering in the corner of the onsen!
-        ctx.scenes.drawCelText(g, '🐥', w * 0.14, h * 0.82 + Math.sin(t * 4.5) * 4, 24, ctx.palette.yellow);
-
-        // Water shimmer ripple ring around Mochi's shoulders
+        // 4. ARCHITECTURAL CUTAWAY: Translucent Cross-Section Hot-Spring Water + Submerged Paws!
         g.save();
-        g.strokeStyle = 'rgba(255,255,255,0.6)';
+        const waterGrad = g.createLinearGradient(0, waterY, 0, h);
+        waterGrad.addColorStop(0, 'rgba(56, 189, 248, 0.56)');
+        waterGrad.addColorStop(0.55, 'rgba(14, 116, 144, 0.72)');
+        waterGrad.addColorStop(1, 'rgba(8, 47, 73, 0.86)');
+        g.fillStyle = waterGrad;
+        g.beginPath();
+        g.moveTo(tubWallW, waterY);
+        for (let wx = tubWallW; wx <= w - tubWallW; wx += 22) {
+          g.lineTo(wx, waterY + Math.sin(t * 4.5 + wx * 0.04) * 3.5);
+        }
+        g.lineTo(w - tubWallW, h);
+        g.lineTo(tubWallW, h);
+        g.closePath();
+        g.fill();
+
+        // Cute tiny submerged floating capybara paws visible inside the cutaway water!
+        g.fillStyle = '#784421';
+        g.strokeStyle = 'rgba(18, 16, 26, 0.65)';
+        g.lineWidth = 3;
+        for (const side of [-1, 1]) {
+          const px = headX + side * 46;
+          const py = waterY + 34 + Math.sin(t * 3 + side) * 4;
+          g.beginPath(); g.ellipse(px, py, 16, 11, side * 0.3, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+        g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        for (let b = 0; b < 8; b++) {
+          const bx = tubWallW + 24 + ((b * 79) % Math.max(40, w - tubWallW * 2 - 48));
+          const by = h - 22 - ((t * 48 + b * 31) % Math.max(40, h - waterY - 24));
+          g.beginPath(); g.arc(bx, by, 3.5 + (b % 3) * 2, 0, Math.PI * 2); g.fill();
+        }
+        g.strokeStyle = 'rgba(255, 255, 255, 0.82)';
         g.lineWidth = 4;
         g.beginPath();
-        g.ellipse(headX, h * 0.84, 96 + Math.sin(t * 4) * 8, 16, 0, 0, Math.PI * 2);
+        for (let wx = tubWallW; wx <= w - tubWallW; wx += 22) {
+          const wy = waterY + Math.sin(t * 4.5 + wx * 0.04) * 3.5;
+          if (wx === tubWallW) g.moveTo(wx, wy);
+          else g.lineTo(wx, wy);
+        }
         g.stroke();
+
+        // Floating yellow rubber ducky bobbing on the hot spring surface!
+        const duckX = tubWallW + 34;
+        const duckY = waterY - 6 + Math.sin(t * 4.5) * 4;
+        g.fillStyle = '#FFE033';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 3;
+        g.beginPath(); g.ellipse(duckX, duckY, 15, 10, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.beginPath(); g.arc(duckX + 9, duckY - 10, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#F97316';
+        g.beginPath(); g.moveTo(duckX + 16, duckY - 11); g.lineTo(duckX + 23, duckY - 8); g.lineTo(duckX + 16, duckY - 6); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#12101A';
+        g.beginPath(); g.arc(duckX + 12, duckY - 12, 2, 0, Math.PI * 2); g.fill();
+
+        // Thick Cutaway Hinoki Cypress Wooden Tub Walls (Left, Right & Floor Slab with Brass Hoops!)
+        g.fillStyle = '#A86832';
+        g.strokeStyle = ctx.palette.ink;
+        g.lineWidth = 4;
+        g.fillRect(0, waterY - 16, tubWallW, h - waterY + 20);
+        g.strokeRect(0, waterY - 16, tubWallW, h - waterY + 20);
+        g.fillRect(w - tubWallW, waterY - 16, tubWallW, h - waterY + 20);
+        g.strokeRect(w - tubWallW, waterY - 16, tubWallW, h - waterY + 20);
+        CINE.drawCutawaySlab(g, -4, h - 24, w + 8, 28, {
+          fill: '#8B5022',
+          topLip: '#C88D55',
+          joistCount: 6,
+        });
+        g.fillStyle = '#F59E0B';
+        for (const hy of [waterY + 22, waterY + 66]) {
+          g.fillRect(2, hy, tubWallW - 4, 9);
+          g.strokeRect(2, hy, tubWallW - 4, 9);
+          g.fillRect(w - tubWallW + 2, hy, tubWallW - 4, 9);
+          g.strokeRect(w - tubWallW + 2, hy, tubWallW - 4, 9);
+        }
         g.restore();
 
-        // Stacked gleaming golden yuzu fruits with gentle live tower sway!
+        // 5. Stacked Gleaming Golden Yuzu Fruits with Gentle Live Tower Sway!
         for (let i = 0; i < stacked.length; i++) {
           const st = stacked[i];
           const swayX = Math.sin(t * 4.2 + i * 0.4) * i * 1.8;
           const sy = baseStackY - i * stackStep + bob;
           ctx.drawProp(g, 'yuzu', headX + st.dx + swayX, sy, yuzuSize, yuzuSize, st.rot + swayX * 0.012);
         }
-        // Tumbling yuzus splashing out on fail!
         for (const tb of tumbled) {
           ctx.drawProp(g, 'yuzu', tb.x, tb.y, yuzuSize, yuzuSize, tb.rot);
         }
 
-        // Articulated Bamboo Crane Claw (opens wide on drop!)
+        // 6. Articulated Bamboo Crane Claw Hanging from Sliding Brass Gantry Trolley!
         const sx = getSwingX(w);
         const sy = h * 0.19;
         if (!done) {
           const nextStackY = baseStackY - stacked.length * stackStep;
           if (!dropping) {
-            // Vertical dotted aim guide down to current top of stack
             g.save();
-            g.strokeStyle = 'rgba(255, 224, 51, 0.52)';
+            g.strokeStyle = 'rgba(255, 224, 51, 0.55)';
             g.lineWidth = 3;
             g.setLineDash([6, 8]);
-            g.beginPath();
-            g.moveTo(sx, sy + 28);
-            g.lineTo(sx, nextStackY);
-            g.stroke();
+            g.beginPath(); g.moveTo(sx, sy + 28); g.lineTo(sx, nextStackY); g.stroke();
             g.setLineDash([]);
             g.restore();
             ctx.drawProp(g, 'yuzu', sx, sy, yuzuSize + 4, yuzuSize + 4, Math.sin(swingPhase) * 0.18);
           }
 
-          // Bamboo shaft + hinged curved bamboo crane prongs
           g.save();
+          // Sliding brass gantry carriage bolted to underside of top timber beam!
+          g.fillStyle = '#F59E0B';
+          g.strokeStyle = ctx.palette.ink;
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.roundRect(sx - 20, beamH - 6, 40, 14, 5);
+          g.fill();
+          g.stroke();
+
           g.translate(sx, sy - 26);
-          // Segmented green bamboo vertical pole
+          const shaftLen = Math.max(12, sy - 26 - (beamH + 6));
           g.fillStyle = '#58B368';
           g.strokeStyle = ctx.palette.ink;
           g.lineWidth = 3.5;
-          g.fillRect(-6, -(sy - 20), 12, sy - 20);
-          g.strokeRect(-6, -(sy - 20), 12, sy - 20);
-          // Bamboo node rings
+          g.fillRect(-6, -shaftLen, 12, shaftLen);
+          g.strokeRect(-6, -shaftLen, 12, shaftLen);
           g.fillStyle = '#8FE388';
-          for (let ny = -24; ny > -(sy - 20); ny -= 34) {
-            g.beginPath();
-            g.roundRect(-9, ny, 18, 7, 3);
-            g.fill();
-            g.stroke();
+          for (let ny = -18; ny > -shaftLen; ny -= 26) {
+            g.beginPath(); g.roundRect(-9, ny, 18, 7, 3); g.fill(); g.stroke();
           }
-          // Bamboo collar joint
           g.fillStyle = '#D9A05B';
-          g.beginPath();
-          g.roundRect(-16, -6, 32, 12, 5);
-          g.fill();
-          g.stroke();
-          // Left & right hinged bamboo crane claws (open outward as clawOpen -> 1)
+          g.beginPath(); g.roundRect(-16, -6, 32, 12, 5); g.fill(); g.stroke();
           const spreadAngle = 0.08 + clawOpen * 0.68;
           for (const side of [-1, 1]) {
             g.save();
@@ -281,25 +458,16 @@ export const capybaraSpa = {
             g.lineWidth = 3.5;
             g.lineJoin = 'round';
             g.beginPath();
-            g.moveTo(0, 0);
-            g.lineTo(side * 16, 16);
-            g.lineTo(side * 8, 34);
-            g.lineTo(side * 1, 29);
-            g.lineTo(side * 7, 16);
-            g.lineTo(-side * 4, 4);
+            g.moveTo(0, 0); g.lineTo(side * 16, 16); g.lineTo(side * 8, 34);
+            g.lineTo(side * 1, 29); g.lineTo(side * 7, 16); g.lineTo(-side * 4, 4);
             g.closePath();
-            g.fill();
-            g.stroke();
+            g.fill(); g.stroke();
             g.restore();
           }
           g.restore();
         }
         if (dropping) {
           ctx.drawProp(g, 'yuzu', dropping.x, dropping.y, yuzuSize + 4, yuzuSize + 4, t * 8);
-        }
-
-        if (!done) {
-          ctx.scenes.drawCelText(g, 'TAP TO DROP YUZU!', w * 0.5, h * 0.93, 16, ctx.palette.cream);
         }
       },
       onTimeout() {
